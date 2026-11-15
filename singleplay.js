@@ -3513,17 +3513,34 @@ async function restoreLeaderboardIdentity(user){
     const current = getLBUser();
     if(current && current.name) return true;
     try{
-        const snap = await db.ref(`${LB_PATH}/${curMonth()}/${user.uid}`).get();
-        if(!snap.exists()) return false;
-        const row = snap.val() || {};
-        const name = typeof row.name === 'string' ? row.name.trim().slice(0,25) : '';
+        let row = null;
+
+        // Check the current month first.
+        const currentSnap = await db.ref(`${LB_PATH}/${curMonth()}/${user.uid}`).get();
+        if(currentSnap.exists()) row = currentSnap.val() || null;
+
+        // A fresh WebView may have no local identity and no row for this month.
+        // Search older UID-owned monthly rows without clearing or replacing cache.
+        if(!row || typeof row.name !== 'string' || !row.name.trim()){
+            const cursor = new Date();
+            cursor.setUTCDate(1);
+            for(let i = 0; i < 24 && (!row || typeof row.name !== 'string' || !row.name.trim()); i++){
+                cursor.setUTCMonth(cursor.getUTCMonth() - 1);
+                const monthKey = cursor.toISOString().slice(0, 7);
+                const previousSnap = await db.ref(`${LB_PATH}/${monthKey}/${user.uid}`).get();
+                if(previousSnap.exists()) row = previousSnap.val() || null;
+            }
+        }
+
+        const name = row && typeof row.name === 'string' ? row.name.trim().slice(0,25) : '';
         if(!name) return false;
+
         localStorage.setItem(LB_USER, JSON.stringify({name}));
         const modal = $('nameModal');
         if(modal) modal.classList.remove('active');
         const error = $('nameErr');
         if(error) error.style.display = 'none';
-        console.log('[Leaderboard] Restored existing identity for authenticated UID:', user.uid);
+        console.log('[Leaderboard] Restored existing identity for authenticated UID:', user.uid, name);
         return true;
     }catch(error){
         console.warn('[Leaderboard] Could not restore UID-owned profile:', error && error.message);
