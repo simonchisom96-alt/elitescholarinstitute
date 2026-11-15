@@ -3155,6 +3155,10 @@ async function initAfterAuth(uid){
     MY_UID=uid;
     let splash=$('loadingSplash'); if(splash) splash.style.display='none';
     setupPresence(uid);
+    // Run the one-hour room-expiry sweep immediately when a player comes online.
+    // This also covers stale private rooms; the periodic scan below remains a
+    // safety net while Multiplayer stays open.
+    cleanupInactiveRooms();
     let snap=await mdb.ref('mp_users/'+uid).get();
     if(snap.exists()){
         ME=snap.val();ME.uid=uid;
@@ -4574,7 +4578,7 @@ async function expireInactiveRoom(roomId){
         const claim=await ref.transaction(current=>{
             if(!current || current.tournamentId || current.type==='tournament')return;
             const lastActivity=Number(current.lastActivityAt)||Number(current.createdAt)||0;
-            if(!lastActivity || Date.now()-lastActivity<60*60*1000)return;
+            if(!lastActivity || serverNow()-lastActivity<60*60*1000)return;
             roomBefore=current;
             return null;
         });
@@ -4583,6 +4587,9 @@ async function expireInactiveRoom(roomId){
         const memberUids=new Set([...Object.keys(roomBefore.players||{}),roomBefore.hostUid].filter(Boolean));
         memberUids.forEach(uid=>{updates['mp_users/'+uid+'/activeRooms/'+roomId]=null;});
         if(roomBefore.code)updates['mp_room_codes/'+String(roomBefore.code)]=null;
+        // Predictions are stored separately from the room node; remove the
+        // room-specific record too so expired rooms leave no orphaned data.
+        updates['mp_room_predictions/'+roomId]=null;
         await mdb.ref().update(updates);
         await Promise.all([...memberUids].map(uid=>
             mdb.ref('mp_users/'+uid+'/activeRoomId').transaction(value=>value===roomId?null:value).catch(()=>{})
@@ -4616,7 +4623,7 @@ function syncRoomExpiryCountdown(roomId,room){
             if(currentRoomId!==roomId){stopRoomExpiryCountdown();return;}
             const currentBanner=document.getElementById('lobbyRoomExpiryNotice');
             if(!currentBanner)return;
-            const remaining=60*60*1000-(Date.now()-createdAt);
+            const remaining=60*60*1000-(serverNow()-createdAt);
             if(remaining<=0){
                 currentBanner.textContent='This inactive room has expired after 60 minutes.';
                 stopRoomExpiryCountdown();
@@ -4629,7 +4636,7 @@ function syncRoomExpiryCountdown(roomId,room){
             currentBanner.textContent='Inactive-room cleanup in '+minutes+' min if no one is active';
         },1000);
     }
-    const remaining=60*60*1000-(Date.now()-createdAt);
+    const remaining=60*60*1000-(serverNow()-createdAt);
     if(remaining<=0){
         banner.textContent='This inactive room has expired after 60 minutes.';
         expireInactiveRoom(roomId);
@@ -5294,7 +5301,7 @@ function refreshPublicRooms(silent){
     // Scan every public room so older rooms cannot hide outside a recent-items limit.
     mdb.ref('mp_rooms').orderByChild('visibility').equalTo('public').get().then(async snap=>{
         let rooms=snap.val()||{};
-        const now=Date.now(), hour=60*60*1000;
+        const now=serverNow(), hour=60*60*1000;
         const expired=Object.entries(rooms).filter(([id,r])=>
             r && r.visibility==='public' && !r.tournamentId && r.type!=='tournament' &&
             Number(r.lastActivityAt||r.createdAt)>0 && now-Number(r.lastActivityAt||r.createdAt)>=hour
