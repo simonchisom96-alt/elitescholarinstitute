@@ -5349,7 +5349,7 @@ async function cleanupInactiveRooms(){
     try{
         const snap=await mdb.ref('mp_rooms').get();
         const rooms=snap.val()||{};
-        const now=Date.now(), hour=60*60*1000;
+        const now=serverNow(), hour=60*60*1000;
         const expired=Object.entries(rooms).filter(([id,r])=>r && !r.tournamentId && r.type!=='tournament' &&
             Number(r.lastActivityAt||r.createdAt)>0 && now-Number(r.lastActivityAt||r.createdAt)>=hour);
         for(const [id] of expired) await expireInactiveRoom(id);
