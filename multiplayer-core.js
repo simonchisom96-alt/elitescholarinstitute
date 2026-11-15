@@ -4583,14 +4583,25 @@ async function expireInactiveRoom(roomId){
             return null;
         });
         if(!claim.committed || !roomBefore)return false;
-        const updates={};
         const memberUids=new Set([...Object.keys(roomBefore.players||{}),roomBefore.hostUid].filter(Boolean));
-        memberUids.forEach(uid=>{updates['mp_users/'+uid+'/activeRooms/'+roomId]=null;});
-        if(roomBefore.code)updates['mp_room_codes/'+String(roomBefore.code)]=null;
+        // Clean each secondary index independently. A permission problem on one
+        // index must not prevent the other stale references from being removed.
+        const cleanupTasks=[...memberUids].map(uid=>
+            mdb.ref('mp_users/'+uid+'/activeRooms/'+roomId).remove().catch(error=>{
+                console.warn('[RoomExpiry] Could not clear active-room index for',uid,error);
+            })
+        );
+        if(roomBefore.code)cleanupTasks.push(
+            mdb.ref('mp_room_codes/'+String(roomBefore.code)).remove().catch(error=>{
+                console.warn('[RoomExpiry] Could not clear room-code index',error);
+            })
+        );
         // Predictions are stored separately from the room node; remove the
         // room-specific record too so expired rooms leave no orphaned data.
-        updates['mp_room_predictions/'+roomId]=null;
-        await mdb.ref().update(updates);
+        cleanupTasks.push(mdb.ref('mp_room_predictions/'+roomId).remove().catch(error=>{
+            console.warn('[RoomExpiry] Could not clear room predictions',error);
+        }));
+        await Promise.all(cleanupTasks);
         await Promise.all([...memberUids].map(uid=>
             mdb.ref('mp_users/'+uid+'/activeRoomId').transaction(value=>value===roomId?null:value).catch(()=>{})
         ));
