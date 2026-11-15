@@ -34,14 +34,29 @@ async function clearExpiredRoomIndexes(roomId, room) {
     updates["mp_users/" + uid + "/activeRooms/" + roomId] = null;
   }
 
+  const cleanupTasks = [db.ref().update(updates)];
+
   if (room.code) {
     const codePath = "mp_room_codes/" + String(room.code);
-    const codeSnapshot = await db.ref(codePath).get();
-    // Never remove a code reservation that has since been reassigned.
-    if (codeSnapshot.val() === roomId) updates[codePath] = null;
+    // Conditional transaction prevents deleting a code that has been reassigned.
+    cleanupTasks.push(
+      db.ref(codePath).transaction(
+        current => current === roomId ? null : undefined,
+        undefined,
+        false
+      )
+    );
   }
 
-  await db.ref().update(updates);
+  const indexResults = await Promise.allSettled(cleanupTasks);
+  indexResults.forEach(result => {
+    if (result.status === "rejected") {
+      logger.warn("A secondary room index could not be cleared", {
+        roomId,
+        error: String(result.reason)
+      });
+    }
+  });
 
   // Clear activeRoomId only when it still points at the room being deleted.
   const activeRoomResults = await Promise.allSettled(
