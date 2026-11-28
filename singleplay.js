@@ -3284,7 +3284,7 @@ async function gen(){
         $('stat').textContent='Independently solving and auditing every question before publication…';
         const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
         Q=publicationAudit.valid;
-        if(!Q.length) throw new Error('All candidate questions failed independent validation. Generate a fresh set.');
+        if(!publicationAudit.complete || !Q.length) throw new Error('One or more questions could not be independently verified after repair. No partial quiz was published; please generate a fresh set.');
         if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Single Player question(s).',publicationAudit.rejected);
 
         Q.forEach(shuffleOptionsFisherYates);
