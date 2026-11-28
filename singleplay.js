@@ -3143,7 +3143,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
     return result;
 }
 
-async function gen(){
+async function gen(autoRetryAttempt=0){
     if(!sel.size){toast('Pick a subject first.');return;}
     let totalRequested=parseInt($('qcount').value)||0;
     if(totalRequested<=0){toast('Please fill the number of questions first.');return;}
@@ -3299,14 +3299,19 @@ async function gen(){
        
 
 } catch(err) {
-    console.error(err);
-    $('stat').textContent = 'Exception Token generated: ' + ((err && err.message) ? err.message : String(err));
-    $('go').textContent = '⚠️ Error. Check Your Internet connection';
-    toast('Neural allocation drop. Retrying configuration sequence.');
+    if(autoRetryAttempt<1 && window.ESIQuestionGate && ESIQuestionGate.isRetryableError(err)){
+        $('stat').textContent='The question service is refreshing. Automatically rebuilding and rechecking the full set…';
+        $('go').textContent='Retrying automatically…';
+        await new Promise(resolve=>setTimeout(resolve,350));
+        return await gen(autoRetryAttempt+1);
+    }
+    console.warn('[ESI Question Generation] Set not published:',err&&err.code||'generation_failed');
+    $('stat').textContent='Question generation could not be completed. No unverified questions were published. Please try again shortly.';
+    $('go').textContent='⚠️ Try Again';
+    toast('We could not finish the verified question set. Nothing was published.');
 } finally {
     $('go').disabled=false;
-    if(!$('go').textContent.includes('Error')) {
-        $('go').textContent='⚡ CLICK TO START QUIZ.';}
+    if(!$('go').textContent.includes('Try Again')) $('go').textContent='⚡ CLICK TO START QUIZ.';
 }
 }      
 

@@ -51,20 +51,40 @@
     return /token|expired|auth|unauthori[sz]ed|401|429|rate.?limit|network|fetch|timeout|temporar|unavailable|connection|service.?busy/.test(message+' '+code);
   }
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  function responseFailureText(response){
+    if(typeof response==='string')return response;
+    const parts=[response&&response.error,response&&response.message,response&&response.code,response&&response.status,response&&response.statusText];
+    return parts.map(value=>{
+      if(typeof value==='string')return value;
+      if(value&&typeof value==='object')return [value.message,value.msg,value.error,value.code].filter(x=>typeof x==='string').join(' ');
+      return '';
+    }).join(' ');
+  }
+  function isRetryableError(error){return !!(error&&error.code==='ESI_RETRYABLE_AI')||retryable(error);}
   async function chatWithRetry(prompt,options){
-    if(!window.puter||!puter.ai||typeof puter.ai.chat!=='function')
-      throw new Error('Question service is temporarily unavailable.');
-    let lastError;
+    if(!window.puter||!window.puter.ai||typeof window.puter.ai.chat!=='function')
+      throw new Error('The question service is temporarily unavailable.');
+    let wasRetryable=false;
     for(let attempt=0;attempt<4;attempt++){
-      try{return await puter.ai.chat(prompt,options||{model:'gpt-4o-mini'});}
-      catch(error){
-        lastError=error;
-        if(!retryable(error)||attempt===3)break;
+      try{
+        const response=await window.puter.ai.chat(prompt,options||{model:'gpt-4o-mini'});
+        const failure=responseFailureText(response)+' '+responseText(response);
+        if(/token[\s_-]*(expired|invalid)|expired[\s_-]*token|invalid[\s_-]*token|unauthori[sz]ed|\b401\b|authentication[\s_-]*failed/i.test(failure)){
+          const authError=new Error('Temporary authorization response from question service.');
+          authError.code='ESI_RETRYABLE_AI';
+          throw authError;
+        }
+        return response;
+      }catch(error){
+        wasRetryable=isRetryableError(error);
+        if(!wasRetryable||attempt===3)break;
         console.warn('[QuestionGate] Temporary AI request issue; retrying automatically.',attempt+1);
-        await wait([450,900,1500][attempt]||1500);
+        await wait([250,500,800][attempt]||800);
       }
     }
-    throw new Error('The question service did not respond after automatic retries. Please try again shortly.');
+    const finalError=new Error('The question service could not complete the request automatically. No unverified questions were published.');
+    finalError.code=wasRetryable?'ESI_RETRYABLE_AI':'ESI_AI_FAILED';
+    throw finalError;
   }
   async function ai(prompt,kind){
     let lastError;
@@ -126,7 +146,7 @@
       'The answer is a zero-based integer 0-3. No markdown or extra text.',
       'Context: '+clean(context),
       'Failed items: '+JSON.stringify(rejected.map((x,i)=>({i,reason:x.reason,question:x.question})))
-    ].join('\\n');
+    ].join('\n');
     const parsed=await ai(prompt,'array');
     if(!Array.isArray(parsed))throw new Error('Question repair returned an invalid array.');
     return parsed;
@@ -176,5 +196,5 @@
     }
     return {valid,rejected:pending,complete:valid.length===input.length};
   }
-  window.ESIQuestionGate={validateBatch,structural,chat:chatWithRetry};
+  window.ESIQuestionGate={validateBatch,structural,chat:chatWithRetry,isRetryableError};
 })();

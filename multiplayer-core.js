@@ -4492,7 +4492,7 @@ async function fetchViaPuterMP(subject, subMode, diff, count, excludeHashSet, on
 // ONLY for the shortfall, exactly mirroring the single-player gen() flow. Returns questions
 // WITHOUT the answer field ever attached — callers must pull `answer` separately via the
 // parallel array this function also returns (answers[i] matches questions[i]).
-async function fetchQuestionsForMatch(settings, onStatus){
+async function fetchQuestionsForMatchOnce(settings, onStatus){
     let subs=settings.subjects && settings.subjects.length ? settings.subjects : ['Mathematics'];
     let totalRequested=Math.max(3, Math.min(50, settings.qcount||10));
     let diff=settings.difficulty||'Hard';
@@ -4569,6 +4569,23 @@ async function fetchQuestionsForMatch(settings, onStatus){
     Q.forEach(q=>mpSessionSeen.add(hashQ(q.q)));
     shuffleArr(Q);
     return Q;
+}
+
+async function fetchQuestionsForMatch(settings,onStatus){
+    for(let attempt=0;attempt<2;attempt++){
+        try{return await fetchQuestionsForMatchOnce(settings,onStatus);}
+        catch(error){
+            const canRetry=window.ESIQuestionGate&&ESIQuestionGate.isRetryableError(error);
+            if(attempt===0&&canRetry){
+                if(onStatus)onStatus('Refreshing the question service and automatically rebuilding the set…');
+                await new Promise(resolve=>setTimeout(resolve,350));
+                continue;
+            }
+            if(canRetry)throw new Error('The question service could not complete the verified match set automatically. No unverified questions were published.');
+            throw error;
+        }
+    }
+    throw new Error('The verified match question set could not be completed.');
 }
 
 // ============================================================================================
