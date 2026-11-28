@@ -8979,6 +8979,7 @@ async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlre
     if(!targetTournamentId)return;
     let snap=await mdb.ref('mp_tournaments/'+targetTournamentId).get();
     let t=snap.val();if(!t)return;
+    if(t.status!=='registration'){if(targetTournamentId===currentTournamentId)toast('This tournament has already started or is no longer accepting setup.');return false;}
     if(!isAutoTrigger && t.hostUid!==MY_UID){toast('Only the host can start the tournament.');return;}
     let players=shuffleArr(Object.values(t.players||{}));
     if(players.length<2){toast('Need at least 2 registered players.');return;}
