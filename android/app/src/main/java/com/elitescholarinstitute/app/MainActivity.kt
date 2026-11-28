@@ -692,7 +692,7 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) {
             scanAndUpdateSiteFiles()
             updateHandler.removeCallbacks(periodicUpdateCheck)
-            updateHandler.postDelayed(periodicUpdateCheck, 10L * 60L * 1000L)
+            updateHandler.postDelayed(periodicUpdateCheck, updateCheckIntervalMs)
         }
     }
 
