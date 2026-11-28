@@ -171,12 +171,15 @@ async function expireUnstartedTournamentIfNeeded(tournamentId, now) {
     let finalGraceStartedAt = Number(current.finalGraceStartedAt) || 0;
     let finalDeleteAt = Number(current.finalDeleteAt) || 0;
 
-    // Migrate records created by the previous client/server lifecycle, which
-    // already set graceUsed + graceAppliedAt and moved scheduledStart forward.
-    // Preserve the 24-hour period they were already promised; do not grant
-    // another full grace window during migration.
+    // Migrate records created by the previous lifecycle. Older clients moved
+    // scheduledStart forward by 24 hours and stored graceAppliedAt; the earlier
+    // server function also stored previousScheduledStart. Recover the original
+    // start anchor and normalize it to the same fixed 1-hour + 24-hour policy.
+    // The transaction persists this once, so repeated sweeps never extend it.
     if (!finalGraceStartedAt && current.graceUsed === true) {
-      finalGraceStartedAt = Number(current.graceAppliedAt) || scheduledStart;
+      const originalStart = Number(current.previousScheduledStart) ||
+        Number(current.graceAppliedAt) || scheduledStart;
+      finalGraceStartedAt = originalStart + TOURNAMENT_INITIAL_GRACE_MS;
       finalDeleteAt = finalDeleteAt || finalGraceStartedAt + TOURNAMENT_FINAL_GRACE_MS;
     }
 
