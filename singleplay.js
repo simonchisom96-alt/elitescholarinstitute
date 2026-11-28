@@ -3655,7 +3655,7 @@ async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
 async function keepCanonicalUniqueNames(entries){
     const groups=new Map();
     entries.forEach(entry=>{
-        const normalized=String(entry.name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        const normalized=String(entry.name||'').trim().replace(/\s+/g,' ').toLowerCase();
         if(!normalized)return;
         if(!groups.has(normalized))groups.set(normalized,[]);
         groups.get(normalized).push(entry);
