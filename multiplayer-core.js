@@ -7809,9 +7809,12 @@ async function keepCanonicalMPNames(entries){
         }catch(error){
             console.warn('[MP-LB] duplicate-name owner lookup failed:',error&&error.message);
         }
-        const winner=(owner && group.find(entry=>entry.id===owner)) ||
-            group.find(entry=>entry.id===MY_UID) ||
-            group.slice().sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
+        const winner=owner
+            ? group.find(entry=>entry.id===owner)
+            : (group.find(entry=>entry.id===MY_UID) ||
+               group.slice().sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0]);
+        // If the reservation owner has no row in this month, none of the
+        // conflicting legacy rows is allowed to impersonate that owner.
         group.forEach(entry=>{if(entry!==winner)hidden.add(entry.id);});
     }
     return entries.filter(entry=>!hidden.has(entry.id));
