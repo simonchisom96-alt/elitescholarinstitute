@@ -5465,7 +5465,7 @@ function renderPublicRoomsList(entries, liveEntries){
     }).join('');
 }
 let ignoredSearches=new Set();
-let liveSearchQueueRef=null, liveSearchQueueCb=null;
+let liveSearchQueueRef=null, liveSearchQueueCb=null, liveSearchQueueSnapshot=null;
 // Keep the live-search list subscribed while Multiplayer is open. When a player
 // is claimed, paired, enters a room, or leaves the queue, their old Ignore state
 // is cleared so a later, fresh search can appear normally.
@@ -5475,6 +5475,7 @@ function refreshLiveSearches(){
     if(!liveSearchQueueRef){
         liveSearchQueueRef=mdb.ref('mp_matchmaking_queue');
         liveSearchQueueCb=snap=>{
+            liveSearchQueueSnapshot=snap;
             const all=snap.val()||{};
             for(const uid of [...ignoredSearches]){
                 const ticket=all[uid];
@@ -5510,7 +5511,7 @@ function refreshLiveSearches(){
         });
     }
 }
-function ignoreLiveSearch(uid){ ignoredSearches.add(uid); refreshLiveSearches(); }
+function ignoreLiveSearch(uid){ ignoredSearches.add(uid); if(liveSearchQueueCb && liveSearchQueueSnapshot) liveSearchQueueCb(liveSearchQueueSnapshot); else refreshLiveSearches(); }
 // Manual counterpart to the automatic queueCb matcher in startQuickMatchSearch — same
 // claim-by-transaction handshake, just triggered by a direct tap instead of a background scan.
 async function joinLiveSearch(targetUid){
