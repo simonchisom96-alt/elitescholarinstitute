@@ -4063,6 +4063,25 @@ function renderHistory(){
     });
 }
 
+// Google-account cloud restore happens after the page's initial load event.
+// Re-render both the saved session history and its performance graphs when the
+// account layer finishes restoring this user's data on any device.
+window.refreshSinglePlayerHistoryPerformance = function(){
+    try {
+        renderHistory();
+        renderFlag();
+        window.__esiSinglePlayerRestorePending = false;
+        return true;
+    } catch(error) {
+        console.warn('[Single Player] restored history/performance refresh failed:', error);
+        return false;
+    }
+};
+window.addEventListener('esi:singleplayer-restored', window.refreshSinglePlayerHistoryPerformance);
+if (window.__esiSinglePlayerRestorePending) {
+    window.refreshSinglePlayerHistoryPerformance();
+}
+
 function replayQuiz(modeName,id){
     IS_REDO=true;
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
