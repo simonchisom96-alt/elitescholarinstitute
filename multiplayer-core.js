@@ -2700,8 +2700,12 @@ global.ESITopics = {
         }catch(e){}
         return merged;
     }
-    function qbSaveQuestions(subject, subMode, diff, questions){
+    async function qbSaveQuestions(subject, subMode, diff, questions){
         if(!questions || !questions.length) return;
+        if(!window.ESIQuestionGate) return console.warn('[QuestionGate] Multiplayer bank save blocked: validator unavailable.');
+        let audit=await ESIQuestionGate.validateBatch(questions,'Multiplayer shared question bank: '+subject);
+        questions=audit.valid;
+        if(!questions.length) return;
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let updates = {};
         questions.forEach(q=>{
@@ -4554,6 +4558,12 @@ async function fetchQuestionsForMatch(settings, onStatus){
         if(extra && extra.length){Q=Q.concat(extra);qbSaveQuestions(subjForFill, subMode, diff, extra);}else break;
     }
     Q=Q.slice(0,totalRequested);
+    if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; match generation stopped.');
+    if(onStatus) onStatus('Independently solving and auditing every question…');
+    const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
+    Q=publicationAudit.valid;
+    if(!Q.length) throw new Error('No generated or bank question passed independent validation. Match was not published.');
+    if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Multiplayer question(s).',publicationAudit.rejected);
     Q.forEach(shuffleOptionsFisherYates);
     Q.forEach(normalizeExplanationCasing);
     Q.forEach(q=>mpSessionSeen.add(hashQ(q.q)));
