@@ -117,8 +117,8 @@
     if (!installBox) return;
     const text = installBox.querySelector('[data-install-text]');
     const button = installBox.querySelector('[data-install]');
-    text.textContent = isAndroid && !isInstalled() ? 'Works offline, faster access, better architecture, completely safe.' : isIOS ? 'Add Elite Scholar Institute to your Home Screen.' : 'Add Elite Scholar Institute to your device.';
-    button.textContent = 'INSTALL THE ELITE SCHOLAR APP';
+    text.textContent = isAndroid && !isInstalled() ? 'Install ESI once. Future website updates are synced file-by-file; reinstalling an APK is only needed for native Android changes. Android updates the existing ESI app when its signature matches.' : isIOS ? 'Add Elite Scholar Institute to your Home Screen.' : 'Add Elite Scholar Institute to your device.';
+    button.textContent = isAndroid ? 'INSTALL / UPDATE THE ESI APP' : 'INSTALL THE ELITE SCHOLAR APP';
   }
   function showInstall() { if (isInstalled()) return; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(hideInstall,10000); }
   function scheduleInstall(delay=15000){ if(isInstalled()||installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
