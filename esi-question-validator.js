@@ -67,7 +67,7 @@
   function isAuthFailure(value){
     const message=String(value&&((value.message||value.msg||value.error)||value)||'').toLowerCase();
     const code=String(value&&value.code||'').toLowerCase();
-    return /token[\\s_-]*(expired|invalid)|expired[\\s_-]*token|invalid[\\s_-]*token|unauthori[\\s_-]*zed|\\b401\\b|authentication[\\s_-]*failed|auth_required|auth_failed/.test(message+' '+code);
+    return /token[\s_-]*(expired|invalid)|expired[\s_-]*token|invalid[\s_-]*token|unauthori[\s_-]*zed|\b401\b|authentication[\s_-]*failed|auth_required|auth_failed/.test(message+' '+code);
   }
   function responseFailureText(response){
     if(typeof response==='string')return response;
