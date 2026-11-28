@@ -337,6 +337,22 @@
       };
     }
 
+    // Refresh Single Player immediately after its local/cloud snapshot has been
+    // restored. The optional monthly leaderboard backup below must not delay the
+    // history/performance panels or prevent them from rendering if that backup
+    // encounters a Firebase rules/network error.
+    const notifySinglePlayerRestored = () => {
+      window.__esiSinglePlayerRestorePending = true;
+      window.__esiSinglePlayerRestoreAt = Date.now();
+      window.dispatchEvent(new CustomEvent('esi:singleplayer-restored', {
+        detail: { restoredKeys: Object.keys(merged).length }
+      }));
+      if (typeof window.refreshSinglePlayerHistoryPerformance === 'function') {
+        window.refreshSinglePlayerHistoryPerformance();
+      }
+    };
+    notifySinglePlayerRestored();
+
     // Back up the actual Single Player Firebase leaderboard records as well as
     // localStorage. This includes monthly results/aggregates used by the leaderboard
     // and performance views, so a fresh browser or APK can recover them.
@@ -437,14 +453,7 @@
     // Notify Single Player after localStorage and Firebase leaderboard rows have
     // been restored. Its history/performance panels render once on page load,
     // so they must refresh after this later sign-in restore as well.
-    window.__esiSinglePlayerRestorePending = true;
-    window.__esiSinglePlayerRestoreAt = Date.now();
-    window.dispatchEvent(new CustomEvent('esi:singleplayer-restored', {
-      detail: { restoredKeys: Object.keys(merged).length }
-    }));
-    if (typeof window.refreshSinglePlayerHistoryPerformance === 'function') {
-      window.refreshSinglePlayerHistoryPerformance();
-    }
+    notifySinglePlayerRestored();
     setStatus('Google account connected. Your ESI identity and available progress are synced.');
     return true;
   }
