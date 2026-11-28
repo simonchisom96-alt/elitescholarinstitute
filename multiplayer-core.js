@@ -3199,11 +3199,21 @@ async function confirmMPName(){
     let cleaned=raw.replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
     $('mpNameInput').value=cleaned;
     if(cleaned.length<3){err.style.display='block';err.textContent='Username must be at least 3 characters.';return;}
+    if(!mauth.currentUser || mauth.currentUser.isAnonymous){
+        err.style.display='block';
+        err.textContent='Sign in with Google first so this Arena identity is permanently linked to your ESI account.';
+        if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
+        return;
+    }
     let lower=cleaned.toLowerCase();
     err.style.display='block';err.textContent='Checking availability…';
     try{
-        let existingSnap=await mdb.ref('mp_usernames/'+lower).get();
-        if(existingSnap.exists() && existingSnap.val()!==MY_UID){
+        // Atomic global reservation prevents simultaneous duplicate claims.
+        const reservation=await mdb.ref('mp_usernames/'+lower).transaction(current=>{
+            if(current && current!==MY_UID) return;
+            return MY_UID;
+        }, undefined, false);
+        if(!reservation.committed){
             err.textContent='That username is already taken. Try another.';return;
         }
         let newProfile={
@@ -3217,7 +3227,13 @@ async function confirmMPName(){
         let updates={};
         updates['mp_usernames/'+lower]=MY_UID;
         updates['mp_users/'+MY_UID]=newProfile;
-        await mdb.ref().update(updates);
+        try{
+            await mdb.ref().update(updates);
+        }catch(writeError){
+            // Do not leave a stranded name reservation if profile creation fails.
+            await mdb.ref('mp_usernames/'+lower).transaction(current=>current===MY_UID?null:undefined, undefined, false).catch(()=>{});
+            throw writeError;
+        }
         ME=newProfile;ME.uid=MY_UID;
         $('nameModal').classList.remove('active');
         err.style.display='none';
@@ -3233,16 +3249,30 @@ async function changeUsername(){
     let raw=$('profNewName').value.trim();
     let cleaned=raw.replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
     if(cleaned.length<3){toast('Username must be at least 3 characters.');return;}
+    if(!mauth.currentUser || mauth.currentUser.isAnonymous){
+        toast('Sign in with Google before changing your permanent username.');
+        if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
+        return;
+    }
     let lower=cleaned.toLowerCase();
     try{
-        let existingSnap=await mdb.ref('mp_usernames/'+lower).get();
-        if(existingSnap.exists() && existingSnap.val()!==MY_UID){toast('That username is taken.');return;}
+        const reservation=await mdb.ref('mp_usernames/'+lower).transaction(current=>{
+            if(current && current!==MY_UID) return;
+            return MY_UID;
+        }, undefined, false);
+        if(!reservation.committed){toast('That username is taken.');return;}
         let updates={};
-        if(ME.usernameLower) updates['mp_usernames/'+ME.usernameLower]=null;
-        updates['mp_usernames/'+lower]=MY_UID;
         updates['mp_users/'+MY_UID+'/username']=cleaned;
         updates['mp_users/'+MY_UID+'/usernameLower']=lower;
-        await mdb.ref().update(updates);
+        try{
+            await mdb.ref().update(updates);
+        }catch(writeError){
+            await mdb.ref('mp_usernames/'+lower).transaction(current=>current===MY_UID?null:undefined, undefined, false).catch(()=>{});
+            throw writeError;
+        }
+        if(ME.usernameLower && ME.usernameLower!==lower){
+            await mdb.ref('mp_usernames/'+ME.usernameLower).transaction(current=>current===MY_UID?null:undefined, undefined, false);
+        }
         ME.username=cleaned;ME.usernameLower=lower;
         $('profNewName').value='';
         toast('Username updated to '+cleaned);
