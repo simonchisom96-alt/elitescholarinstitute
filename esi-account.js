@@ -1047,8 +1047,25 @@
           ? 'Google account connected. Some older profile records could not be migrated; they remain in the previous profile.'
           : 'Google account connected. Your saved ESI account data has been restored where available.');
     } catch (error) {
-      console.error('[ESI Account]', error);
-      setStatus(error && error.message ? error.message : 'Google sign-in could not be completed. Please try again.');
+      console.error('[ESI Account] Google sign-in failed', {
+        code: error && error.code || 'unknown',
+        message: error && error.message || String(error),
+        authDomain: auth && auth.app && auth.app.options && auth.app.options.authDomain,
+        projectId: auth && auth.app && auth.app.options && auth.app.options.projectId
+      });
+      const code = error && error.code || '';
+      const friendly = code === 'auth/unauthorized-domain'
+        ? 'This website address is not authorized for Google sign-in in Firebase Authentication. Add elitescholarinstitute.pages.dev to Authorized domains in the Firebase project shown in the diagnostic.'
+        : code === 'auth/operation-not-allowed'
+          ? 'Google sign-in is not enabled for this Firebase project. Enable Google under Authentication → Sign-in method.'
+          : code === 'auth/invalid-api-key'
+            ? 'The Firebase web API key is invalid for this project. Check the ESI Firebase web app configuration.'
+            : code === 'auth/invalid-oauth-client-id' || code === 'auth/unauthorized-continue-uri'
+              ? 'The Google OAuth client or redirect domain is not configured correctly. Check the Firebase Google provider and its OAuth redirect URI.'
+              : code === 'auth/popup-closed-by-user'
+                ? 'The Google sign-in window was closed before authentication finished.'
+                : (error && error.message) || 'Google sign-in could not be completed. Please try again.';
+      setStatus((code ? code + ': ' : '') + friendly);
       button.disabled = false;
       setGoogleButtonLabel(button, 'Continue with Google');
     }
@@ -1094,8 +1111,14 @@
       const auth = await waitForAuth();
       readyAuth = auth;
       const result = await auth.getRedirectResult().catch(error => {
-        console.error('[ESI Account] redirect result failed', error);
-        setStatus('Google sign-in did not finish. Please try again.');
+        console.error('[ESI Account] redirect result failed', {
+          code: error && error.code || 'unknown',
+          message: error && error.message || String(error),
+          authDomain: auth && auth.app && auth.app.options && auth.app.options.authDomain,
+          projectId: auth && auth.app && auth.app.options && auth.app.options.projectId
+        });
+        const code = error && error.code || '';
+        setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Google sign-in did not finish. Check Firebase Google provider and authorized-domain settings.'));
         return null;
       });
       if (result && result.user) {
@@ -1142,8 +1165,13 @@
       }
       auth.onAuthStateChanged(refreshUI);
     } catch (error) {
-      setStatus('Account service is loading. Open this panel again in a moment.');
-      console.warn('[ESI Account]', error);
+      const code = error && error.code || '';
+      console.warn('[ESI Account] initialization failed', {
+        code: code || 'unknown',
+        message: error && error.message || String(error),
+        authDomain: readyAuth && readyAuth.app && readyAuth.app.options && readyAuth.app.options.authDomain
+      });
+      setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Account service is loading. Open this panel again in a moment.'));
     }
   }
 
