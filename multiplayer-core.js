@@ -4095,6 +4095,7 @@ async function deleteChatMsg(basePath, msgId){
 let lobbyTypingUnsub=null, lobbyTypingTimeout=null;
 function onLobbyChatTyping(){
     if(!currentRoomId)return;
+    touchRoomActivity(currentRoomId);
     mdb.ref('mp_rooms/'+currentRoomId+'/typing/'+MY_UID).set(firebase.database.ServerValue.TIMESTAMP);
     clearTimeout(lobbyTypingTimeout);
     lobbyTypingTimeout=setTimeout(()=>mdb.ref('mp_rooms/'+currentRoomId+'/typing/'+MY_UID).remove(),3000);
@@ -4102,6 +4103,7 @@ function onLobbyChatTyping(){
 function sendLobbyChat(){
     let input=$('lobbyChatInput');let text=sanitizeChatText(input.value).slice(0,300);
     if(!text||!currentRoomId)return;
+    touchRoomActivity(currentRoomId,true);
     mdb.ref('mp_rooms/'+currentRoomId+'/chat').push({from:MY_UID,fromName:ME.username,fromAvatar:ME.avatarEmoji||'🎓',text,sentAt:firebase.database.ServerValue.TIMESTAMP});
     mdb.ref('mp_rooms/'+currentRoomId+'/typing/'+MY_UID).remove();
     input.value='';
@@ -4552,8 +4554,13 @@ async function ensureNoOtherActiveRoom(targetRoomId){
     // successfully opened, avoiding stale entries when a join attempt fails.
     return true;
 }
-function touchRoomActivity(roomId){
+const roomActivityWriteAt = Object.create(null);
+function touchRoomActivity(roomId, force){
     if(!roomId)return;
+    const now=Date.now();
+    // Throttle noisy typing/room events while still recording real activity.
+    if(!force && now-(roomActivityWriteAt[roomId]||0)<5000)return;
+    roomActivityWriteAt[roomId]=now;
     mdb.ref('mp_rooms/'+roomId+'/lastActivityAt').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});
 }
 async function createRoom(){
@@ -4613,6 +4620,7 @@ async function joinPublicRoom(roomId){
     if(!curPlayers[MY_UID]){
         await mdb.ref('mp_rooms/'+roomId+'/players/'+MY_UID).set({name:ME.username, ready:false, team: room.teamMode?autoBalanceTeam(curPlayers):null, uid:MY_UID, avatarEmoji:ME.avatarEmoji||'🎓'});
     }
+    touchRoomActivity(roomId,true);
     enterLobby(roomId);
 }
 function autoBalanceTeam(players){
@@ -4718,6 +4726,7 @@ function syncRoomExpiryCountdown(roomId,room){
 }
 function enterLobby(roomId, asSpectator){
     currentRoomId=roomId;
+    touchRoomActivity(roomId,true);
     // Prediction votes are stored on the room node. Avoid repainting the entire lobby
     // (players, teams, controls and countdown) when the only change is a new vote.
     let lastLobbyStructuralSnapshot=null;
