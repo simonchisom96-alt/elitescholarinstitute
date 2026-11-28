@@ -23,6 +23,9 @@
   }
 
   let firebaseSDKPromise = null;
+  // Cached before the sign-in button becomes active. The Google popup must be
+  // opened synchronously from the user's tap, before any awaited Firebase work.
+  let readyAuth = null;
   // One account prompt per website visit (tab session), shared by home, solo and multiplayer pages.
   const PROMPT_SESSION_KEY = 'esi_account_prompt_seen_v1';
   let dismissedThisPage = false;
@@ -167,6 +170,7 @@
         <button class="esi-account-action secondary esi-signout" type="button" style="display:none">Sign out</button>
       </div>`;
     document.body.appendChild(root);
+    root.querySelector('.esi-account-action:not(.secondary)').disabled = true;
     installPageScrollGuards();
     lockPageScroll(true);
     root.querySelector('.esi-account-action:not(.secondary)').addEventListener('click', signIn);
@@ -925,21 +929,21 @@
         setStatus((user.email || label) + ' is saved. Continue with Google to refresh your ESI information.');
       }
       setGoogleButtonLabel(signInButton, 'Continue with Google');
-      signInButton.disabled = false;
+      signInButton.disabled = !readyAuth;
       signOutButton.style.display = 'none';
     } else if (user && user.isAnonymous) {
       root.hidden = false;
       lockPageScroll(true);
       setStatus('Your current progress is using a temporary account. Connect Google to secure this identity.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
-      signInButton.disabled = false;
+      signInButton.disabled = !readyAuth;
       signOutButton.style.display = 'none';
     } else {
       root.hidden = false;
       lockPageScroll(true);
       setStatus('Sign in with Google to connect this ESI section to your account.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
-      signInButton.disabled = false;
+      signInButton.disabled = !readyAuth;
       signOutButton.style.display = 'none';
     }
   }
@@ -977,62 +981,62 @@
   async function signIn() {
     const button = document.querySelector('#esiGoogleAccount .esi-account-action');
     if (!button || button.disabled) return;
+    const auth = readyAuth;
+    if (!auth) {
+      setStatus('Secure sign-in is still loading. Please wait a moment and try again.');
+      return;
+    }
     dismissedThisPage = false;
     const root = document.getElementById('esiGoogleAccount');
     if (root) root.hidden = false;
     button.disabled = true;
     setGoogleButtonLabel(button, 'Connecting…');
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const current = auth.currentUser;
     try {
-      const auth = await waitForAuth();
-      await waitForAuthReady(auth);
-      const provider = new firebase.auth.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      const current = auth.currentUser;
-      if (current && current.isAnonymous) {
-        try {
-          const linked = await current.linkWithPopup(provider);
-          const linkedCredential = firebase.auth.GoogleAuthProvider.credentialFromResult(linked);
-          if (linkedCredential) await activateCentralIdentity(linkedCredential, auth);
-        } catch (error) {
-          if (error && error.code === 'auth/credential-already-in-use') {
-            // Capture the current anonymous profile before the Google sign-in
-            // replaces its UID. Restore it after authentication into the same project.
-            const legacySourceProfile = await captureLegacyProfile(auth);
-            if (legacySourceProfile && legacySourceProfile.captureWarnings.length) {
+      // Start the popup operation immediately in the click handler. Awaiting
+      // auth initialization first loses the browser's user-gesture permission.
+      const operation = current && current.isAnonymous
+        ? current.linkWithPopup(provider)
+        : auth.signInWithPopup(provider);
+      let credential = null;
+      try {
+        const result = await operation;
+        credential = firebase.auth.GoogleAuthProvider.credentialFromResult(result);
+      } catch (error) {
+        if (error && (error.code === 'auth/popup-blocked' ||
+                      error.code === 'auth/operation-not-supported-in-this-environment')) {
+          // Redirect is the reliable fallback where popups are unsupported.
+          if (current && current.isAnonymous) await current.linkWithRedirect(provider);
+          else await auth.signInWithRedirect(provider);
+          return;
+        }
+        if (error && error.code === 'auth/credential-already-in-use' &&
+            current && current.isAnonymous) {
+          // Capture the anonymous profile, then sign in with the credential
+          // attached to the failed link. Do not open a second popup after await.
+          const legacySourceProfile = await captureLegacyProfile(auth);
+          if (legacySourceProfile && legacySourceProfile.captureWarnings.length) {
+            window.ESIAccount.legacyMigrationWarning = true;
+          }
+          credential = firebase.auth.GoogleAuthProvider.credentialFromError(error);
+          if (!credential) throw error;
+          await auth.signInWithCredential(credential);
+          if (legacySourceProfile) {
+            try { await restoreLegacyProfile(auth, legacySourceProfile); }
+            catch (migrationError) {
+              console.warn('[ESI Account] source profile migration failed:', migrationError);
               window.ESIAccount.legacyMigrationWarning = true;
             }
-            const existingSignIn = await auth.signInWithPopup(provider);
-            if (legacySourceProfile) {
-              try { await restoreLegacyProfile(auth, legacySourceProfile); }
-              catch (migrationError) {
-                console.warn('[ESI Account] source profile migration failed:', migrationError);
-                window.ESIAccount.legacyMigrationWarning = true;
-              }
-            }
-            const existingCredential = firebase.auth.GoogleAuthProvider.credentialFromResult(existingSignIn);
-            if (existingCredential) await activateCentralIdentity(existingCredential, auth);
-          } else if (error && (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment')) {
-            await current.linkWithRedirect(provider);
-            return;
-          } else {
-            throw error;
           }
-        }
-      } else {
-        try {
-          const signedIn = await auth.signInWithPopup(provider);
-          const googleCredential = firebase.auth.GoogleAuthProvider.credentialFromResult(signedIn);
-          if (googleCredential) await activateCentralIdentity(googleCredential, auth);
-        } catch (error) {
-          if (error && (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment')) {
-            await auth.signInWithRedirect(provider);
-            return;
-          }
+        } else {
           throw error;
         }
       }
-      // Mark this visit as authenticated before refreshing UI. The sign-in
-      // prompt is a fresh-entry gate, not a post-authentication destination.
+      if (credential) await activateCentralIdentity(credential, auth);
+      // index.html resets this visit flag on every homepage load, so a refresh
+      // always presents the sign-in gate even when Firebase remembers the user.
       dismissedThisPage = true;
       try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
       refreshUI(auth.currentUser);
@@ -1088,6 +1092,7 @@
     }
     try {
       const auth = await waitForAuth();
+      readyAuth = auth;
       const result = await auth.getRedirectResult().catch(error => {
         console.error('[ESI Account] redirect result failed', error);
         setStatus('Google sign-in did not finish. Please try again.');
@@ -1142,7 +1147,7 @@
     }
   }
 
-  window.ESIAccount = { init, signIn };
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
