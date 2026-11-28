@@ -3318,23 +3318,13 @@ async function scanTournamentLifecycle(){
     try{
         const snap=await mdb.ref('mp_tournaments').get();
         const all=snap.val()||{};
-        const presence=(await mdb.ref('mp_presence').get()).val()||{};
         for(const [tid,t] of Object.entries(all)){
             if(!t || t.status!=='registration' || !t.scheduledStart || serverNow()<Number(t.scheduledStart))continue;
             const players=Object.values(t.players||{});
-            // Only a host or registered participant may run this cleanup, matching the
-            // existing per-tournament write permissions for both public and private entries.
+            // The server scheduler owns the 1-hour + 24-hour deletion deadlines.
+            // Clients only attempt to start a tournament; they never extend/delete it.
             if(t.hostUid!==MY_UID && !players.some(p=>p.uid===MY_UID))continue;
-            if(t.graceUsed){
-                await rescheduleOrDeleteUnstartedTournament(tid,'The final rescheduled start time was missed.');
-                continue;
-            }
-                        const onlineRegistered=players.some(p=>presence[p.uid]&&presence[p.uid].online);
-            if(players.length<2 || !onlineRegistered){
-                await rescheduleOrDeleteUnstartedTournament(tid,players.length<2?'Not enough players registered at the scheduled start.':'No registered participant was online at the scheduled start.');
-                continue;
-            }
-            if(players.some(p=>p.uid===MY_UID))await checkTournamentAutoStart(tid,t);
+            if(players.length>=2)await checkTournamentAutoStart(tid,t);
         }
     }catch(e){console.warn('[TournamentExpiry] lifecycle scan failed',e);}
     finally{tournamentLifecycleBusy=false;}
@@ -8111,7 +8101,8 @@ async function createTournament(){
     let tData={
         name, hostUid:MY_UID, hostName:ME.username, format, settings, maxPlayers, teamMode,
         visibility, code, scheduledStart, lastReminderAt:Date.now(), roundGapSeconds,
-        status:'registration', players, bracket:null, rrMatches:null, nextMatchInfo:null,
+        status:'registration', graceUsed:false, graceAppliedAt:null, finalGraceStartedAt:null, finalDeleteAt:null,
+        players, bracket:null, rrMatches:null, nextMatchInfo:null,
         createdAt:firebase.database.ServerValue.TIMESTAMP
     };
     if(teamMode) tData.teamNames={A:'Team A', B:'Team B'};
@@ -8595,7 +8586,7 @@ async function hostChangeTournamentTime(){
     let snap=await mdb.ref('mp_tournaments/'+currentTournamentId).get();
     let t=snap.val();if(!t||t.hostUid!==MY_UID)return;
     if(t.status!=='registration'){toast('Can\u2019t change the time once the tournament has started.');return;}
-    await mdb.ref('mp_tournaments/'+currentTournamentId).update({scheduledStart:newTime,graceUsed:false,graceAppliedAt:null});
+    await mdb.ref('mp_tournaments/'+currentTournamentId).update({scheduledStart:newTime,graceUsed:false,graceAppliedAt:null,finalGraceStartedAt:null,finalDeleteAt:null,previousScheduledStart:null});
     pushTournamentActivity(currentTournamentId, `🕐 Host changed the start time to ${new Date(newTime).toLocaleString()}.`);
     toast('Start time updated.');
 }
@@ -8634,35 +8625,12 @@ async function clearTournamentActivity(){
 // fires once even if everyone has the page open at the same moment.
 let tAutoStartLock={};
 async function rescheduleOrDeleteUnstartedTournament(tid, reason){
-    const ref=mdb.ref('mp_tournaments/'+tid);
-    let prior=null, deleted=false, rescheduled=false;
-    const result=await ref.transaction(current=>{
-        prior=null; deleted=false; rescheduled=false;
-        if(!current || current.status!=='registration' || !current.scheduledStart || Number(current.scheduledStart)>serverNow())return;
-        prior=current;
-        if(current.graceUsed){deleted=true;return null;}
-        current.graceUsed=true;
-        current.graceAppliedAt=serverNow();
-        current.scheduledStart=serverNow()+24*3600000;
-        rescheduled=true;
-        return current;
-    });
-    if(!result.committed)return {deleted:false,rescheduled:false};
-    if(deleted && prior){
-        Object.keys(prior.players||{}).forEach(uid=>sendNotif(uid,'system','"'+(prior.name||'Your tournament')+'" was removed because it still had not started after its 24-hour grace period.'));
-        if(prior.hostUid)sendNotif(prior.hostUid,'system','"'+(prior.name||'Your tournament')+'" was deleted after its start grace period.');
-        console.info('[TournamentExpiry] Deleted unstarted tournament',tid,reason||'');
-        return {deleted:true,rescheduled:false};
-    }
-    if(rescheduled && prior){
-        const next=Number(result.snapshot.val().scheduledStart)||serverNow()+24*3600000;
-        pushTournamentActivity(tid,'⏳ '+reason+' The tournament has been rescheduled once for a final 24-hour grace period, until '+new Date(next).toLocaleString()+'. If it still has not started, it will be deleted.');
-        Object.keys(prior.players||{}).forEach(uid=>sendNotif(uid,'tournament_reminder','"'+(prior.name||'Your tournament')+'" has been rescheduled for one final 24-hour grace period.'));
-        return {deleted:false,rescheduled:true};
-    }
-    return {deleted:false,rescheduled:false};
+    // Compatibility shim for existing auto-start call sites. The browser must
+    // never move a deadline or delete a registration record: the scheduled
+    // Firebase Function grants the fixed 24-hour grace and performs deletion.
+    console.info('[TournamentExpiry] Waiting for server-managed deadline:',tid,reason||'');
+    return {deleted:false,rescheduled:false,serverManaged:true};
 }
-
 async function checkTournamentAutoStart(tid, t){
     if(t.status!=='registration' || !t.scheduledStart || serverNow()<t.scheduledStart)return;
     if(tAutoStartLock[tid])return;
