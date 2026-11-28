@@ -4562,7 +4562,7 @@ async function fetchQuestionsForMatch(settings, onStatus){
     if(onStatus) onStatus('Independently solving and auditing every question…');
     const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
     Q=publicationAudit.valid;
-    if(!Q.length) throw new Error('No generated or bank question passed independent validation. Match was not published.');
+    if(!publicationAudit.complete || !Q.length) throw new Error('One or more match questions could not be independently verified after repair. The match was not published.');
     if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Multiplayer question(s).',publicationAudit.rejected);
     Q.forEach(shuffleOptionsFisherYates);
     Q.forEach(normalizeExplanationCasing);
