@@ -162,6 +162,7 @@ jobs:
           multiplayer-core.js
           singleplay.js
           esi-account.js
+          sw.js
           EOF
           sed -i 's/^[[:space:]]*//' /tmp/esi-shell.txt
           while IFS= read -r file; do
