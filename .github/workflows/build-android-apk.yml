@@ -47,8 +47,8 @@ jobs:
             echo "ESI_SIGNING_READY=true" >> "$GITHUB_ENV"
             echo "Permanent ESI signing key configured."
           else
-            echo "ESI_SIGNING_READY=false" >> "$GITHUB_ENV"
-            echo "::warning::Permanent signing secrets are unavailable. Building a debug-signed APK; installing it may require removing an older differently signed ESI app first."
+            echo "::error::Permanent ESI signing secrets are required. Refusing to publish an APK that could not update the existing installed app."
+            exit 1
           fi
 
       - name: Verify source and APK version
