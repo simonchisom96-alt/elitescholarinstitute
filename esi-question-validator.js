@@ -45,11 +45,40 @@
     if(a<0||b<=a)throw new Error('Question reviewer returned unreadable JSON.');
     return JSON.parse(raw.slice(a,b+1));
   }
-  async function ai(prompt,kind){
+  function retryable(error){
+    const message=String(error&&((error.message||error.error)||error)||'').toLowerCase();
+    const code=String(error&&error.code||'').toLowerCase();
+    return /token|expired|auth|unauthori[sz]ed|401|429|rate.?limit|network|fetch|timeout|temporar|unavailable|connection|service.?busy/.test(message+' '+code);
+  }
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function chatWithRetry(prompt,options){
     if(!window.puter||!puter.ai||typeof puter.ai.chat!=='function')
-      throw new Error('Independent question review is unavailable; no questions were published.');
-    const response=await puter.ai.chat(prompt,{model:'gpt-4o-mini'});
-    return parsePayload(responseText(response),kind);
+      throw new Error('Question service is temporarily unavailable.');
+    let lastError;
+    for(let attempt=0;attempt<4;attempt++){
+      try{return await puter.ai.chat(prompt,options||{model:'gpt-4o-mini'});}
+      catch(error){
+        lastError=error;
+        if(!retryable(error)||attempt===3)break;
+        console.warn('[QuestionGate] Temporary AI request issue; retrying automatically.',attempt+1);
+        await wait([450,900,1500][attempt]||1500);
+      }
+    }
+    throw new Error('The question service did not respond after automatic retries. Please try again shortly.');
+  }
+  async function ai(prompt,kind){
+    let lastError;
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const response=await chatWithRetry(prompt,{model:'gpt-4o-mini'});
+        return parsePayload(responseText(response),kind);
+      }catch(error){
+        lastError=error;
+        if(attempt===1 || !/json|unreadable|incomplete|temporar|service/i.test(String(error&&error.message||'')))break;
+        await wait(350);
+      }
+    }
+    throw lastError||new Error('Question review could not be completed.');
   }
   async function reviewBatch(items,context){
     if(!items.length)return {valid:[],rejected:[]};
@@ -104,31 +133,48 @@
   }
   async function validateBatch(items,context){
     const input=Array.isArray(items)?items:[];
-    const valid=[],rejected=[],structurallyValid=[];
-    input.forEach(q=>{const reason=structural(q);if(reason)rejected.push({question:q,reason});else structurallyValid.push(q);});
-    for(let i=0;i<structurallyValid.length;i+=8){
-      const result=await reviewBatch(structurallyValid.slice(i,i+8),context||'ESI quiz question');
-      valid.push(...result.valid);rejected.push(...result.rejected);
+    const valid=[], rejected=[];
+    let pending=[];
+    input.forEach(q=>{
+      const reason=structural(q);
+      if(reason)pending.push({question:q,reason});
+      else pending.push({question:q,reason:null});
+    });
+    let candidates=pending.filter(x=>!x.reason).map(x=>x.question);
+    pending=pending.filter(x=>x.reason);
+    // Keep passing questions; only rejected items are repaired and re-audited.
+    for(let i=0;i<candidates.length;i+=8){
+      const result=await reviewBatch(candidates.slice(i,i+8),context||'ESI quiz question');
+      valid.push(...result.valid);
+      pending.push(...result.rejected);
     }
-    // One bounded repair round. Repaired questions are structurally checked and
-    // independently solved again; the repair model cannot approve its own output.
-    if(rejected.length){
-      const failed=rejected.splice(0,rejected.length);
+    // Up to three short repair rounds. Each replacement must pass structural
+    // checks and a fresh independent audit before it can enter the published set.
+    for(let round=0;round<3 && pending.length;round++){
+      const failed=pending;
+      pending=[];
       const repaired=await repairBatch(failed,context||'ESI quiz question');
-      const candidates=repaired.slice(0,failed.length).map((q,i)=>Object.assign({},q,{
-        subject:q&&q.subject||failed[i].question&&failed[i].question.subject||'',
-        topic:q&&q.topic||failed[i].question&&failed[i].question.topic||''
-      }));
-      const repairCandidates=[],repairFailures=[];
-      candidates.forEach((q,i)=>{const reason=structural(q);if(reason)repairFailures.push({question:failed[i].question,reason:'Repair failed structural check: '+reason});else repairCandidates.push(q);});
-      for(let i=0;i<repairCandidates.length;i+=8){
-        const result=await reviewBatch(repairCandidates.slice(i,i+8),(context||'ESI quiz question')+' — repaired candidate audit');
-        valid.push(...result.valid);rejected.push(...result.rejected);
+      const replacements=[];
+      repaired.slice(0,failed.length).forEach((q,i)=>{
+        const source=failed[i];
+        const candidate=Object.assign({},q,{
+          subject:q&&q.subject||source.question&&source.question.subject||'',
+          topic:q&&q.topic||source.question&&source.question.topic||''
+        });
+        const reason=structural(candidate);
+        if(reason)pending.push({question:source.question,reason:'Replacement failed structural check: '+reason});
+        else replacements.push(candidate);
+      });
+      if(repaired.length<failed.length){
+        failed.slice(repaired.length).forEach(x=>pending.push({question:x.question,reason:'Replacement generation was incomplete'}));
       }
-      rejected.push(...repairFailures);
-      if(repaired.length<failed.length)failed.slice(repaired.length).forEach(x=>rejected.push({question:x.question,reason:'Repair did not return a replacement'}));
+      for(let i=0;i<replacements.length;i+=8){
+        const result=await reviewBatch(replacements.slice(i,i+8),(context||'ESI quiz question')+' — replacement audit round '+(round+1));
+        valid.push(...result.valid);
+        pending.push(...result.rejected);
+      }
     }
-    return {valid,rejected,complete:valid.length===input.length};
+    return {valid,rejected:pending,complete:valid.length===input.length};
   }
-  window.ESIQuestionGate={validateBatch,structural};
+  window.ESIQuestionGate={validateBatch,structural,chat:chatWithRetry};
 })();
