@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
         }
 
         cachedAsset(pathAndQuery, path)?.let { return it }
+        if (pathAndQuery != "/$path") cachedAsset("/$path", path)?.let { return it }
         bundledAsset(path)?.let { return it }
         if (!liveUpdatable) return networkAsset(pathAndQuery, path)
         return null
