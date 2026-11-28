@@ -19,7 +19,7 @@ For a tournament whose status remains `registration`:
 3. If it is still unstarted after that hour, the server records a final grace deadline exactly **24 hours later** (25 hours after the original scheduled start).
 4. If the tournament is still in `registration` at that final deadline, the server deletes the tournament record automatically, regardless of whether all participants are online.
 
-The deadline is enforced by the server scheduler, not by browser presence or a participant's device. A tournament that changes to `active`, `ended`, or `cancelled` before the final deadline is preserved. The scheduled sweep runs every minute, so deletion occurs on the first sweep at or after the deadline (normally within about one minute). Legacy records already granted the previous 24-hour grace are migrated without granting a second extra period.
+The deadline is enforced by the server scheduler, not by browser presence or a participant's device. A tournament that changes to `active`, `ended`, or `cancelled` before the final deadline is preserved. The scheduled sweep runs every minute, so deletion occurs on the first sweep at or after the deadline (normally within about one minute). Legacy records with the old grace markers are normalized using their stored original start/grace timestamp; repeated sweeps never extend the final deadline.
 
 ## One-time deployment
 
