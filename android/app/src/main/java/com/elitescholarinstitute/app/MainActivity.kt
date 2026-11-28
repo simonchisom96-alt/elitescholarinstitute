@@ -11,6 +11,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
@@ -55,6 +57,13 @@ class MainActivity : ComponentActivity() {
     private val fileChooserRequestCode = 41001
     @Volatile private var updateScanRunning = false
     private val updateCheckIntervalMs = 5L * 60L * 1000L
+    private val updateHandler = Handler(Looper.getMainLooper())
+    private val periodicUpdateCheck = object : Runnable {
+        override fun run() {
+            if (::webView.isInitialized) scanAndUpdateSiteFiles()
+            updateHandler.postDelayed(this, 10L * 60L * 1000L)
+        }
+    }
 
     private fun mimeType(path: String): String {
         val ext = path.substringAfterLast('.', "").lowercase()
@@ -673,7 +682,16 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onResume() {
         super.onResume()
-        if (::webView.isInitialized) scanAndUpdateSiteFiles()
+        if (::webView.isInitialized) {
+            scanAndUpdateSiteFiles()
+            updateHandler.removeCallbacks(periodicUpdateCheck)
+            updateHandler.postDelayed(periodicUpdateCheck, 10L * 60L * 1000L)
+        }
+    }
+
+    override fun onPause() {
+        updateHandler.removeCallbacks(periodicUpdateCheck)
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
