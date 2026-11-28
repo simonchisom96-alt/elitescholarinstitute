@@ -7764,7 +7764,7 @@ async function updateMPLeaderboard(){
 async function keepCanonicalMPNames(entries){
     const groups=new Map();
     entries.forEach(entry=>{
-        const normalized=String(entry.name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        const normalized=String(entry.name||'').trim().replace(/\s+/g,' ').toLowerCase();
         if(!normalized)return;
         if(!groups.has(normalized))groups.set(normalized,[]);
         groups.get(normalized).push(entry);
