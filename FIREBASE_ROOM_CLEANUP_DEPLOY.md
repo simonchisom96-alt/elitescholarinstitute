@@ -1,6 +1,6 @@
 # Deploy the automatic one-hour room cleanup
 
-The scheduled cleanup is part of the Firebase project **project-76067**. It runs every minute and deletes ordinary Multiplayer rooms once they have been inactive for at least 60 minutes. It preserves tournament rooms and match-history records.
+The scheduled cleanup is part of the Firebase project **project-76067**. It runs every minute, deletes ordinary Multiplayer rooms after 60 minutes of inactivity, and independently manages unstarted tournament registration deadlines. It preserves active tournament matches and match-history records.
 
 ## One-time deployment
 
@@ -13,7 +13,7 @@ The scheduled cleanup is part of the Firebase project **project-76067**. It runs
    `firebase deploy --only functions:cleanupInactiveRooms --project project-76067`
 5. In Firebase Console → Functions, confirm that `cleanupInactiveRooms` is deployed. In Google Cloud Scheduler, confirm its scheduled job is enabled.
 
-The function uses the project's managed runtime identity and Firebase Admin SDK; do not add a service-account JSON key to the repository.
+The function uses the project's managed runtime identity and Firebase Admin SDK; do not add a service-account JSON key to the repository. The same scheduled function also grants one final 24-hour grace period to an unstarted tournament if fewer than two players are registered or no registered player is online at its scheduled start. If it is still unstarted when that grace period expires, the registration record is deleted and registered players receive an in-app notification. Active, ended, and cancelled tournaments are not deleted.
 
 ## What it removes
 
@@ -23,7 +23,7 @@ The function uses the project's managed runtime identity and Firebase Admin SDK;
 - `activeRoomId` values only when they still point to that room
 - The separate `mp_room_predictions/{roomId}` record
 
-It does not delete `mp_matches` history or tournament rooms.
+It does not delete `mp_matches` history or active tournament match rooms. Only still-unstarted tournament registrations that miss their final grace deadline are deleted.
 
 ## Important
 
