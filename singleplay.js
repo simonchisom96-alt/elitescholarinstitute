@@ -3512,7 +3512,7 @@ async function restoreLeaderboardIdentity(user){
     if(!user || user.isAnonymous || !user.uid) return false;
     const current = getLBUser();
     const reserveNameForThisUid = async name => {
-        const normalized=String(name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        const normalized=String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
         if(!normalized)return false;
         const reservation=await db.ref(`${LB_NAMES}/${normalized}`).transaction(existing=>{
             if(existing && existing.uid!==user.uid)return;
@@ -3647,7 +3647,7 @@ async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
         return;
     }
     try{
-        const normalized=String(u.name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        const normalized=String(u.name||'').trim().replace(/\s+/g,' ').toLowerCase();
         const ownerSnap=await db.ref(LB_NAMES+'/'+normalized).get();
         if(!ownerSnap.exists() || !ownerSnap.val() || ownerSnap.val().uid!==myUid){
             localStorage.removeItem(LB_USER);
