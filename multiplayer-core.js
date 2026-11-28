@@ -5465,30 +5465,50 @@ function renderPublicRoomsList(entries, liveEntries){
     }).join('');
 }
 let ignoredSearches=new Set();
-// Everyone's active quick-match search is public (mp_matchmaking_queue is world-readable),
-// so any other user can see it on their own hub and jump straight in — same pairing path
-// the automatic matcher uses, just started by a tap instead of a settings match.
+let liveSearchQueueRef=null, liveSearchQueueCb=null;
+// Keep the live-search list subscribed while Multiplayer is open. When a player
+// is claimed, paired, enters a room, or leaves the queue, their old Ignore state
+// is cleared so a later, fresh search can appear normally.
 function refreshLiveSearches(){
-    mdb.ref('mp_matchmaking_queue').get().then(snap=>{
-        let all=snap.val()||{};
-        let entries=Object.entries(all).filter(([uid,t])=>uid!==MY_UID && !t.claimed && !t.publicHidden && t.status!=='paired' && !ignoredSearches.has(uid));
-        let el=$('liveSearchesList');if(!el)return;
-        if(!entries.length){el.innerHTML='<div class="empty-hint">No one else is searching right now.</div>';return;}
-        el.innerHTML=entries.map(([uid,t])=>{
-            let s=t.settings||{};
-            let tier=tierFor(t.elo||0);
-            let shown=(window.ESITopics && s.topics)?ESITopics.displayable(s.topics,5):[];
-            let info=`${(s.subjects||[]).join(', ')}${shown.length?' · '+shown.join(', '):''} · ${s.mode} MODE · ${s.qcount||10}Q`.toUpperCase();
-            return `<div class="room-card">
-                <div class="room-title">${tier[3]} ${esc(t.name)} IS SEARCHING FOR A MATCH</div>
-                <div class="room-meta">${esc(info)}</div>
-                <div class="row" style="margin-top:6px">
-                    <button class="btn btn-p btn-sm" onclick="joinLiveSearch('${uid}')">Join Match</button>
-                    <button class="btn-g btn-sm" onclick="ignoreLiveSearch('${uid}')">Ignore</button>
-                </div>
-            </div>`;
-        }).join('');
-    }).catch(()=>{ let el=$('liveSearchesList'); if(el)el.innerHTML='<div class="empty-hint">Could not load searches.</div>'; });
+    const el=$('liveSearchesList');
+    if(!el)return;
+    if(!liveSearchQueueRef){
+        liveSearchQueueRef=mdb.ref('mp_matchmaking_queue');
+        liveSearchQueueCb=snap=>{
+            const all=snap.val()||{};
+            for(const uid of [...ignoredSearches]){
+                const ticket=all[uid];
+                if(!ticket || ticket.claimed || ticket.publicHidden ||
+                   ticket.status==='pairing' || ticket.status==='paired' ||
+                   ticket.roomId || ticket.matchId){
+                    ignoredSearches.delete(uid);
+                }
+            }
+            const entries=Object.entries(all).filter(([uid,t])=>
+                uid!==MY_UID && !t.claimed && !t.publicHidden &&
+                t.status!=='paired' && t.status!=='pairing' &&
+                !t.roomId && !t.matchId && !ignoredSearches.has(uid)
+            );
+            if(!entries.length){el.innerHTML='<div class="empty-hint">No one else is searching right now.</div>';return;}
+            el.innerHTML=entries.map(([uid,t])=>{
+                const s=t.settings||{};
+                const tier=tierFor(t.elo||0);
+                const shown=(window.ESITopics && s.topics)?ESITopics.displayable(s.topics,5):[];
+                const info=`${(s.subjects||[]).join(', ')}${shown.length?' · '+shown.join(', '):''} · ${s.mode} MODE · ${s.qcount||10}Q`.toUpperCase();
+                return `<div class="room-card">
+                    <div class="room-title">${tier[3]} ${esc(t.name)} IS SEARCHING FOR A MATCH</div>
+                    <div class="room-meta">${esc(info)}</div>
+                    <div class="row" style="margin-top:6px">
+                        <button class="btn btn-p btn-sm" onclick="joinLiveSearch('${uid}')">Join Match</button>
+                        <button class="btn-g btn-sm" onclick="ignoreLiveSearch('${uid}')">Ignore</button>
+                    </div>
+                </div>`;
+            }).join('');
+        };
+        liveSearchQueueRef.on('value',liveSearchQueueCb,()=>{
+            if(el)el.innerHTML='<div class="empty-hint">Could not load searches.</div>';
+        });
+    }
 }
 function ignoreLiveSearch(uid){ ignoredSearches.add(uid); refreshLiveSearches(); }
 // Manual counterpart to the automatic queueCb matcher in startQuickMatchSearch — same
