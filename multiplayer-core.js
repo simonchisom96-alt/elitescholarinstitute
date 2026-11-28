@@ -5465,10 +5465,42 @@ function renderPublicRoomsList(entries, liveEntries){
     }).join('');
 }
 let ignoredSearches=new Set();
+let ignoredSearchPresenceOff=new Map();
 let liveSearchQueueRef=null, liveSearchQueueCb=null, liveSearchQueueSnapshot=null;
-// Keep the live-search list subscribed while Multiplayer is open. When a player
-// is claimed, paired, enters a room, or leaves the queue, their old Ignore state
-// is cleared so a later, fresh search can appear normally.
+function clearIgnoredSearch(uid){
+    ignoredSearches.delete(uid);
+    const off=ignoredSearchPresenceOff.get(uid);
+    if(off){try{off();}catch(e){} ignoredSearchPresenceOff.delete(uid);}
+}
+function clearIgnoredSearchesForMatch(all){
+    let changed=false;
+    for(const uid of [...ignoredSearches]){
+        const ticket=all[uid];
+        // Queue transitions are the primary signal: claimed/pairing/paired or a
+        // room/match assignment means this search is no longer publicly joinable.
+        if(!ticket || ticket.claimed || ticket.publicHidden ||
+           ticket.status==='pairing' || ticket.status==='paired' ||
+           ticket.roomId || ticket.matchId){
+            clearIgnoredSearch(uid);
+            changed=true;
+        }
+    }
+    return changed;
+}
+function watchIgnoredSearchPresence(uid){
+    if(ignoredSearchPresenceOff.has(uid) || !uid || !mdb)return;
+    const presenceRef=mdb.ref('mp_users/'+uid+'/activeRoomId');
+    const presenceCb=snap=>{
+        // The queue can briefly remain "searching" while another client is
+        // already entering its lobby/match. Presence is an independent signal.
+        if(snap.exists() && snap.val()){
+            clearIgnoredSearch(uid);
+            if(liveSearchQueueCb && liveSearchQueueSnapshot) liveSearchQueueCb(liveSearchQueueSnapshot);
+        }
+    };
+    presenceRef.on('value',presenceCb,()=>{});
+    ignoredSearchPresenceOff.set(uid,()=>presenceRef.off('value',presenceCb));
+}
 function refreshLiveSearches(){
     const el=$('liveSearchesList');
     if(!el)return;
@@ -5477,14 +5509,7 @@ function refreshLiveSearches(){
         liveSearchQueueCb=snap=>{
             liveSearchQueueSnapshot=snap;
             const all=snap.val()||{};
-            for(const uid of [...ignoredSearches]){
-                const ticket=all[uid];
-                if(!ticket || ticket.claimed || ticket.publicHidden ||
-                   ticket.status==='pairing' || ticket.status==='paired' ||
-                   ticket.roomId || ticket.matchId){
-                    ignoredSearches.delete(uid);
-                }
-            }
+            clearIgnoredSearchesForMatch(all);
             const entries=Object.entries(all).filter(([uid,t])=>
                 uid!==MY_UID && !t.claimed && !t.publicHidden &&
                 t.status!=='paired' && t.status!=='pairing' &&
@@ -5509,9 +5534,17 @@ function refreshLiveSearches(){
         liveSearchQueueRef.on('value',liveSearchQueueCb,()=>{
             if(el)el.innerHTML='<div class="empty-hint">Could not load searches.</div>';
         });
+    }else if(liveSearchQueueCb && liveSearchQueueSnapshot){
+        liveSearchQueueCb(liveSearchQueueSnapshot);
     }
 }
-function ignoreLiveSearch(uid){ ignoredSearches.add(uid); if(liveSearchQueueCb && liveSearchQueueSnapshot) liveSearchQueueCb(liveSearchQueueSnapshot); else refreshLiveSearches(); }
+function ignoreLiveSearch(uid){
+    if(!uid || uid===MY_UID)return;
+    ignoredSearches.add(uid);
+    watchIgnoredSearchPresence(uid);
+    if(liveSearchQueueCb && liveSearchQueueSnapshot) liveSearchQueueCb(liveSearchQueueSnapshot);
+    else refreshLiveSearches();
+}
 // Manual counterpart to the automatic queueCb matcher in startQuickMatchSearch — same
 // claim-by-transaction handshake, just triggered by a direct tap instead of a background scan.
 async function joinLiveSearch(targetUid){
