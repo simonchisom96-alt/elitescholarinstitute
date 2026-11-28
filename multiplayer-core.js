@@ -8745,7 +8745,7 @@ async function checkTeamTournamentEnd(tid, t){
         }else if(t.roundDeadline && Date.now()>t.roundDeadline){
             await mdb.ref('mp_tournaments/'+tid).update({status:'ended', visibility:'private', code:null, championUid:null, championName:'No one — the match wasn\u2019t finished within the time limit.', endedAt:firebase.database.ServerValue.TIMESTAMP, nextMatchInfo:null});
             pushTournamentActivity(tid, `⛔ Time limit reached before the match finished — tournament ended with no champion.`);
-            players.forEach(p=>sendNotif(p.uid,'system', `"${t.name}" ended with no champion — the match wasn't completed in time.`));
+            Object.values(t.players||{}).forEach(player=>{ if(player&&player.uid) sendNotif(player.uid,'system', `"${t.name}" ended with no champion — the match wasn't completed in time.`); });
         }
     }catch(e){ console.warn('[Tournament] team-end check failed', e); }
     finally{ tTeamEndLock[tid]=false; }
