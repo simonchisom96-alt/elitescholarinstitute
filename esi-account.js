@@ -8,7 +8,7 @@
   if (window.ESIAccount) return;
 
   const CENTRAL_CONFIG = {
-    apiKey: ["AIzaSyCj-zqKRfpcG", "Rvfq6vJtk9OXLp0G4n7BU"].join(""),
+    apiKey: "AIzaSyCj-zqKRfpcGVRvfq6vJtk9OXLp0G4n7BU",
     authDomain: "project-76067.firebaseapp.com",
     databaseURL: "https://project-76067-default-rtdb.firebaseio.com",
     projectId: "project-76067",
