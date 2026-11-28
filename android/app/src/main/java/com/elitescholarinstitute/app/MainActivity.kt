@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
     private val periodicUpdateCheck = object : Runnable {
         override fun run() {
             if (::webView.isInitialized) scanAndUpdateSiteFiles()
-            updateHandler.postDelayed(this, 10L * 60L * 1000L)
+            updateHandler.postDelayed(this, updateCheckIntervalMs)
         }
     }
 
