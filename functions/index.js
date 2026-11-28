@@ -16,8 +16,25 @@ function isOrdinaryRoom(room) {
   return !!room && !room.tournamentId && room.type !== "tournament";
 }
 
-function roomLastActivity(room) {
-  return Number(room && room.lastActivityAt) || Number(room && room.createdAt) || 0;
+const PUSH_ID_ALPHABET = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
+function pushIdCreatedAt(roomId) {
+  // Firebase push IDs encode their creation time in the first 8 characters.
+  if (typeof roomId !== "string" || roomId.length < 8) return 0;
+  let value = 0n;
+  for (const char of roomId.slice(0, 8)) {
+    const digit = PUSH_ID_ALPHABET.indexOf(char);
+    if (digit < 0) return 0;
+    value = (value << 6n) + BigInt(digit);
+  }
+  const timestamp = Number(value);
+  return Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : 0;
+}
+function roomLastActivity(room, roomId) {
+  return Number(room && room.lastActivityAt) ||
+    Number(room && room.createdAt) ||
+    Number(room && room.updatedAt) ||
+    pushIdCreatedAt(roomId) ||
+    0;
 }
 
 async function clearExpiredRoomIndexes(roomId, room) {
@@ -87,8 +104,15 @@ async function expireRoomIfStillInactive(roomId, now) {
   const transaction = await roomRef.transaction(current => {
     deletedRoom = null;
     if (!isOrdinaryRoom(current)) return;
-    const lastActivity = roomLastActivity(current);
-    if (!lastActivity || now - lastActivity < INACTIVE_LIMIT_MS) return;
+    let lastActivity = roomLastActivity(current, roomId);
+    // Very old/nonstandard room records may have no timestamp fields. Give
+    // those records one deterministic hour from first discovery rather than
+    // silently exempting them from cleanup or deleting them without warning.
+    if (!lastActivity) {
+      current.lastActivityAt = now;
+      return current;
+    }
+    if (now - lastActivity < INACTIVE_LIMIT_MS) return;
     deletedRoom = current;
     return null;
   }, undefined, false);
@@ -111,7 +135,7 @@ async function expireRoomIfStillInactive(roomId, now) {
 
 exports.cleanupInactiveRooms = onSchedule(
   {
-    schedule: "every 5 minutes",
+    schedule: "every 1 minutes",
     timeZone: "Africa/Lagos",
     region: "us-central1",
     maxInstances: 1,
@@ -126,8 +150,8 @@ exports.cleanupInactiveRooms = onSchedule(
 
     for (const [roomId, room] of Object.entries(rooms)) {
       if (!isOrdinaryRoom(room)) continue;
-      const lastActivity = roomLastActivity(room);
-      if (!lastActivity || now - lastActivity < INACTIVE_LIMIT_MS) continue;
+      const lastActivity = roomLastActivity(room, roomId);
+      if (lastActivity && now - lastActivity < INACTIVE_LIMIT_MS) continue;
 
       try {
         if (await expireRoomIfStillInactive(roomId, now)) deleted++;
