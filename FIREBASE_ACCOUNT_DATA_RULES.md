@@ -17,9 +17,9 @@ Do **not** replace the existing rules with this fragment. Keep all current multi
 
 This rule allows each signed-in Google account to read/write only its own single-player backup at:
 
-`esi_account_data/{googleAuthUid}/singlePlayer`
+`esi_account_data/{googleAuthUid}/singlePlayer` and `esi_account_data/{googleAuthUid}/singlePlayerFirebase`
 
-The client code deliberately does not fall back to a public path if this rule is missing. Until the rule is merged and published, Google sign-in can succeed but the single-player cloud backup will report a database-permission warning. Existing local data is not deleted.
+The client code deliberately does not fall back to a public path if this rule is missing. The new sync writes the Single Player leaderboard snapshots under `singlePlayerFirebase` and restores missing monthly rows to the same Google UID in `leadersboard-7dacc`. Until the rule is merged and published, Google sign-in can succeed but the single-player cloud backup will report a database-permission warning. Existing local data is not deleted.
 
 ## Google provider and authorized domains
 
