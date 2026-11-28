@@ -8768,6 +8768,41 @@ async function clearTournamentActivity(){
 // One registered player (lowest uid, deterministic) arbitrates the transition so it only
 // fires once even if everyone has the page open at the same moment.
 let tAutoStartLock={};
+// Tournament setup uses one leased owner across participant tabs. The lease renews
+// while matches are prepared and expires if the owner disconnects.
+const TOURNAMENT_GENERATOR_TOKEN=String(MY_UID||'guest')+':'+Date.now().toString(36)+':'+Math.random().toString(36).slice(2);
+async function claimTournamentGeneration(tid){
+ const ref=mdb.ref('mp_tournaments/'+tid+'/generationLock'),now=serverNow();
+ const tx=await ref.transaction(current=>{
+  if(current&&current.state==='complete')return;
+  if(current&&current.state==='generating'&&Number(current.leaseUntil)>now&&current.token!==TOURNAMENT_GENERATOR_TOKEN)return;
+  return {state:'generating',ownerUid:MY_UID,token:TOURNAMENT_GENERATOR_TOKEN,claimedAt:now,leaseUntil:now+90000,attempts:(Number(current&&current.attempts)||0)+1};
+ });
+ const lock=tx.snapshot&&tx.snapshot.val();
+ return !!(tx.committed&&lock&&lock.token===TOURNAMENT_GENERATOR_TOKEN);
+}
+async function renewTournamentGeneration(tid){
+ const ref=mdb.ref('mp_tournaments/'+tid+'/generationLock'),now=serverNow();
+ const tx=await ref.transaction(current=>{
+  if(!current||current.state!=='generating'||current.token!==TOURNAMENT_GENERATOR_TOKEN||Number(current.leaseUntil)<=now)return;
+  current.leaseUntil=now+90000;return current;
+ });
+ return !!(tx.committed&&tx.snapshot&&tx.snapshot.val()&&tx.snapshot.val().token===TOURNAMENT_GENERATOR_TOKEN);
+}
+async function completeTournamentGeneration(tid){
+ const ref=mdb.ref('mp_tournaments/'+tid+'/generationLock'),now=serverNow();
+ await ref.transaction(current=>{
+  if(!current||current.state!=='generating'||current.token!==TOURNAMENT_GENERATOR_TOKEN)return;
+  current.state='complete';current.completedAt=now;current.leaseUntil=0;return current;
+ });
+}
+async function releaseTournamentGeneration(tid){
+ const ref=mdb.ref('mp_tournaments/'+tid+'/generationLock');
+ await ref.transaction(current=>{
+  if(!current||current.token!==TOURNAMENT_GENERATOR_TOKEN||current.state!=='generating')return;
+  return null;
+ }).catch(()=>{});
+}
 async function rescheduleOrDeleteUnstartedTournament(tid, reason){
     // Compatibility shim for existing auto-start call sites. The browser must
     // never move a deadline or delete a registration record: the scheduled
@@ -8791,6 +8826,7 @@ async function checkTournamentAutoStart(tid, t){
         if(!fresh || fresh.status!=='registration' || serverNow()<fresh.scheduledStart)return;
         let plist=Object.values(fresh.players||{});
         if(plist.length<2){await rescheduleOrDeleteUnstartedTournament(tid,'Not enough players registered at the scheduled start.');return;}
+        if(!await claimTournamentGeneration(tid))return;
         if(fresh.teamMode){
             let a=plist.filter(p=>p.team==='A'),b=plist.filter(p=>p.team==='B');
             while(Math.abs(a.length-b.length)>1){
@@ -8800,6 +8836,7 @@ async function checkTournamentAutoStart(tid, t){
             if(a.length<1 || b.length<1){await rescheduleOrDeleteUnstartedTournament(tid,'The teams could not be balanced at the scheduled start.');return;}
             let gapSeconds=fresh.roundGapSeconds||10800,gl=gapLabel(gapSeconds);
             let teamAName=fresh.teamNames?fresh.teamNames.A:'Team A',teamBName=fresh.teamNames?fresh.teamNames.B:'Team B';
+            if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership expired.');
             let matchId=await beginMatchForRoom(null,fresh.settings,[...a.map(p=>({uid:p.uid,name:p.name,team:'A'})),...b.map(p=>({uid:p.uid,name:p.name,team:'B'}))],fresh.teamNames,undefined,true,fresh.hostUid);
             let roundDeadline=serverNow()+gapSeconds*1000;
             let infoText='📢 '+teamAName+' vs '+teamBName+' is up now — ⏱ everyone must be ready and the host must start the match within '+gl+', or the whole tournament ends with no champion.';
@@ -8808,15 +8845,17 @@ async function checkTournamentAutoStart(tid, t){
             await mdb.ref('mp_tournaments/'+tid).update({teamMatchId:matchId,roundDeadline,nextMatchInfo:{text:infoText,deadline:roundDeadline,ts:serverNow()}});
             pushTournamentActivity(tid,'🏁 Tournament has started! '+teamAName+' ('+a.length+') vs '+teamBName+' ('+b.length+').');
             pushTournamentActivity(tid,infoText);
+            await completeTournamentGeneration(tid);
         }else{
             // Single-elimination explicitly supports BYEs and round-robin supports
             // any player count. Never remove a registered player just because the
             // total is odd; startTournament builds the correct format for both.
             plist.sort((x,y)=>(x.joinedAt||0)-(y.joinedAt||0));
-            await startTournament(true,tid);
+            await startTournament(true,tid,true);
         }
     }catch(e){
         console.warn('[Tournament] auto-start failed',e);
+        await releaseTournamentGeneration(tid);
         await rescheduleOrDeleteUnstartedTournament(tid,'Automatic tournament setup failed at the scheduled start.').catch(()=>{});
     }
     finally{tAutoStartLock[tid]=false;}
@@ -8918,6 +8957,7 @@ function gapLabel(gapSeconds){
     return h>=1 ? (Number.isInteger(h)?h+'h':h.toFixed(1)+'h') : Math.round(gapSeconds/60)+'m';
 }
 async function createTournamentMatch(tid, tagExtra, p1, p2, settings, gapSeconds){
+    if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership was lost; another participant may take over safely.');
     let roomId=mdb.ref('mp_rooms').push().key;
     let players={};
     players[p1.uid]={name:p1.name, ready:true, team:'A', uid:p1.uid};
@@ -8934,7 +8974,7 @@ async function createTournamentMatch(tid, tagExtra, p1, p2, settings, gapSeconds
     return {matchId, roomId};
 }
 
-async function startTournament(isAutoTrigger,tournamentIdOverride){
+async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlreadyClaimed){
     const targetTournamentId=tournamentIdOverride||currentTournamentId;
     if(!targetTournamentId)return;
     let snap=await mdb.ref('mp_tournaments/'+targetTournamentId).get();
@@ -8942,6 +8982,8 @@ async function startTournament(isAutoTrigger,tournamentIdOverride){
     if(!isAutoTrigger && t.hostUid!==MY_UID){toast('Only the host can start the tournament.');return;}
     let players=shuffleArr(Object.values(t.players||{}));
     if(players.length<2){toast('Need at least 2 registered players.');return;}
+    if(!generationAlreadyClaimed){const claimed=await claimTournamentGeneration(targetTournamentId);if(!claimed){if(targetTournamentId===currentTournamentId)toast('Tournament setup is already being prepared by another participant.');return false;}}
+    if(!await renewTournamentGeneration(targetTournamentId)){await releaseTournamentGeneration(targetTournamentId);return false;}
     let btn=targetTournamentId===currentTournamentId?$('tStartBtn'):null; if(btn){btn.disabled=true;btn.textContent='Setting up matches…';}
     let gapSeconds=t.roundGapSeconds||10800;
     let gl=gapLabel(gapSeconds);
@@ -8966,6 +9008,7 @@ for(let pairIdx=0; pairIdx<size/2; pairIdx++){
             let infoText=`📢 Round 1 is up now: ${pairText} — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.`;
             await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active', bracket:[round0], roundDeadline, nextMatchInfo:{text:infoText, deadline:roundDeadline, ts:Date.now()}});
             pushTournamentActivity(targetTournamentId, infoText);
+            await completeTournamentGeneration(targetTournamentId);
             started=true;
         }else{
             let rrMatches=[];
@@ -8980,10 +9023,12 @@ for(let pairIdx=0; pairIdx<size/2; pairIdx++){
             let infoText=`📢 Tournament is up now: ${rrMatches.length} match${rrMatches.length===1?'':'es'} running in parallel — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.`;
             await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active', rrMatches, roundDeadline, nextMatchInfo:{text:infoText, deadline:roundDeadline, ts:Date.now()}});
             pushTournamentActivity(targetTournamentId, infoText);
+            await completeTournamentGeneration(targetTournamentId);
             started=true;
         }
         if(targetTournamentId===currentTournamentId)toast('Tournament started! Matches are live.');
-    }catch(e){ console.warn(e); if(targetTournamentId===currentTournamentId)toast('Could not fully start tournament — try again.'); }
+    }catch(e){ console.warn(e); await releaseTournamentGeneration(targetTournamentId); if(targetTournamentId===currentTournamentId)toast('Could not fully start tournament — try again.'); }
+    if(!started)await releaseTournamentGeneration(targetTournamentId);
     if(btn){btn.disabled=false;btn.textContent='Start Tournament (Host)';}
     return started;
 }
