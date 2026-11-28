@@ -51,6 +51,24 @@
     return /token|expired|auth|unauthori[sz]ed|401|429|rate.?limit|network|fetch|timeout|temporar|unavailable|connection|service.?busy/.test(message+' '+code);
   }
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  let authRecoveryPromise=null;
+  async function recoverExpiredSession(){
+    const ui=window.puter&&window.puter.ui;
+    if(!ui||typeof ui.authenticateWithPuter!=='function')return false;
+    if(!authRecoveryPromise){
+      authRecoveryPromise=Promise.resolve()
+        .then(()=>ui.authenticateWithPuter())
+        .then(()=>true)
+        .catch(()=>false)
+        .finally(()=>{authRecoveryPromise=null;});
+    }
+    return await authRecoveryPromise;
+  }
+  function isAuthFailure(value){
+    const message=String(value&&((value.message||value.msg||value.error)||value)||'').toLowerCase();
+    const code=String(value&&value.code||'').toLowerCase();
+    return /token[\\s_-]*(expired|invalid)|expired[\\s_-]*token|invalid[\\s_-]*token|unauthori[\\s_-]*zed|\\b401\\b|authentication[\\s_-]*failed|auth_required|auth_failed/.test(message+' '+code);
+  }
   function responseFailureText(response){
     if(typeof response==='string')return response;
     const parts=[response&&response.error,response&&response.message,response&&response.code,response&&response.status,response&&response.statusText];
@@ -65,17 +83,26 @@
     if(!window.puter||!window.puter.ai||typeof window.puter.ai.chat!=='function')
       throw new Error('The question service is temporarily unavailable.');
     let wasRetryable=false;
+    let authRecoveryUsed=false;
     for(let attempt=0;attempt<4;attempt++){
       try{
         const response=await window.puter.ai.chat(prompt,options||{model:'gpt-4o-mini'});
         const failure=responseFailureText(response)+' '+responseText(response);
-        if(/token[\s_-]*(expired|invalid)|expired[\s_-]*token|invalid[\s_-]*token|unauthori[sz]ed|\b401\b|authentication[\s_-]*failed/i.test(failure)){
-          const authError=new Error('Temporary authorization response from question service.');
+        if(isAuthFailure(failure)){
+          if(!authRecoveryUsed){
+            authRecoveryUsed=true;
+            if(await recoverExpiredSession())continue;
+          }
+          const authError=new Error('The question service could not refresh its session automatically.');
           authError.code='ESI_RETRYABLE_AI';
           throw authError;
         }
         return response;
       }catch(error){
+        if(isAuthFailure(error)&&!authRecoveryUsed){
+          authRecoveryUsed=true;
+          if(await recoverExpiredSession())continue;
+        }
         wasRetryable=isRetryableError(error);
         if(!wasRetryable||attempt===3)break;
         console.warn('[QuestionGate] Temporary AI request issue; retrying automatically.',attempt+1);
