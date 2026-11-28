@@ -3051,7 +3051,7 @@ let pendingIncomingChallengeId=null;
 // Same storage key/shape as the single-player page, so a question flagged during a multiplayer
 // match shows up in the exact same "Flagged Questions" review bank there (same origin = shared
 // localStorage) instead of living in a separate, disconnected list.
-const FLAG_KEY='elite_flagged_v54';
+const FLAG_KEY='elite_flagged_v55';
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
 function isMatchQFlagged(q){ if(!q)return false; return getFlagged().some(x=>x&&x.q===q.q); }
@@ -3063,6 +3063,23 @@ function toggleMatchFlag(){
     if(found===-1){ arr.push({subject:q.subject, q:q.q, options:[...q.options], answer:(q.answer!==undefined?q.answer:-1), explanation:q.explanation||''}); toast('🚩 Flagged'); }
     else{ arr.splice(found,1); toast('Flag removed'); }
     saveFlagged(arr);
+    // Keep the shared local review bank and the signed-in multiplayer profile
+    // in step, so the flag appears in the multiplayer home review list on
+    // another device as well as in Single Player's existing flagged bank.
+    if(MY_UID){
+        const fid=hashQ(q.q);
+        const flagRef=mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+fid);
+        if(found===-1){
+            flagRef.set({
+                q:q.q, options:Array.isArray(q.options)?q.options:[],
+                subject:q.subject||'', answer:q.answer!==undefined?q.answer:-1,
+                explanation:q.explanation||'',
+                flaggedAt:firebase.database.ServerValue.TIMESTAMP
+            }).catch(error=>console.warn('[Multiplayer] flagged question cloud save failed',error));
+        }else{
+            flagRef.remove().catch(error=>console.warn('[Multiplayer] flagged question cloud removal failed',error));
+        }
+    }
     let btn=$('mFlagBtn'); if(btn) btn.classList.toggle('flagged', found===-1);
 }
 const ELO_TIERS=[
@@ -7628,10 +7645,19 @@ async function openFlaggedQuestions(){
     if(!MY_UID)return;
     let snap=await mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').get();
     let flagged=snap.val()||{};
-    let ids=Object.keys(flagged);
+    // Merge the cross-mode local review bank too; de-duplicate by question text.
+    const localFlags=getFlagged();
+    localFlags.forEach((f,index)=>{
+        if(!f||!f.q)return;
+        const id=hashQ(f.q);
+        if(!flagged[id]) flagged[id]={...f};
+    });
+    const ids=Object.keys(flagged);
     if(!ids.length){ toast('NO FLAGGED QUESTION YET!'); return; }
+    // Refresh the shared Single Player bank from the authenticated cloud profile.
+    saveFlagged(Object.values(flagged));
     let questions={}, answerKey={};
-    ids.forEach((id,i)=>{ let f=flagged[id]; questions[i]={q:f.q,options:f.options,subject:f.subject}; answerKey[i]={answer:f.answer, explanation:f.explanation}; });
+    ids.forEach((id,i)=>{ let f=flagged[id]; questions[i]={q:f.q,options:f.options||[],subject:f.subject||'Multiplayer'}; answerKey[i]={answer:f.answer, explanation:f.explanation||''}; });
     lastMatchQuestions={questions, answerKey};
     openSoloReview();
 }
