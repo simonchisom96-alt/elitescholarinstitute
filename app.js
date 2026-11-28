@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2364';
+  const BUILD = '36.2365';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -133,14 +133,19 @@
     if(!('serviceWorker' in navigator)) return null;
     // Reload once when a newer worker takes control of an already-controlled
     // page. First-time installation never forces a reload or interrupts entry.
-    const hadController = !!navigator.serviceWorker.controller;
-    if(hadController){
-      navigator.serviceWorker.addEventListener('controllerchange',()=>{
-        if(window.__esiSwReloading) return;
-        window.__esiSwReloading = true;
-        window.location.reload();
-      },{once:true});
-    }
+    let initialControllerClaimPending = !navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      // Ignore the first controller takeover on a fresh install. Keep listening
+      // afterwards so the very first later app update reloads without requiring
+      // the user to close and reopen the app.
+      if(initialControllerClaimPending){
+        initialControllerClaimPending = false;
+        return;
+      }
+      if(window.__esiSwReloading) return;
+      window.__esiSwReloading = true;
+      window.location.reload();
+    });
     try{
       const registration=await navigator.serviceWorker.register(SW_URL,{scope:'/',updateViaCache:'none'});
       const checkForUpdate=()=>{
