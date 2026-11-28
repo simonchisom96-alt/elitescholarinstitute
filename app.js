@@ -143,8 +143,17 @@
     }
     try{
       const registration=await navigator.serviceWorker.register(SW_URL,{scope:'/',updateViaCache:'none'});
-      await registration.update().catch(()=>{});
+      const checkForUpdate=()=>{
+        if(document.visibilityState==='hidden') return;
+        registration.update().catch(error=>console.warn('[ESI update] Background update check failed:',error));
+      };
+      await registration.update().catch(error=>console.warn('[ESI update] Initial update check failed:',error));
       if(registration.waiting) registration.waiting.postMessage('SKIP_WAITING');
+      // Check again whenever the app returns to the foreground, plus periodically
+      // during long sessions, so an open app does not stay on an old build.
+      document.addEventListener('visibilitychange',checkForUpdate);
+      window.addEventListener('pageshow',checkForUpdate);
+      window.setInterval(checkForUpdate,30*60*1000);
       return registration;
     }catch(error){
       console.warn('[ESI update] Service worker update check failed:',error);
