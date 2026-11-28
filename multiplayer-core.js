@@ -3096,6 +3096,7 @@ async function toggleMatchFlag(){
             } catch(error) {
                 console.warn('[Multiplayer] flagged question cloud save failed',error);
                 toast('Flag saved on this device; cloud sync will retry when available.');
+                syncSharedFlagBank();
                 const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
                 return;
             }
@@ -3113,6 +3114,7 @@ async function toggleMatchFlag(){
                 saveFlagged(arr);
                 console.warn('[Multiplayer] flagged question cloud removal failed',error);
                 toast('Could not remove the cloud flag. Please try again online.');
+                syncSharedFlagBank();
                 const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
                 return;
             }
