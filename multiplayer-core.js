@@ -4557,6 +4557,11 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
         let extra=await fetchViaPuterMP(subjForFill, subMode, diff, stillNeeded, already, onStatus, settings.topics);
         if(extra && extra.length){Q=Q.concat(extra);qbSaveQuestions(subjForFill, subMode, diff, extra);}else break;
     }
+    if(Q.length<totalRequested){
+        const shortageError=new Error('The full requested match question set was not available. Rebuilding the complete set before publication.');
+        shortageError.code='ESI_RETRYABLE_AI';
+        throw shortageError;
+    }
     Q=Q.slice(0,totalRequested);
     if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; match generation stopped.');
     if(onStatus) onStatus('Independently solving and auditing every question…');

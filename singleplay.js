@@ -3277,7 +3277,9 @@ async function gen(autoRetryAttempt=0){
             }
         }
         if(Q.length < totalRequested){
-            toast(`Only ${Q.length} unique question(s) available right now — duplicates are never allowed, so this quiz is shorter than requested.`);
+            const shortageError=new Error('The full requested question set was not available. Rebuilding the complete set before publication.');
+            shortageError.code='ESI_RETRYABLE_AI';
+            throw shortageError;
         }
         Q = Q.slice(0, totalRequested);
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
