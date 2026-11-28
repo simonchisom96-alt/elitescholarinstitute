@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2362';
+  const BUILD = '36.2363';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -129,7 +129,28 @@
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)scheduleInstall(20000);});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
 
-  async function registerServiceWorker(){if(!('serviceWorker'in navigator))return null;try{const registration=await navigator.serviceWorker.register(SW_URL,{scope:'/',updateViaCache:'none'});await registration.update().catch(()=>{});if(registration.waiting)registration.waiting.postMessage('SKIP_WAITING');return registration;}catch(_){return null;}}
+  async function registerServiceWorker(){
+    if(!('serviceWorker' in navigator)) return null;
+    // Reload once when a newer worker takes control of an already-controlled
+    // page. First-time installation never forces a reload or interrupts entry.
+    const hadController = !!navigator.serviceWorker.controller;
+    if(hadController){
+      navigator.serviceWorker.addEventListener('controllerchange',()=>{
+        if(window.__esiSwReloading) return;
+        window.__esiSwReloading = true;
+        window.location.reload();
+      },{once:true});
+    }
+    try{
+      const registration=await navigator.serviceWorker.register(SW_URL,{scope:'/',updateViaCache:'none'});
+      await registration.update().catch(()=>{});
+      if(registration.waiting) registration.waiting.postMessage('SKIP_WAITING');
+      return registration;
+    }catch(error){
+      console.warn('[ESI update] Service worker update check failed:',error);
+      return null;
+    }
+  }
 
   function ensureFloatingNotificationBell(){
     // Remove only the previous app.js floating control. The homepage's separate
