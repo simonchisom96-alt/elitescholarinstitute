@@ -3097,7 +3097,6 @@ async function toggleMatchFlag(){
                 return;
             }
         }
-        toast('🚩 Flagged and synced to your ESI account');
     }else{
         const removed=arr.splice(found,1)[0];
         saveFlagged(arr);
@@ -3115,10 +3114,14 @@ async function toggleMatchFlag(){
                 return;
             }
         }
-        toast('Flag removed');
     }
-    // Persist the shared bank to the signed-in ESI account, not only this device.
-    await syncSharedFlagBank();
+    // Finish the account snapshot before reporting the result to the player.
+    const accountSynced = await syncSharedFlagBank();
+    if(found===-1){
+        toast(accountSynced ? '🚩 Flagged and synced to your ESI account' : '🚩 Flag saved; account backup will retry when available.');
+    }else{
+        toast(accountSynced ? 'Flag removed' : 'Flag removed here; account backup will retry when available.');
+    }
     const btn=$('mFlagBtn');
     if(btn) btn.classList.toggle('flagged',found===-1);
 }
