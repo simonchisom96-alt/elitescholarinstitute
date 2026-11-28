@@ -2765,8 +2765,12 @@ let fbHealthy=true;
     // by hash (never a plain array) so two people saving at the same moment can never
     // clobber each other's questions. Deliberately fire-and-forget: a failed save must
     // never stop the person currently playing from getting their quiz.
-    function qbSaveQuestions(subject, subMode, diff, questions){
+    async function qbSaveQuestions(subject, subMode, diff, questions){
         if(!questions || !questions.length) return;
+        if(!window.ESIQuestionGate) return console.warn('[QuestionGate] Bank save blocked: validator unavailable.');
+        let audit=await ESIQuestionGate.validateBatch(questions,'Single Player shared question bank: '+subject);
+        questions=audit.valid;
+        if(!questions.length) return;
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let updates = {};
         questions.forEach(q=>{
@@ -3164,8 +3168,12 @@ async function gen(){
         let cachedData=localStorage.getItem(cacheK);
         if(cachedData){
             try{
-                Q=JSON.parse(cachedData);
-                toast('Recovered optimization data matrix from engine cache.');
+                const cachedQuestions=JSON.parse(cachedData);
+                if(!window.ESIQuestionGate) throw new Error('Question validator unavailable.');
+                const cachedAudit=await ESIQuestionGate.validateBatch(cachedQuestions,'Single Player recovered local cache');
+                if(cachedAudit.valid.length!==cachedQuestions.length) throw new Error('Cached questions failed independent validation.');
+                Q=cachedAudit.valid;
+                toast('Recovered and re-validated optimization data matrix.');
                 start();return;
             }catch(e){}
         }
@@ -3272,6 +3280,12 @@ async function gen(){
             toast(`Only ${Q.length} unique question(s) available right now — duplicates are never allowed, so this quiz is shorter than requested.`);
         }
         Q = Q.slice(0, totalRequested);
+        if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
+        $('stat').textContent='Independently solving and auditing every question before publication…';
+        const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
+        Q=publicationAudit.valid;
+        if(!Q.length) throw new Error('All candidate questions failed independent validation. Generate a fresh set.');
+        if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Single Player question(s).',publicationAudit.rejected);
 
         Q.forEach(shuffleOptionsFisherYates);
         Q.forEach(normalizeExplanationCasing);
