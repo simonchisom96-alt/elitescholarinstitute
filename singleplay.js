@@ -3511,15 +3511,23 @@ function getLBUser(){try{return JSON.parse(localStorage.getItem(LB_USER)||'null'
 async function restoreLeaderboardIdentity(user){
     if(!user || user.isAnonymous || !user.uid) return false;
     const current = getLBUser();
+    const reserveNameForThisUid = async name => {
+        const normalized=String(name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        if(!normalized)return false;
+        const reservation=await db.ref(`${LB_NAMES}/${normalized}`).transaction(existing=>{
+            if(existing && existing.uid!==user.uid)return;
+            return {uid:user.uid,name:String(name).trim().slice(0,25)};
+        },undefined,false);
+        return !!reservation.committed;
+    };
     if(current && current.name){
-        if(current.uid === user.uid) return true;
+        if(current.uid===user.uid && await reserveNameForThisUid(current.name)) return true;
         if(!current.uid){
-            // Older local copies did not record their owner. Verify the reserved
-            // username before trusting it on this Google-authenticated UID.
+            // Older local copies did not record their owner. Only adopt the name
+            // if its global reservation is free or already belongs to this UID.
             try{
-                const ownerSnap = await db.ref(`${LB_NAMES}/${String(current.name).trim().toLowerCase()}`).get();
-                if(ownerSnap.exists() && ownerSnap.val() && ownerSnap.val().uid === user.uid){
-                    localStorage.setItem(LB_USER, JSON.stringify({name:current.name, uid:user.uid}));
+                if(await reserveNameForThisUid(current.name)){
+                    localStorage.setItem(LB_USER,JSON.stringify({name:current.name,uid:user.uid}));
                     return true;
                 }
             }catch(_){}
@@ -3549,6 +3557,9 @@ async function restoreLeaderboardIdentity(user){
 
         const name = row && typeof row.name === 'string' ? row.name.trim().slice(0,25) : '';
         if(!name) return false;
+        // A legacy UID row is not enough to prove ownership of a display name.
+        // Claim the name atomically before restoring it to this Google identity.
+        if(!await reserveNameForThisUid(name)) return false;
 
         localStorage.setItem(LB_USER, JSON.stringify({name, uid:user.uid}));
         const modal = $('nameModal');
@@ -3630,6 +3641,24 @@ async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
         return;
     }
     if(!myUid){toast('📡 Still connecting — try again in a moment.');return;}
+    if(!auth.currentUser || auth.currentUser.isAnonymous){
+        toast('Sign in with Google before submitting a leaderboard result.');
+        if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
+        return;
+    }
+    try{
+        const normalized=String(u.name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        const ownerSnap=await db.ref(LB_NAMES+'/'+normalized).get();
+        if(!ownerSnap.exists() || !ownerSnap.val() || ownerSnap.val().uid!==myUid){
+            localStorage.removeItem(LB_USER);
+            $('nameModal').classList.add('active');
+            toast('Please confirm a username reserved to your Google account.');
+            return;
+        }
+    }catch(error){
+        toast('Could not verify your unique leaderboard name. Try again online.');
+        return;
+    }
     let month=curMonth();
     let ref=db.ref(`${LB_PATH}/${month}/${myUid}`);
     let me=null;
