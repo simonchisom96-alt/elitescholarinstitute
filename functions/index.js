@@ -133,6 +133,82 @@ async function expireRoomIfStillInactive(roomId, now) {
   return true;
 }
 
+async function notifyTournamentPlayers(tournamentId, tournament, now, message) {
+  const players = Object.values((tournament && tournament.players) || {});
+  await Promise.allSettled(players.filter(player => player && player.uid).map(player =>
+    db.ref("mp_notifications/" + player.uid).push({
+      type: "tournament_reminder",
+      text: message,
+      data: { tournamentId },
+      from: "system",
+      fromName: "Elite Scholar Institute",
+      createdAt: now,
+      read: false
+    })
+  ));
+}
+
+// Scheduled fallback for the client-driven tournament lifecycle. If the scheduled
+// start passes with fewer than two players or no registered player online, grant
+// one final 24-hour grace period. If that second deadline is missed, delete only
+// the still-unstarted registration record. Active/ended/cancelled tournaments are
+// never touched. The client remains responsible for creating matches when players
+// are online because match setup depends on the live question/match engine.
+async function expireUnstartedTournamentIfNeeded(tournamentId, now, presence) {
+  const tournamentRef = db.ref("mp_tournaments/" + tournamentId);
+  let prior = null;
+  let action = null;
+  const transaction = await tournamentRef.transaction(current => {
+    prior = null;
+    action = null;
+    if (!current || current.status !== "registration" ||
+        !current.scheduledStart || Number(current.scheduledStart) > now) return;
+
+    prior = current;
+    if (current.graceUsed) {
+      action = "deleted";
+      return null;
+    }
+
+    const players = Object.values(current.players || {});
+    const hasOnlinePlayer = players.some(player =>
+      player && player.uid && presence[player.uid] && presence[player.uid].online
+    );
+    if (players.length < 2 || !hasOnlinePlayer) {
+      current.graceUsed = true;
+      current.graceAppliedAt = now;
+      current.previousScheduledStart = Number(current.scheduledStart);
+      current.scheduledStart = now + 24 * 60 * 60 * 1000;
+      current.updatedAt = now;
+      action = "rescheduled";
+      return current;
+    }
+    return;
+  }, undefined, false);
+
+  if (!transaction.committed || !action || !prior) return action;
+  if (action === "rescheduled") {
+    await notifyTournamentPlayers(
+      tournamentId,
+      prior,
+      now,
+      'Your tournament "' + (prior.name || "Tournament") +
+        '" did not start at its scheduled time. It has one final 24-hour grace period.'
+    );
+    logger.info("Unstarted tournament received its final grace period", { tournamentId });
+  } else if (action === "deleted") {
+    await notifyTournamentPlayers(
+      tournamentId,
+      prior,
+      now,
+      'Your tournament "' + (prior.name || "Tournament") +
+        '" was deleted because it still had not started after its final grace period.'
+    );
+    logger.info("Unstarted tournament deleted after its final grace period", { tournamentId });
+  }
+  return action;
+}
+
 exports.cleanupInactiveRooms = onSchedule(
   {
     schedule: "every 1 minutes",
@@ -163,10 +239,46 @@ exports.cleanupInactiveRooms = onSchedule(
       }
     }
 
-    logger.info("Inactive-room cleanup finished", {
-      scanned: Object.keys(rooms).length,
-      deleted,
-      tournamentRoomsPreserved: true
+    // Ordinary room expiry deliberately excludes tournament rooms. Unstarted
+    // tournament registration has its own schedule/grace lifecycle below.
+    let tournamentRescheduled = 0;
+    let tournamentDeleted = 0;
+    let tournamentCount = 0;
+    try {
+      const [tournamentSnapshot, presenceSnapshot] = await Promise.all([
+        db.ref("mp_tournaments").get(),
+        db.ref("mp_presence").get()
+      ]);
+      const tournaments = tournamentSnapshot.val() || {};
+      tournamentCount = Object.keys(tournaments).length;
+      const presence = presenceSnapshot.val() || {};
+      for (const [tournamentId, tournament] of Object.entries(tournaments)) {
+        if (!tournament || tournament.status !== "registration" ||
+            !tournament.scheduledStart || Number(tournament.scheduledStart) > now) continue;
+        try {
+          const action = await expireUnstartedTournamentIfNeeded(tournamentId, now, presence);
+          if (action === "rescheduled") tournamentRescheduled++;
+          if (action === "deleted") tournamentDeleted++;
+        } catch (error) {
+          logger.error("Scheduled unstarted-tournament cleanup failed", {
+            tournamentId,
+            error: String(error)
+          });
+        }
+      }
+    } catch (error) {
+      logger.error("Could not scan scheduled tournament lifecycle", {
+        error: String(error)
+      });
+    }
+
+    logger.info("Inactive-room and unstarted-tournament cleanup finished", {
+      scannedRooms: Object.keys(rooms).length,
+      deletedRooms: deleted,
+      scannedTournaments: tournamentCount,
+      tournamentsRescheduled: tournamentRescheduled,
+      tournamentsDeleted: tournamentDeleted,
+      activeTournamentMatchesPreserved: true
     });
   }
 );
