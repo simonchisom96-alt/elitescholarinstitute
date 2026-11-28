@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private val diskCache by lazy { File(filesDir, "esi-web-cache").apply { mkdirs() } }
     private val shareDir by lazy { File(cacheDir, "shared").apply { mkdirs() } }
     private val fileChooserRequestCode = 41001
+    @Volatile private var updateScanRunning = false
+    private val updateCheckIntervalMs = 30L * 60L * 1000L
 
     private fun mimeType(path: String): String {
         val ext = path.substringAfterLast('.', "").lowercase()
@@ -147,7 +149,14 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
 
-    private fun scanAndUpdateSiteFiles() {
+    private fun scanAndUpdateSiteFiles(force: Boolean = false) {
+        synchronized(this) {
+            if (updateScanRunning) return
+            val preferences = getSharedPreferences("esi_site_updates", MODE_PRIVATE)
+            val lastCheck = preferences.getLong("lastSuccessfulCheck", 0L)
+            if (!force && System.currentTimeMillis() - lastCheck < updateCheckIntervalMs) return
+            updateScanRunning = true
+        }
         Thread {
             var checked = 0
             var changed = 0
@@ -176,16 +185,28 @@ class MainActivity : ComponentActivity() {
                             MessageDigest.getInstance("SHA-256").digest(fresh)
                         )) changed++
                 }
+                getSharedPreferences("esi_site_updates", MODE_PRIVATE).edit()
+                    .putLong("lastSuccessfulCheck", System.currentTimeMillis()).apply()
                 runOnUiThread {
-                    val message = if (changed == 0) "ESI is up to date ($checked files checked)." else "ESI updated $changed file(s)."
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    if (changed > 0 || force) {
+                        val message = if (changed == 0) "ESI is up to date ($checked files checked)." else "ESI updated $changed file(s)."
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    }
                     webView.evaluateJavascript(
                         "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{checked:$checked,updated:$changed}}));",
                         null
                     )
+                    updateScanRunning = false
                 }
             } catch (_: Exception) {
-                runOnUiThread { Toast.makeText(this, "Update check unavailable. Your saved ESI data is safe.", Toast.LENGTH_LONG).show() }
+                runOnUiThread {
+                    Toast.makeText(this, "Update check unavailable. Your saved ESI data is safe.", Toast.LENGTH_LONG).show()
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{error:true}}));",
+                        null
+                    )
+                    updateScanRunning = false
+                }
             }
         }.start()
     }
@@ -358,7 +379,11 @@ class MainActivity : ComponentActivity() {
                 updateButton.disabled = true;
                 updateButton.textContent = 'Checking ESI files…';
                 window.ESIAndroid.checkForUpdates();
-                setTimeout(function(){updateButton.disabled=false;updateButton.textContent='↻ Check ESI updates';},5000);
+                window.addEventListener('esi:files-updated',function(){
+                  updateButton.disabled = false;
+                  updateButton.textContent = '↻ Check ESI updates';
+                },{once:true});
+                setTimeout(function(){updateButton.disabled=false;updateButton.textContent='↻ Check ESI updates';},60000);
               }
             });
             document.body.appendChild(updateButton);
@@ -642,6 +667,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) scanAndUpdateSiteFiles()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
