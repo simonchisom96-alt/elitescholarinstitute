@@ -3055,32 +3055,54 @@ const FLAG_KEY='elite_flagged_v55';
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
 function isMatchQFlagged(q){ if(!q)return false; return getFlagged().some(x=>x&&x.q===q.q); }
-function toggleMatchFlag(){
-    let q=matchLocalState.currentQData;
+async function toggleMatchFlag(){
+    const q=matchLocalState.currentQData;
     if(!q){toast('No question loaded');return;}
-    let arr=getFlagged();
-    let found=arr.findIndex(x=>x&&x.q===q.q);
-    if(found===-1){ arr.push({subject:q.subject, q:q.q, options:[...q.options], answer:(q.answer!==undefined?q.answer:-1), explanation:q.explanation||''}); toast('🚩 Flagged'); }
-    else{ arr.splice(found,1); toast('Flag removed'); }
-    saveFlagged(arr);
-    // Keep the shared local review bank and the signed-in multiplayer profile
-    // in step, so the flag appears in the multiplayer home review list on
-    // another device as well as in Single Player's existing flagged bank.
-    if(MY_UID){
-        const fid=hashQ(q.q);
-        const flagRef=mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+fid);
-        if(found===-1){
-            flagRef.set({
-                q:q.q, options:Array.isArray(q.options)?q.options:[],
-                subject:q.subject||'', answer:q.answer!==undefined?q.answer:-1,
-                explanation:q.explanation||'',
-                flaggedAt:firebase.database.ServerValue.TIMESTAMP
-            }).catch(error=>console.warn('[Multiplayer] flagged question cloud save failed',error));
-        }else{
-            flagRef.remove().catch(error=>console.warn('[Multiplayer] flagged question cloud removal failed',error));
+    const arr=getFlagged();
+    const found=arr.findIndex(x=>x&&x.q===q.q);
+    const flagRef=MY_UID ? mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+hashQ(q.q)) : null;
+
+    if(found===-1){
+        const record={
+            subject:q.subject||'Multiplayer',
+            q:q.q,
+            options:Array.isArray(q.options)?[...q.options]:[],
+            answer:q.answer!==undefined?q.answer:-1,
+            explanation:q.explanation||''
+        };
+        arr.push(record);
+        saveFlagged(arr);
+        if(flagRef){
+            try {
+                await flagRef.set({...record,flaggedAt:firebase.database.ServerValue.TIMESTAMP});
+            } catch(error) {
+                console.warn('[Multiplayer] flagged question cloud save failed',error);
+                toast('Flag saved on this device; cloud sync will retry when available.');
+                const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
+                return;
+            }
         }
+        toast('🚩 Flagged and synced to your ESI account');
+    }else{
+        const removed=arr.splice(found,1)[0];
+        saveFlagged(arr);
+        if(flagRef){
+            try {
+                await flagRef.remove();
+            } catch(error) {
+                // Keep the local item visible if cloud removal did not complete.
+                arr.push(removed);
+                saveFlagged(arr);
+                console.warn('[Multiplayer] flagged question cloud removal failed',error);
+                toast('Could not remove the cloud flag. Please try again online.');
+                const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
+                return;
+            }
+        }
+        toast('Flag removed');
     }
-    let btn=$('mFlagBtn'); if(btn) btn.classList.toggle('flagged', found===-1);
+    const btn=$('mFlagBtn');
+    if(btn) btn.classList.toggle('flagged',found===-1);
 }
 const ELO_TIERS=[
 [0,'Bronze','#cd7f32','🥉'],[300,'Silver','#c0c0c0','🥈'],[600,'Gold','#ffd700','🥇'],
