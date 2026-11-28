@@ -525,7 +525,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun checkForUpdates() {
             runOnUiThread { Toast.makeText(this@MainActivity, "Checking ESI files...", Toast.LENGTH_SHORT).show() }
-            scanAndUpdateSiteFiles()
+            scanAndUpdateSiteFiles(force = true)
         }
 
         @JavascriptInterface
