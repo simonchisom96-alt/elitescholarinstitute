@@ -431,6 +431,17 @@
     }
 
     window.ESIAccount.syncWarning = false;
+    // Notify Single Player after localStorage and Firebase leaderboard rows have
+    // been restored. Its history/performance panels render once on page load,
+    // so they must refresh after this later sign-in restore as well.
+    window.__esiSinglePlayerRestorePending = true;
+    window.__esiSinglePlayerRestoreAt = Date.now();
+    window.dispatchEvent(new CustomEvent('esi:singleplayer-restored', {
+      detail: { restoredKeys: Object.keys(merged).length }
+    }));
+    if (typeof window.refreshSinglePlayerHistoryPerformance === 'function') {
+      window.refreshSinglePlayerHistoryPerformance();
+    }
     setStatus('Google account connected. Your ESI identity and available progress are synced.');
     return true;
   }
@@ -1175,7 +1186,15 @@
     }
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth };
+  async function syncSinglePlayerNow() {
+    const centralAuth = getCentralAuth();
+    if (!centralAuth) return false;
+    const user = await waitForAuthReady(centralAuth);
+    if (!user || user.isAnonymous) return false;
+    return syncSinglePlayerData(centralAuth);
+  }
+
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
