@@ -7759,6 +7759,34 @@ async function updateMPLeaderboard(){
     entry.rankScore=calcMPRankingScore(entry);
     try{ await mdb.ref(key+'/'+MY_UID).set(entry); }catch(e){ console.warn('[MP-LB] update failed', e); }
 }
+// Resolve old duplicate Arena display names using the authoritative
+// mp_usernames reservation. Keep legacy rows in storage for safe recovery.
+async function keepCanonicalMPNames(entries){
+    const groups=new Map();
+    entries.forEach(entry=>{
+        const normalized=String(entry.name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        if(!normalized)return;
+        if(!groups.has(normalized))groups.set(normalized,[]);
+        groups.get(normalized).push(entry);
+    });
+    const hidden=new Set();
+    for(const [normalized,group] of groups){
+        if(group.length<2)continue;
+        let owner=null;
+        try{
+            const snap=await mdb.ref('mp_usernames/'+normalized).get();
+            owner=snap.exists()?snap.val():null;
+        }catch(error){
+            console.warn('[MP-LB] duplicate-name owner lookup failed:',error&&error.message);
+        }
+        const winner=(owner && group.find(entry=>entry.id===owner)) ||
+            group.find(entry=>entry.id===MY_UID) ||
+            group.slice().sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
+        group.forEach(entry=>{if(entry!==winner)hidden.add(entry.id);});
+    }
+    return entries.filter(entry=>!hidden.has(entry.id));
+}
+
 async function openLB(){
     openModal('lbModal');
     $('lbPodium').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px">Calculating rankings...</div>';
@@ -7781,6 +7809,7 @@ async function openLB(){
             const diff=(Number(b.rankScore)||0)-(Number(a.rankScore)||0);
             return diff || String(a.name||'').localeCompare(String(b.name||''));
         });
+        prevAll=await keepCanonicalMPNames(prevAll);
         prevAll.forEach((e,i)=>{e.rank=i+1;});
         const top3=prevAll.slice(0,3);
 
@@ -7819,6 +7848,7 @@ async function openLB(){
         const diff=(Number(b.rankScore)||0)-(Number(a.rankScore)||0);
         return diff || String(a.name||'').localeCompare(String(b.name||''));
     });
+    all=await keepCanonicalMPNames(all);
     all.forEach((e,i)=>{e.rank=i+1;});
 
     if(statusEl){
@@ -7828,10 +7858,9 @@ async function openLB(){
         statusEl.style.color=healthy?'var(--success)':'var(--error)';
     }
 
-    const myMPName=String(ME&&ME.username||'').trim().toLowerCase();
-    const isMyMPEntry=e=>!!e&&(e.uid===MY_UID || (!!myMPName && String(e.name||'').trim().toLowerCase()===myMPName));
-    // Multiplayer has its own globally unique username, separate from Single-player.
-    // Match by that username as a cross-device fallback when an auth UID changes.
+    // The YOU marker follows the authenticated account UID only. A matching
+    // display name is not proof of identity and must never mark another user.
+    const isMyMPEntry=e=>!!e && (e.id===MY_UID || e.uid===MY_UID);
     // Canonical order is already highest formula output -> lowest. Never infer rank from visual position.
     const first=all[0]||null;
     const second=all[1]||null;
