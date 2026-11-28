@@ -8833,7 +8833,7 @@ async function checkTournamentAutoStart(tid, t){
                 if(a.length>b.length){let moved=a.pop();moved.team='B';b.push(moved);await mdb.ref('mp_tournaments/'+tid+'/players/'+moved.uid+'/team').set('B');pushTournamentActivity(tid,'⚖️ '+moved.name+' was moved to Team B to balance the sides.');}
                 else{let moved=b.pop();moved.team='A';a.push(moved);await mdb.ref('mp_tournaments/'+tid+'/players/'+moved.uid+'/team').set('A');pushTournamentActivity(tid,'⚖️ '+moved.name+' was moved to Team A to balance the sides.');}
             }
-            if(a.length<1 || b.length<1){await rescheduleOrDeleteUnstartedTournament(tid,'The teams could not be balanced at the scheduled start.');return;}
+            if(a.length<1 || b.length<1){await releaseTournamentGeneration(tid);await rescheduleOrDeleteUnstartedTournament(tid,'The teams could not be balanced at the scheduled start.');return;}
             let gapSeconds=fresh.roundGapSeconds||10800,gl=gapLabel(gapSeconds);
             let teamAName=fresh.teamNames?fresh.teamNames.A:'Team A',teamBName=fresh.teamNames?fresh.teamNames.B:'Team B';
             if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership expired.');
@@ -8841,7 +8841,7 @@ async function checkTournamentAutoStart(tid, t){
             let roundDeadline=serverNow()+gapSeconds*1000;
             let infoText='📢 '+teamAName+' vs '+teamBName+' is up now — ⏱ everyone must be ready and the host must start the match within '+gl+', or the whole tournament ends with no champion.';
             const claim=await mdb.ref('mp_tournaments/'+tid+'/status').transaction(v=>v==='registration'?'active':undefined);
-            if(!claim.committed){await mdb.ref('mp_matches/'+matchId).remove().catch(()=>{});return;}
+            if(!claim.committed){await mdb.ref('mp_matches/'+matchId).remove().catch(()=>{});await releaseTournamentGeneration(tid);return;}
             await mdb.ref('mp_tournaments/'+tid).update({teamMatchId:matchId,roundDeadline,nextMatchInfo:{text:infoText,deadline:roundDeadline,ts:serverNow()}});
             pushTournamentActivity(tid,'🏁 Tournament has started! '+teamAName+' ('+a.length+') vs '+teamBName+' ('+b.length+').');
             pushTournamentActivity(tid,infoText);
