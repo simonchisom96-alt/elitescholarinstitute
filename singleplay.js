@@ -3511,7 +3511,22 @@ function getLBUser(){try{return JSON.parse(localStorage.getItem(LB_USER)||'null'
 async function restoreLeaderboardIdentity(user){
     if(!user || user.isAnonymous || !user.uid) return false;
     const current = getLBUser();
-    if(current && current.name) return true;
+    if(current && current.name){
+        if(current.uid === user.uid) return true;
+        if(!current.uid){
+            // Older local copies did not record their owner. Verify the reserved
+            // username before trusting it on this Google-authenticated UID.
+            try{
+                const ownerSnap = await db.ref(`${LB_NAMES}/${String(current.name).trim().toLowerCase()}`).get();
+                if(ownerSnap.exists() && ownerSnap.val() && ownerSnap.val().uid === user.uid){
+                    localStorage.setItem(LB_USER, JSON.stringify({name:current.name, uid:user.uid}));
+                    return true;
+                }
+            }catch(_){}
+        }
+        // A name belonging to another UID must never leak into this account.
+        localStorage.removeItem(LB_USER);
+    }
     try{
         let row = null;
 
@@ -3535,7 +3550,7 @@ async function restoreLeaderboardIdentity(user){
         const name = row && typeof row.name === 'string' ? row.name.trim().slice(0,25) : '';
         if(!name) return false;
 
-        localStorage.setItem(LB_USER, JSON.stringify({name}));
+        localStorage.setItem(LB_USER, JSON.stringify({name, uid:user.uid}));
         const modal = $('nameModal');
         if(modal) modal.classList.remove('active');
         const error = $('nameErr');
@@ -3577,7 +3592,7 @@ async function confirmLBName(){
         err.textContent='Could not verify name right now — check your connection and try again.';return;
     }
 
-    localStorage.setItem(LB_USER,JSON.stringify({name:cleaned}));
+    localStorage.setItem(LB_USER,JSON.stringify({name:cleaned,uid:myUid}));
     $('nameModal').classList.remove('active');err.style.display='none';
     toast('Identity locked: '+cleaned);
 }
