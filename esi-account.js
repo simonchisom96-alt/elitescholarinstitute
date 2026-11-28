@@ -155,7 +155,7 @@
       <div class="esi-account-panel" role="dialog" aria-modal="true" aria-labelledby="esiAccountTitle">
         <img class="esi-account-mark" src="./logo.jpg" alt="Elite Scholar Institute logo" width="104" height="104">
         <h2 class="esi-account-title" id="esiAccountTitle">SIGN INTO ELITE SCHOLAR INSTITUTE</h2>
-        <p class="esi-account-copy">Sign in to save and sync your ESI progress across devices.</p>
+        <p class="esi-account-copy">Keep your ESI progress updated across devices.</p>
         <button class="esi-account-action" type="button"><svg class="esi-google-g" viewBox="0 0 48 48" role="img" aria-label="Google" xmlns="http://www.w3.org/2000/svg">
           <path fill="#4285F4" d="M43.6 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11c-.5 2.7-2 5-4.3 6.5l7 5.4c4.1-3.8 6.5-9.4 6.5-15.9z"/>
           <path fill="#34A853" d="M24 44c5.9 0 10.9-2 14.5-5.4l-7-5.4c-2 1.3-4.5 2.1-7.5 2.1-5.8 0-10.7-3.9-12.5-9.1l-7.2 5.6C8.2 39 15.5 44 24 44z"/>
@@ -330,6 +330,82 @@
       };
     }
 
+    // Back up the actual Single Player Firebase leaderboard records as well as
+    // localStorage. This includes monthly results/aggregates used by the leaderboard
+    // and performance views, so a fresh browser or APK can recover them.
+    const soloUserForBackup = soloApp.auth().currentUser;
+    if (soloUserForBackup && !soloUserForBackup.isAnonymous &&
+        soloUserForBackup.email && soloUserForBackup.email.toLowerCase() ===
+        centralAuth.currentUser.email.toLowerCase()) {
+      const soloDb = soloApp.database();
+      const backupRef = centralAuth.app.database().ref('esi_account_data/' + uid + '/singlePlayerFirebase');
+      const monthKeys = [];
+      const cursor = new Date();
+      cursor.setUTCDate(1);
+      for (let offset = 0; offset < 36; offset++) {
+        monthKeys.push(cursor.toISOString().slice(0, 7));
+        cursor.setUTCMonth(cursor.getUTCMonth() - 1);
+      }
+      const liveRows = {};
+      const rowSnapshots = await Promise.all(monthKeys.map(async monthKey => ({
+        monthKey,
+        row: (await soloDb.ref('leaderboard/' + monthKey + '/' + soloUserForBackup.uid).get()).val()
+      })));
+      rowSnapshots.forEach(({monthKey,row}) => { if (row && typeof row === 'object') liveRows[monthKey] = row; });
+      let saved = {};
+      try { saved = (await backupRef.get()).val() || {}; } catch (error) {
+        console.warn('[ESI Account] leaderboard backup read blocked by Firebase rules', error);
+      }
+      const mergedRows = { ...(saved.leaderboards || {}) };
+      Object.entries(liveRows).forEach(([monthKey,row]) => {
+        const previous = mergedRows[monthKey] || {};
+        const merged = { ...previous, ...row };
+        ['quizCount','totalScore','totalSpeed','totalOps'].forEach(key => {
+          merged[key] = Math.max(Number(previous[key] || 0), Number(row[key] || 0));
+        });
+        if (merged.quizCount) {
+          merged.avgScore = +(merged.totalScore / merged.quizCount).toFixed(1);
+          merged.avgSpeed = +(merged.totalSpeed / merged.quizCount).toFixed(1);
+        }
+        merged.uid = soloUserForBackup.uid;
+        mergedRows[monthKey] = merged;
+      });
+      const nameRecord = (() => { try { return JSON.parse(localStorage.getItem('elite_lb_user_v55') || 'null'); } catch (_) { return null; } })();
+      const nameLower = nameRecord && nameRecord.name ? String(nameRecord.name).trim().toLowerCase() : '';
+      let nameReservation = saved.nameReservation || null;
+      if (nameLower) {
+        const reservation = (await soloDb.ref('leaderboard_names/' + nameLower).get()).val();
+        if (reservation && reservation.uid === soloUserForBackup.uid) {
+          nameReservation = { lower: nameLower, value: reservation };
+        }
+      }
+      await backupRef.set({
+        schemaVersion: 2,
+        firebaseProject: 'leadersboard-7dacc',
+        sourceUid: soloUserForBackup.uid,
+        leaderboards: mergedRows,
+        nameReservation,
+        updatedAt: firebase.database.ServerValue.TIMESTAMP
+      });
+      // Restore only missing rows from the Gmail-owned backup. Never replace a
+      // newer live row or a username reservation belonging to another account.
+      const restoreUpdates = {};
+      for (const [monthKey,row] of Object.entries(saved.leaderboards || {})) {
+        const live = liveRows[monthKey];
+        if (!live) restoreUpdates['leaderboard/' + monthKey + '/' + soloUserForBackup.uid] = row;
+      }
+      if (saved.nameReservation && saved.nameReservation.lower) {
+        const reservationRef = soloDb.ref('leaderboard_names/' + saved.nameReservation.lower);
+        const reservationNow = (await reservationRef.get()).val();
+        if (!reservationNow || reservationNow.uid === soloUserForBackup.uid) {
+          restoreUpdates['leaderboard_names/' + saved.nameReservation.lower] = {
+            ...saved.nameReservation.value, uid: soloUserForBackup.uid
+          };
+        }
+      }
+      if (Object.keys(restoreUpdates).length) await soloDb.ref().update(restoreUpdates);
+    }
+
     // singleplay.js may have observed its auth change before this cloud restore.
     // Re-run UID-based name recovery now that the correct account's local data is loaded.
     const soloUser = soloApp.auth().currentUser;
@@ -340,7 +416,7 @@
     }
 
     window.ESIAccount.syncWarning = false;
-    setStatus('Google account connected. Single-player history and saved performance have been backed up and will keep syncing.');
+    setStatus('Google account connected. Your ESI identity and available progress are synced.');
     return true;
   }
 
@@ -752,14 +828,21 @@
   async function activateCentralIdentity(credential, sourceAuth) {
     const centralAuth = getCentralAuth();
     if (!centralAuth || !credential) return;
-    // Apply the same Google credential to both ESI identity stores. Linking preserves
-    // an existing anonymous UID where possible; an already-used Google credential
-    // resolves to its existing account instead of creating a duplicate.
-    await connectCredentialToProject(centralAuth, credential);
+    // The multiplayer app and this account layer share project-76067. Authenticate
+    // EVERY instance of that project with the selected Google credential; otherwise
+    // multiplayer-core can keep using an anonymous UID and create a second player.
+    const centralApps = firebase.apps.filter(item =>
+      item.options && item.options.projectId === CENTRAL_CONFIG.projectId
+    );
+    if (!centralApps.includes(centralAuth.app)) centralApps.push(centralAuth.app);
+    if (sourceAuth && sourceAuth.app && sourceAuth.app.options &&
+        sourceAuth.app.options.projectId === CENTRAL_CONFIG.projectId &&
+        !centralApps.includes(sourceAuth.app)) centralApps.push(sourceAuth.app);
+    for (const centralApp of centralApps) {
+      await connectCredentialToProject(centralApp.auth(), credential);
+    }
 
-    // Every app instance for the Single Player Firebase project must use
-    // the same Google identity. Older builds may have created both a default
-    // and a named app, each with its own anonymous UID and recoverable records.
+    // Keep the Single Player Firebase project on the same Google identity too.
     let soloApps = firebase.apps.filter(item =>
       item.options && item.options.projectId === 'leadersboard-7dacc'
     );
