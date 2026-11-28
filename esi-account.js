@@ -795,7 +795,12 @@
               .trim()
               .slice(0, 25);
             if ((cleaned.match(/[A-Za-z]/g) || []).length >= 3) {
-              localStorage.setItem('elite_lb_user_v55', JSON.stringify({ name: cleaned }));
+              const soloIdentityApp = firebase.apps.find(item => item.name === 'esiLeaderboardAccount');
+              const soloIdentityUser = soloIdentityApp && soloIdentityApp.auth().currentUser;
+              localStorage.setItem('elite_lb_user_v55', JSON.stringify({
+                name: cleaned,
+                uid: soloIdentityUser && !soloIdentityUser.isAnonymous ? soloIdentityUser.uid : null
+              }));
               console.log('[ESI Account] Auto-set solo username from Google displayName:', cleaned);
             }
           }
