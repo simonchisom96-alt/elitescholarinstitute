@@ -67,7 +67,7 @@ self.addEventListener('fetch', event => {
         try { html = await response.clone().text(); } catch (_) { return response; }
         if (!/<html[\s>]/i.test(html)) return response;
         if (/<script\b[^>]*data-esi-global-bootstrap/i.test(html)) return response;
-        const bootstrap = "<script data-esi-global-bootstrap>(function(){ function loadESIController(){  document.querySelectorAll('script[src]').forEach(function(node){   try{if(new URL(node.src,location.href).pathname.toLowerCase().endsWith('/app.js'))node.remove();}catch(e){}  });  if(window.__esiControllerBootstrapped)return;  window.__esiControllerBootstrapped=true;  var s=document.createElement('script');s.src='/app.js?v=36.2357';s.async=false;  (document.head||document.documentElement).appendChild(s); } if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',loadESIController,{once:true});else loadESIController();})();</script>";
+        const bootstrap = "<script data-esi-global-bootstrap>(function(){if(!window.__esiControllerBootstrapped){window.__esiControllerBootstrapped=true;document.querySelectorAll('script[src]').forEach(function(node){try{if(new URL(node.src,location.href).pathname.toLowerCase().endsWith('/app.js'))node.remove();}catch(e){}});var s=document.createElement('script');s.src='/app.js?v=36.2357';s.async=false;(document.head||document.documentElement).appendChild(s);}})();</script>";
         if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, bootstrap + '</body>');
         else html += bootstrap;
         const headers = new Headers(response.headers);
