@@ -4085,6 +4085,18 @@ window.refreshSinglePlayerHistoryPerformance = function(){
     try {
         renderHistory();
         renderFlag();
+        // Canvas dimensions may still be settling when Firebase restores after
+        // page load. Redraw once the restored performance panel has its final width.
+        requestAnimationFrame(() => {
+            try { renderHistory(); } catch(error) {
+                console.warn('[Single Player] deferred performance graph redraw failed:', error);
+            }
+        });
+        setTimeout(() => {
+            try { renderHistory(); } catch(error) {
+                console.warn('[Single Player] final performance graph redraw failed:', error);
+            }
+        }, 180);
         window.__esiSinglePlayerRestorePending = false;
         return true;
     } catch(error) {
