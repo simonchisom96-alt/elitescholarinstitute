@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2361 */
+/* Elite Scholar Institute — application controller 36.2362 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2361';
+  const BUILD = '36.2362';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -234,6 +234,7 @@
     loadFirebase(()=>{
       if(!window.firebase?.database||!window.firebase?.auth){
         console.error('[ESI notifications] Firebase SDK could not be loaded; floating bell remains available.');
+        window.__esiFloatingNotificationFeedStarted=false;
         return;
       }
       let app;
@@ -250,6 +251,7 @@
         app=firebase.apps.find(a=>a.name==='notifications')||firebase.initializeApp(config,'notifications');
       }catch(error){
         console.error('[ESI notifications] Firebase app initialization failed:',error);
+        window.__esiFloatingNotificationFeedStarted=false;
         return;
       }
       const auth=app.auth();
@@ -259,16 +261,29 @@
         return null;
       });
       ready.then(()=>{
-        db.ref('notifications').orderByChild('timestamp').limitToLast(50).on('value',snap=>{
+        if(!auth.currentUser){
+          window.__esiFloatingNotificationFeedStarted=false;
+          return;
+        }
+        const feedRef=db.ref('notifications').orderByChild('timestamp').limitToLast(50);
+        const onFeedValue=snap=>{
           notifications=snap.val()||{};
           ensureFloatingNotificationBell();
           updateFloatingNotificationBadge();
           window.dispatchEvent(new CustomEvent('esi:notifications-updated',{detail:notifications}));
-        },error=>console.error('[ESI notifications] Live notification feed failed:',error));
+        };
+        feedRef.on('value',onFeedValue,error=>{
+          console.error('[ESI notifications] Live notification feed failed:',error);
+          feedRef.off('value',onFeedValue);
+          window.__esiFloatingNotificationFeedStarted=false;
+        });
+      }).catch(error=>{
+        console.error('[ESI notifications] Feed startup failed:',error);
+        window.__esiFloatingNotificationFeedStarted=false;
       });
     });
   }
-  addEventListener('online',()=>toast('Back Online','#16a34a')); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
+  addEventListener('online',()=>{toast('Back Online','#16a34a');if(!window.__esiFloatingNotificationFeedStarted)setupFloatingNotificationBell();}); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
     try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureFloatingNotificationBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
