@@ -62,13 +62,13 @@ self.addEventListener('fetch', event => {
       async function addSitewideApp(response) {
         if (!response || response.status === 0) return response;
         const type = response.headers.get('content-type') || '';
-        if (!/text\\/html/i.test(type) && !/\\.html?$/i.test(url.pathname) && url.pathname !== '/') return response;
+        if (!/text\/html/i.test(type) && !/\.html?$/i.test(url.pathname) && url.pathname !== '/') return response;
         let html;
         try { html = await response.clone().text(); } catch (_) { return response; }
-        if (!/<html[\\s>]/i.test(html)) return response;
-        if (!/<script\\b[^>]*\\bsrc\\s*=\\s*["'][^"']*app\\.js(?:[?#][^"']*)?["'][^>]*>/i.test(html)) {
-          const tag = '<script src="/app.js?v=36.2356" defer><\\/script>';
-          if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, tag + '</body>');
+        if (!/<html[\s>]/i.test(html)) return response;
+        if (!/<script\b[^>]*\bsrc\s*=\s*["'][^"']*app\.js(?:[?#][^"']*)?["'][^>]*>/i.test(html)) {
+          const tag = '<script src="/app.js?v=36.2356" defer><\/script>';
+          if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, tag + '</body>');
           else html += tag;
           const headers = new Headers(response.headers);
           headers.delete('content-length'); headers.delete('content-encoding'); headers.delete('etag');
