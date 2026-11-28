@@ -3054,16 +3054,19 @@ let pendingIncomingChallengeId=null;
 const FLAG_KEY='elite_flagged_v55';
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
-function syncSharedFlagBank(){
-    // Keep the cross-mode review bank in the Gmail-owned Single Player snapshot too.
-    // This makes Multiplayer flags available on another browser/device after sign-in.
+async function syncSharedFlagBank(){
+    // Persist the same shared flag bank that Single Player renders. Await the
+    // account transaction so a successful flag tap is not reported as synced
+    // before the Gmail-owned cross-device snapshot has actually been written.
     try{
         if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            window.ESIAccount.syncSinglePlayerData().catch(error=>
-                console.warn('[Multiplayer] shared flagged-question backup deferred:',error)
-            );
+            const synced = await window.ESIAccount.syncSinglePlayerData();
+            return synced === true;
         }
-    }catch(error){ console.warn('[Multiplayer] shared flag backup unavailable:',error); }
+    }catch(error){
+        console.warn('[Multiplayer] shared flagged-question backup deferred:',error);
+    }
+    return false;
 }
 function isMatchQFlagged(q){ if(!q)return false; return getFlagged().some(x=>x&&x.q===q.q); }
 async function toggleMatchFlag(){
@@ -3083,20 +3086,13 @@ async function toggleMatchFlag(){
         };
         arr.push(record);
         saveFlagged(arr);
-        // Also persist to the central Google-account snapshot used by the
-        // Single Player homepage, so flags follow the account across devices.
-        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            window.ESIAccount.syncSinglePlayerData().catch(error=>
-                console.warn('[Multiplayer] shared flagged-question account sync deferred',error)
-            );
-        }
         if(flagRef){
             try {
                 await flagRef.set({...record,flaggedAt:firebase.database.ServerValue.TIMESTAMP});
             } catch(error) {
                 console.warn('[Multiplayer] flagged question cloud save failed',error);
                 toast('Flag saved on this device; cloud sync will retry when available.');
-                syncSharedFlagBank();
+                await syncSharedFlagBank();
                 const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
                 return;
             }
@@ -3122,7 +3118,7 @@ async function toggleMatchFlag(){
         toast('Flag removed');
     }
     // Persist the shared bank to the signed-in ESI account, not only this device.
-    syncSharedFlagBank();
+    await syncSharedFlagBank();
     const btn=$('mFlagBtn');
     if(btn) btn.classList.toggle('flagged',found===-1);
 }
@@ -7679,7 +7675,7 @@ function soloNav(delta){
     soloState.idx=next;
     renderSoloQuestion();
 }
-function toggleSoloFlag(){
+async function toggleSoloFlag(){
     let qi=soloState.idx;
     const q=lastMatchQuestions && lastMatchQuestions.questions && lastMatchQuestions.questions[qi];
     if(!q)return;
@@ -7702,7 +7698,7 @@ function toggleSoloFlag(){
         }
     }
     saveFlagged(bank);
-    syncSharedFlagBank();
+    await syncSharedFlagBank();
     renderSoloQuestion();
 }
 function soloPick(oi){
