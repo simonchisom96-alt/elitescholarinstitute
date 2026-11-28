@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const BUILD = '36.2354';
+  const BUILD = '36.2355';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -120,7 +120,7 @@
     text.textContent = isAndroid && !isInstalled() ? 'Install ESI once. Updates download only the changed files, so you won't need to reinstall the whole app.' : isIOS ? 'Add Elite Scholar Institute to your Home Screen.' : 'Add Elite Scholar Institute to your device.';
     button.textContent = isAndroid ? 'INSTALL / UPDATE THE ESI APP' : 'INSTALL THE ELITE SCHOLAR APP';
   }
-  function showInstall() { if (isInstalled()) return; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(hideInstall,10000); }
+  function showInstall() { if (isInstalled()) return; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(hideInstall,15000); }
   function scheduleInstall(delay=15000){ if(isInstalled()||installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
   function hideInstall(){ if(!installBox)return;installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer); }
   async function installNow(){ hideInstall(); if(isAndroid&&!isInstalled()){window.location.assign(APK_URL);return;} if(deferredInstall){const event=deferredInstall;deferredInstall=null;try{event.prompt();await event.userChoice;}catch(_){}return;} if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;} toast('Use your browser menu and choose Install app or Add to Home screen.','#2563eb'); }
@@ -133,7 +133,7 @@
     if(location.pathname.endsWith('/notification.html'))return;
     let style=document.getElementById('esiGlobalBellCSS');
     if(!style){style=document.createElement('style');style.id='esiGlobalBellCSS';style.textContent=
-      '#notifBellBtn{position:fixed!important;top:calc(260px + env(safe-area-inset-top))!important;right:5px!important;left:auto!important;z-index:2147483000!important;background:#0f172a!important;border:1px solid #2563eb!important;border-radius:50%!important;width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;display:grid!important;place-items:center!important;font-size:22px!important;line-height:1!important;color:#fff!important;box-shadow:0 4px 14px rgba(0,0,0,.35)!important;cursor:pointer!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;-webkit-tap-highlight-color:transparent!important;padding:0!important}#globalUnreadBadge{display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9)}#globalUnreadBadge.show{display:block}';
+      '#notifBellBtn{position:fixed!important;top:calc(260px + env(safe-area-inset-top))!important;right:5px!important;left:auto!important;z-index:9990!important;background:#0f172a!important;border:1px solid #2563eb!important;border-radius:50%!important;width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;display:grid!important;place-items:center!important;font-size:19px!important;line-height:1!important;color:#fff!important;box-shadow:0 4px 14px rgba(0,0,0,.35)!important;cursor:pointer!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;-webkit-tap-highlight-color:transparent!important;padding:0!important}#globalUnreadBadge{display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9)}#globalUnreadBadge.show{display:block}';
       (document.head||document.documentElement).appendChild(style);
     }
     let b=document.getElementById('notifBellBtn');
