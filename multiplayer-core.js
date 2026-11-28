@@ -8695,13 +8695,10 @@ async function checkTournamentAutoStart(tid, t){
             pushTournamentActivity(tid,'🏁 Tournament has started! '+teamAName+' ('+a.length+') vs '+teamBName+' ('+b.length+').');
             pushTournamentActivity(tid,infoText);
         }else{
+            // Single-elimination explicitly supports BYEs and round-robin supports
+            // any player count. Never remove a registered player just because the
+            // total is odd; startTournament builds the correct format for both.
             plist.sort((x,y)=>(x.joinedAt||0)-(y.joinedAt||0));
-            if(plist.length%2!==0){
-                let removed=plist.pop();
-                await mdb.ref('mp_tournaments/'+tid+'/players/'+removed.uid).remove();
-                pushTournamentActivity(tid,'⚠️ '+removed.name+' was removed to keep the bracket even (odd number registered).');
-                sendNotif(removed.uid,'system','You were removed from "'+fresh.name+'" — the bracket needed an even number of players.');
-            }
             await startTournament(true,tid);
         }
     }catch(e){
@@ -8729,8 +8726,7 @@ async function checkTournamentReminder(tid, t){
 let tTeamEndLock={};
 async function checkTeamTournamentEnd(tid, t){
     if(tTeamEndLock[tid])return;
-    let players=Object.values(t.players||{});
-    let arbiter = players.length ? players.map(p=>p.uid).sort()[0] : t.hostUid;
+    const arbiter=await tournamentLifecycleArbiter(t);
     if(arbiter!==MY_UID)return;
     tTeamEndLock[tid]=true;
     try{
@@ -8878,9 +8874,27 @@ for(let pairIdx=0; pairIdx<size/2; pairIdx++){
     return started;
 }
 
+// Tournament progression is client-driven, so multiple open participant tabs
+// must not create duplicate rounds or finalize the same event concurrently.
+// Pick one deterministic online participant; if presence is temporarily unavailable,
+// fall back to the lowest registered UID so all clients still agree on one owner.
+async function tournamentLifecycleArbiter(t){
+    const ids=Object.values(t.players||{}).map(p=>p&&p.uid).filter(Boolean).sort();
+    if(!ids.length)return t.hostUid||null;
+    try{
+        const presence=(await mdb.ref('mp_presence').get()).val()||{};
+        const online=ids.filter(uid=>presence[uid]&&presence[uid].online);
+        if(online.length)return online[0];
+    }catch(error){
+        console.warn('[Tournament] presence arbitration unavailable; using deterministic fallback',error);
+    }
+    return ids[0]||t.hostUid||null;
+}
 let tournamentAdvanceLock={};
 async function advanceTournamentIfNeeded(tid, t){
     if(t.status!=='active' || tournamentAdvanceLock[tid])return;
+    const arbiter=await tournamentLifecycleArbiter(t);
+    if(arbiter!==MY_UID)return;
     tournamentAdvanceLock[tid]=true;
     try{
         if(t.format==='single_elim' && t.bracket){
