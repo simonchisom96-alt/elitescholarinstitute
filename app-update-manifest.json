@@ -90,6 +90,7 @@
     "multiplayer.js",
     "multiplayer-core.js",
     "singleplay.js",
+    "esi-question-validator.js",
     "esi-account.js",
     "sw.js",
     "app-update-manifest.json"
