@@ -3192,6 +3192,17 @@ function setupPresence(uid){
 
 async function initAfterAuth(uid){
     MY_UID=uid;
+    // Restore this Google account's cloud-flagged questions into the shared
+    // review bank before the match UI paints question flag states.
+    try{
+        const cloudFlagSnap=await mdb.ref('mp_users/'+uid+'/flaggedQuestions').get();
+        const cloudFlags=cloudFlagSnap.val()||{};
+        const mergedFlags=new Map(getFlagged().filter(f=>f&&f.q).map(f=>[f.q,f]));
+        Object.values(cloudFlags).forEach(f=>{if(f&&f.q)mergedFlags.set(f.q,f);});
+        saveFlagged(Array.from(mergedFlags.values()));
+    }catch(error){
+        console.warn('[Multiplayer] flagged-question restore deferred:',error);
+    }
     let splash=$('loadingSplash'); if(splash) splash.style.display='none';
     setupPresence(uid);
     // Run the one-hour room-expiry sweep immediately when a player comes online.
