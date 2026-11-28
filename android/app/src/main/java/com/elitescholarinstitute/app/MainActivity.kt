@@ -236,7 +236,11 @@ class MainActivity : ComponentActivity() {
         // a website update can update existing installs without a second APK.
         // Prefer the last good network copy offline, then the APK-bundled file.
         val extension = path.substringAfterLast('.', "").lowercase()
-        val liveUpdatable = extension in setOf("html", "htm", "js", "mjs", "css", "json")
+        val liveUpdatable = extension in setOf(
+            "html", "htm", "js", "mjs", "css", "json",
+            "jpg", "jpeg", "png", "gif", "webp", "svg", "ico",
+            "mp4", "webm", "woff", "woff2", "ttf"
+        )
         if (liveUpdatable) {
             // Query strings are cache-busters, not separate app files. Use the
             // canonical path-only cache refreshed by scanAndUpdateSiteFiles().
