@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2415';
+const CACHE_VERSION = 'esi-cache-36.2416';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/app.js', '/downloader.js',
@@ -66,15 +66,13 @@ self.addEventListener('fetch', event => {
         let html;
         try { html = await response.clone().text(); } catch (_) { return response; }
         if (!/<html[\s>]/i.test(html)) return response;
-        if (!/<script\b[^>]*\bsrc\s*=\s*["'][^"']*app\.js(?:[?#][^"']*)?["'][^>]*>/i.test(html)) {
-          const tag = '<script src="/app.js?v=36.2356" defer><\/script>';
-          if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, tag + '</body>');
-          else html += tag;
-          const headers = new Headers(response.headers);
-          headers.delete('content-length'); headers.delete('content-encoding'); headers.delete('etag');
-          return new Response(html, { status: response.status, statusText: response.statusText, headers });
-        }
-        return response;
+        if (/<script\b[^>]*data-esi-global-bootstrap/i.test(html)) return response;
+        const bootstrap = "<script data-esi-global-bootstrap>(function(){ function loadESIController(){  document.querySelectorAll('script[src]').forEach(function(node){   try{if(new URL(node.src,location.href).pathname.toLowerCase().endsWith('/app.js'))node.remove();}catch(e){}  });  if(window.__esiControllerBootstrapped)return;  window.__esiControllerBootstrapped=true;  var s=document.createElement('script');s.src='/app.js?v=36.2357';s.async=false;  (document.head||document.documentElement).appendChild(s); } if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',loadESIController,{once:true});else loadESIController();})();</script>";
+        if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, bootstrap + '</body>');
+        else html += bootstrap;
+        const headers = new Headers(response.headers);
+        headers.delete('content-length'); headers.delete('content-encoding'); headers.delete('etag');
+        return new Response(html, { status: response.status, statusText: response.statusText, headers });
       }
       try {
         const network = await fetch(request);
