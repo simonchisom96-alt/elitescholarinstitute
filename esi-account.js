@@ -275,26 +275,29 @@
     }
 
     const ref = centralAuth.app.database().ref('esi_account_data/' + uid + '/singlePlayer');
-    // Read and write cloud successfully before changing localStorage. If Firebase
-    // rules are not published, the existing device data stays untouched.
-    const snap = await ref.get();
-    const cloud = snap.exists() ? snap.val() || {} : {};
-    const merged = {};
-    const keys = new Set([...Object.keys(local), ...Object.keys(cloud)]);
-    keys.forEach(key => {
-      if (!allowed(key)) return;
-      let localValue = null, cloudValue = null;
-      try { if (local[key] != null) localValue = JSON.parse(local[key]); } catch (_) { localValue = local[key]; }
-      try { if (cloud[key] != null) cloudValue = JSON.parse(cloud[key]); } catch (_) { cloudValue = cloud[key]; }
-      // The globally reserved solo username belongs to the Google account,
-      // not to whichever browser happens to be signing in.
-      const value = key === 'elite_lb_user_v55' && cloudValue != null
-        ? cloudValue : mergeSavedValue(localValue, cloudValue);
-      const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-      if (serialized != null) merged[key] = serialized;
-    });
-
-    await ref.set(merged);
+    // Merge inside a Firebase transaction so two devices signing in or saving
+    // history at nearly the same time cannot overwrite each other's snapshots.
+    // If the private database rule is missing, this fails before local data changes.
+    const transaction = await ref.transaction(current => {
+      const cloud = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
+      const next = {};
+      const keys = new Set([...Object.keys(local), ...Object.keys(cloud)]);
+      keys.forEach(key => {
+        if (!allowed(key)) return;
+        let localValue = null, cloudValue = null;
+        try { if (local[key] != null) localValue = JSON.parse(local[key]); } catch (_) { localValue = local[key]; }
+        try { if (cloud[key] != null) cloudValue = JSON.parse(cloud[key]); } catch (_) { cloudValue = cloud[key]; }
+        // The globally reserved solo username belongs to the Google account,
+        // not to whichever browser happens to be signing in.
+        const value = key === 'elite_lb_user_v55' && cloudValue != null
+          ? cloudValue : mergeSavedValue(localValue, cloudValue);
+        const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+        if (serialized != null) next[key] = serialized;
+      });
+      return next;
+    }, undefined, false);
+    if (!transaction.committed) throw new Error('Single Player cloud merge was not committed.');
+    const merged = transaction.snapshot.val() || {};
 
     if (switchedAccount) {
       for (let i = localStorage.length - 1; i >= 0; i--) {
