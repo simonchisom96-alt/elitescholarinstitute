@@ -62,8 +62,8 @@ jobs:
           grep -m1 "CACHE_VERSION" sw.js
           grep -m1 "CACHE_NAME" downloader.js
           grep -E "versionCode|versionName" android/app/build.gradle.kts
-          grep -q 'versionCode = 362429' android/app/build.gradle.kts
-          grep -q 'versionName = "4.29"' android/app/build.gradle.kts
+          grep -q 'versionCode = 362430' android/app/build.gradle.kts
+          grep -q 'versionName = "4.30"' android/app/build.gradle.kts
           test -f Englishtextbook.html
 
       - name: Bundle defined ESI offline shell
@@ -190,8 +190,8 @@ jobs:
           grep -q 'allowFileAccess = true' "$TARGET"
           grep -q 'setDownloadListener' "$TARGET"
           grep -q 'downloadUrl' "$TARGET"
-          grep -q 'versionCode = 362429' android/app/build.gradle.kts
-          grep -q 'versionName = "4.29"' android/app/build.gradle.kts
+          grep -q 'versionCode = 362430' android/app/build.gradle.kts
+          grep -q 'versionName = "4.30"' android/app/build.gradle.kts
           echo "Android source passed the targeted pre-build checks."
 
       - name: Set up JDK 17
