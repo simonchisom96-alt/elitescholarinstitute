@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2414';
+const CACHE_VERSION = 'esi-cache-36.2415';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/app.js', '/downloader.js',
@@ -58,7 +58,34 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith('/api/')) return;
   if (/\.pdf$/i.test(url.pathname)) return;
   if (request.mode === 'navigate') {
-    event.respondWith((async () => { try { const network = await fetch(request); if (network.ok) { const cache = await caches.open(CACHE_VERSION); cache.put(request, network.clone()).catch(() => {}); } return network; } catch (_) { const cache = await caches.open(CACHE_VERSION); return (await cache.match(request)) || (await cache.match('/index.html')) || (await cache.match('/offline.html')) || Response.error(); } })());
+    event.respondWith((async () => {
+      async function addSitewideApp(response) {
+        if (!response || response.status === 0) return response;
+        const type = response.headers.get('content-type') || '';
+        if (!/text\\/html/i.test(type) && !/\\.html?$/i.test(url.pathname) && url.pathname !== '/') return response;
+        let html;
+        try { html = await response.clone().text(); } catch (_) { return response; }
+        if (!/<html[\\s>]/i.test(html)) return response;
+        if (!/<script\\b[^>]*\\bsrc\\s*=\\s*["'][^"']*app\\.js(?:[?#][^"']*)?["'][^>]*>/i.test(html)) {
+          const tag = '<script src="/app.js?v=36.2356" defer><\\/script>';
+          if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, tag + '</body>');
+          else html += tag;
+          const headers = new Headers(response.headers);
+          headers.delete('content-length'); headers.delete('content-encoding'); headers.delete('etag');
+          return new Response(html, { status: response.status, statusText: response.statusText, headers });
+        }
+        return response;
+      }
+      try {
+        const network = await fetch(request);
+        if (network.ok) { const cache = await caches.open(CACHE_VERSION); cache.put(request, network.clone()).catch(() => {}); }
+        return await addSitewideApp(network);
+      } catch (_) {
+        const cache = await caches.open(CACHE_VERSION);
+        const fallback = (await cache.match(request)) || (await cache.match('/index.html')) || (await cache.match('/offline.html')) || Response.error();
+        return await addSitewideApp(fallback);
+      }
+    })());
     return;
   }
   event.respondWith((async () => { const cache = await caches.open(CACHE_VERSION); const cached = await cache.match(request); if (cached) { fetch(request).then(response => { if (response.ok) cache.put(request, response.clone()).catch(() => {}); }).catch(() => {}); return cached; } try { const response = await fetch(request); if (response.ok) cache.put(request, response.clone()).catch(() => {}); return response; } catch (_) { return Response.error(); } })());
