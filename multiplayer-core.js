@@ -8666,12 +8666,14 @@ async function rescheduleOrDeleteUnstartedTournament(tid, reason){
 async function checkTournamentAutoStart(tid, t){
     if(t.status!=='registration' || !t.scheduledStart || serverNow()<t.scheduledStart)return;
     if(tAutoStartLock[tid])return;
+    tAutoStartLock[tid]=true;
     let players=Object.values(t.players||{});
-    const presence=(await mdb.ref('mp_presence').get()).val()||{};
+    let presence={};
+    try{presence=(await mdb.ref('mp_presence').get()).val()||{};}
+    catch(error){console.warn('[Tournament] auto-start presence read failed',error);tAutoStartLock[tid]=false;return;}
     const onlinePlayers=players.map(p=>p.uid).filter(uid=>presence[uid]&&presence[uid].online).sort();
     let arbiter=onlinePlayers[0] || (players.length?players.map(p=>p.uid).sort()[0]:t.hostUid);
-    if(arbiter!==MY_UID)return;
-    tAutoStartLock[tid]=true;
+    if(arbiter!==MY_UID){tAutoStartLock[tid]=false;return;}
     try{
         let fresh=(await mdb.ref('mp_tournaments/'+tid).get()).val();
         if(!fresh || fresh.status!=='registration' || serverNow()<fresh.scheduledStart)return;
@@ -8726,10 +8728,10 @@ async function checkTournamentReminder(tid, t){
 let tTeamEndLock={};
 async function checkTeamTournamentEnd(tid, t){
     if(tTeamEndLock[tid])return;
-    const arbiter=await tournamentLifecycleArbiter(t);
-    if(arbiter!==MY_UID)return;
     tTeamEndLock[tid]=true;
     try{
+        const arbiter=await tournamentLifecycleArbiter(t);
+        if(arbiter!==MY_UID)return;
         let msnap=await mdb.ref('mp_matches/'+t.teamMatchId).get();
         let m=msnap.val();
         if(m && m.state==='ended'){
@@ -8893,10 +8895,10 @@ async function tournamentLifecycleArbiter(t){
 let tournamentAdvanceLock={};
 async function advanceTournamentIfNeeded(tid, t){
     if(t.status!=='active' || tournamentAdvanceLock[tid])return;
-    const arbiter=await tournamentLifecycleArbiter(t);
-    if(arbiter!==MY_UID)return;
     tournamentAdvanceLock[tid]=true;
     try{
+        const arbiter=await tournamentLifecycleArbiter(t);
+        if(arbiter!==MY_UID)return;
         if(t.format==='single_elim' && t.bracket){
             let lastIdx=t.bracket.length-1;
             let round=t.bracket[lastIdx];
