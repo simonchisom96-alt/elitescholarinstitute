@@ -3472,6 +3472,18 @@ async function end(){
         }
     }catch(e){}
 
+    // Persist the completed session history and performance snapshot to the
+    // signed-in Gmail account before leaving the results flow. The account layer
+    // merges the local history/performance keys into esi_account_data/{uid}, so
+    // another browser or Android WebView can restore this user's same records.
+    if (window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData === 'function') {
+        try {
+            await window.ESIAccount.syncSinglePlayerData();
+        } catch (error) {
+            console.warn('[Single Player] completed history/performance cloud sync deferred:', error);
+        }
+    }
+
     // Snapshot everything the Share Result card needs right now, while sel/mode/curDiff
     // still describe THIS session — Retake/New Quiz can change them a moment later.
     lastSoloResult={subjects:[...sel], topics:packedSelTopics(), mode, diff:curDiff, perc, correct, total, avgSec, totalSec, confIdx, when:Date.now()};
