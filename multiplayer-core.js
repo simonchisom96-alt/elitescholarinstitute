@@ -5746,6 +5746,7 @@ async function switchToSpectator(){
 // ============================================================================================
 let qmSearching=false;
 let qmQueueListenerOff=null;
+let qmSearchGeneration=0;
 
 function openQuickMatchModal(){
     buildSubjectMini('qmSubjectMini','qm');
@@ -5755,8 +5756,23 @@ function openQuickMatchModal(){
 async function startQuickMatchSearch(){
     if(!ME)return;
     if(!(await ensureNoOtherActiveRoom()))return;
+
+    // A new tap replaces this device's previous unpaired search instead of being blocked
+    // by a stale quickMatchSearching flag from an abandoned listener/session.
+    await cancelQuickMatchSearch(true);
+    const queueRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
+    const oldTicketSnap=await queueRef.once('value');
+    const oldTicket=oldTicketSnap.val();
+    if(oldTicket && oldTicket.claimed){
+        toast('Your previous search has already been paired. Open that match before starting another.');
+        return;
+    }
+    await queueRef.remove();
+    await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
     const searchLock=await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').transaction(value=>value===true?undefined:true);
-    if(!searchLock.committed){toast('You already have a Quick Match search running.');return;}
+    if(!searchLock.committed){toast('Could not reset the previous search. Tap Search Again.');return;}
+    const searchGeneration=++qmSearchGeneration;
+    const isCurrentSearch=()=>qmSearching && qmSearchGeneration===searchGeneration;
     let settings={
         subjects:[...selSubjects.qm], topics:packTopicsForKey('qm'), difficulty:$('qmDiff').value, subMode:'standard',
         mode:$('qmMode').value, qcount:parseInt($('qmCount').value)||10,
@@ -5776,7 +5792,7 @@ async function startQuickMatchSearch(){
     // always resolves into a match instead of leaving the player stuck waiting.
     let widenedAt=null;
     let timeoutHandle=setInterval(async ()=>{
-        if(!qmSearching){clearInterval(timeoutHandle);return;}
+        if(!isCurrentSearch()){clearInterval(timeoutHandle);return;}
         let elapsed=Date.now()-searchStartedAt;
         if(elapsed>15000 && !widenedAt){
             widenedAt=Date.now();
@@ -5799,6 +5815,7 @@ async function startQuickMatchSearch(){
 
     // Watch my own ticket in case someone ELSE claims and pairs with me first.
     let myCb=snap=>{
+        if(!isCurrentSearch())return;
         let t=snap.val();
         if(t && t.claimed && t.roomId && t.matchId){
             clearInterval(timeoutHandle);
@@ -5815,7 +5832,7 @@ async function startQuickMatchSearch(){
 
     // Scan the queue for a compatible, unclaimed opponent and try to claim them.
     let queueCb=async snap=>{
-        if(!qmSearching)return;
+        if(!isCurrentSearch())return;
         let all=snap.val()||{};
         let myFp = (window.ESITopics && settings.topics) ? ESITopics.fingerprint(settings.subjects, settings.topics) : '';
         let exact=Object.keys(all).filter(uid=>{
@@ -5849,6 +5866,15 @@ async function startQuickMatchSearch(){
                 return cur;
             });
             if(result.committed && result.snapshot.val() && result.snapshot.val().claimedBy===MY_UID){
+                if(!isCurrentSearch()){
+                    await targetTicketRef.transaction(cur=>{
+                        if(cur && cur.claimedBy===MY_UID && cur.status==='pairing'){
+                            cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;cur.claimedAt=null;
+                            return cur;
+                        }
+                    });
+                    return;
+                }
                 hideLiveSearchCard(targetUid);
                 clearIgnoredSearch(targetUid);
                 let opp=result.snapshot.val();
@@ -5885,14 +5911,35 @@ function cleanupQuickMatchListeners(){
     if(qmQueueListenerOff){qmQueueListenerOff();qmQueueListenerOff=null;}
     if(qmTimeoutHandle){clearInterval(qmTimeoutHandle);qmTimeoutHandle=null;}
 }
-function cancelQuickMatchSearch(){
+async function cancelQuickMatchSearch(silent=false){
+    // Invalidate every callback already queued by the old search before detaching it.
+    qmSearchGeneration++;
     qmSearching=false;
     cleanupQuickMatchListeners();
     if(MY_UID){
-        mdb.ref('mp_matchmaking_queue/'+MY_UID).remove();
-        mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
+        const ticketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
+        try{
+            const result=await ticketRef.transaction(cur=>{
+                // Never tear down a search another player has already claimed/paired.
+                if(!cur || cur.claimed || cur.status!=='searching')return;
+                return null;
+            });
+            if(!result.committed){
+                const current=result.snapshot&&result.snapshot.val();
+                if(current && current.claimed){
+                    if(!silent)toast('That search has already been paired. Open the match before searching again.');
+                    return false;
+                }
+            }
+            await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
+        }catch(error){
+            console.warn('[QuickMatch] previous search cleanup failed',error);
+            if(!silent)toast('Could not cancel the previous search yet. Please try again.');
+            return false;
+        }
     }
-    $('qmSearchStatus').textContent='Search cancelled.';
+    if(!silent && $('qmSearchStatus'))$('qmSearchStatus').textContent='Search cancelled.';
+    return true;
 }
 
 // ============================================================================================
