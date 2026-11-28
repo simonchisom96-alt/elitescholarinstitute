@@ -3162,8 +3162,30 @@ async function initAfterAuth(uid){
     let snap=await mdb.ref('mp_users/'+uid).get();
     if(snap.exists()){
         ME=snap.val();ME.uid=uid;
-        onProfileReady();
-        checkDailyStreak();
+        const savedName=String(ME.username||'').trim();
+        const savedLower=String(ME.usernameLower||savedName).trim().toLowerCase();
+        let reservation=null;
+        try{
+            const nameSnap=savedLower?await mdb.ref('mp_usernames/'+savedLower).get():null;
+            reservation=nameSnap&&nameSnap.exists()?nameSnap.val():null;
+        }catch(error){
+            console.warn('[MP identity] username ownership check failed:',error&&error.message);
+        }
+        if(savedLower && reservation===uid){
+            onProfileReady();
+            checkDailyStreak();
+        }else{
+            // Keep the existing profile and its coins, history, friends and stats.
+            // The user must reclaim the name atomically or choose an available one.
+            const input=$('mpNameInput');
+            if(input)input.value=savedName;
+            $('nameModal').classList.add('active');
+            const err=$('mpNameErr');
+            if(err){
+                err.style.display='block';
+                err.textContent='Confirm your unique username. If another account owns it, choose a different name.';
+            }
+        }
     }else{
         $('nameModal').classList.add('active');
     }
@@ -3217,12 +3239,17 @@ async function confirmMPName(){
             err.textContent='That username is already taken. Try another.';return;
         }
         let newProfile={
+            ...(ME||{}),
             username:cleaned, usernameLower:lower, uid:MY_UID,
-            createdAt:firebase.database.ServerValue.TIMESTAMP,
-            elo:0, wins:0, losses:0, draws:0, totalMatches:0,
-            bestStreak:0, xp:0, level:1, coins:0,
-            avatarEmoji:AVATAR_POOL[Math.floor(Math.random()*AVATAR_POOL.length)],
-            achievements:{}, favoriteSubject:null
+            createdAt:(ME&&ME.createdAt)||firebase.database.ServerValue.TIMESTAMP,
+            elo:Number(ME&&ME.elo)||0, wins:Number(ME&&ME.wins)||0,
+            losses:Number(ME&&ME.losses)||0, draws:Number(ME&&ME.draws)||0,
+            totalMatches:Number(ME&&ME.totalMatches)||0,
+            bestStreak:Number(ME&&ME.bestStreak)||0,
+            xp:Number(ME&&ME.xp)||0, level:Number(ME&&ME.level)||1,
+            coins:Number(ME&&ME.coins)||0,
+            avatarEmoji:(ME&&ME.avatarEmoji)||AVATAR_POOL[Math.floor(Math.random()*AVATAR_POOL.length)],
+            achievements:(ME&&ME.achievements)||{}, favoriteSubject:(ME&&ME.favoriteSubject)||null
         };
         let updates={};
         updates['mp_usernames/'+lower]=MY_UID;
@@ -3233,6 +3260,9 @@ async function confirmMPName(){
             // Do not leave a stranded name reservation if profile creation fails.
             await mdb.ref('mp_usernames/'+lower).transaction(current=>current===MY_UID?null:undefined, undefined, false).catch(()=>{});
             throw writeError;
+        }
+        if(ME && ME.usernameLower && ME.usernameLower!==lower){
+            await mdb.ref('mp_usernames/'+ME.usernameLower).transaction(current=>current===MY_UID?null:undefined,undefined,false);
         }
         ME=newProfile;ME.uid=MY_UID;
         $('nameModal').classList.remove('active');
