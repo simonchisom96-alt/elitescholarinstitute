@@ -1629,30 +1629,6 @@ function closeYourCustomModal() {
     <!-- ===================== POST-MATCH RESULT REVEAL OVERLAY ===================== -->
     <div id="reactionFloatLayer" style="position:fixed;inset:0;pointer-events:none;z-index:7000"></div>
 
-    <!-- FEEDBACK PORT (carried over) -->
-    <button id="openSuggestionBtn" class="suggest-btn" style="position:fixed;left:15px;bottom:66px;z-index:1200;font-size:10px;padding:7px 12px;border:none;border-radius:10px;background:#1562ff;color:#fff;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.3)">💡 Feedback port</button>
-    <div id="suggestionModal" class="modal-overlay">
-        <div class="modal-box">
-            <button id="closeModalBtn" class="close-btn" onclick="closeModal('suggestionModal')">&times;</button>
-            <h2>SUGGESTION BOX</h2>
-            <p class="subtext">Report bugs or suggest multiplayer features directly to administrators.</p>
-            <form id="suggestionForm">
-                <label>Select Category</label>
-                <select id="category" required>
-                    <option value="" disabled selected>Select category</option>
-                    <option>Matchmaking / Rooms</option>
-                    <option>Gameplay / Scoring</option>
-                    <option>Friends / Chat</option>
-                    <option>Tournaments</option>
-                    <option>Bug Report</option>
-                </select>
-                <label>Message</label>
-                <textarea id="message" placeholder="Describe the issue or idea…" rows="4" required></textarea>
-                <button type="submit" class="send-btn">Send Suggestion</button>
-            </form>
-        </div>
-    </div>
-
     <!-- DRAGGABLE CALCULATOR (carried over) -->
     <div id="calc" style="display:none;position:fixed;bottom:80px;right:14px;width:210px;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:10px;z-index:3000;box-shadow:0 8px 24px rgba(0,0,0,.4)">
         <div id="calcH" style="background:var(--bg);border-radius:8px;padding:6px 8px;font-size:9px;color:var(--muted);display:flex;justify-content:space-between;align-items:center">
