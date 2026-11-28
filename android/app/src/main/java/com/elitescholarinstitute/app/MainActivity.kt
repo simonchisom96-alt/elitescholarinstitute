@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
             metadata.clear()
             if (!etag.isNullOrBlank()) metadata.setProperty("etag", etag)
             if (!lastModified.isNullOrBlank()) metadata.setProperty("lastModified", lastModified)
-            if (metadata.isNotEmpty()) FileOutputStream(metadataFile).use { metadata.store(it, "ESI per-file update validators") }
+            if (metadata.isNotEmpty()) FileOutputStream(metadataFile).use { metadata.store(it, "ESI per-file update validators") } else metadataFile.delete()
             WebResourceResponse(mimeType(path), resourceEncoding(path), ByteArrayInputStream(bytes))
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
