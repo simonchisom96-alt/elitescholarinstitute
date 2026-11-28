@@ -4,7 +4,7 @@
  */
 (function(){
   'use strict';
-  const clean = v => String(v == null ? '' : v).replace(/\\s+/g,' ').trim();
+  const clean = v => String(v == null ? '' : v).replace(/\s+/g,' ').trim();
   function structural(q){
     if(!q || typeof q !== 'object') return 'not an object';
     if(!clean(q.q) || clean(q.q).length < 18) return 'question stem is missing or incomplete';
@@ -35,7 +35,7 @@
       'Include exactly one result for every supplied item index. Any missing, malformed or uncertain result is a rejection.',
       'Context: '+clean(context),
       'Items: '+JSON.stringify(items.map((q,i)=>({i,subject:q.subject||'',topic:q.topic||'',q:q.q,options:q.options,answer:q.answer,explanation:q.explanation})))
-    ].join('\\n');
+    ].join('\n');
     const response=await puter.ai.chat(prompt,{model:'gpt-4o-mini'});
     let raw=typeof response==='string'?response:(response && response.message && response.message.content)||'';
     raw=String(raw).replace(/```json|\`\`\`/g,'').trim();
