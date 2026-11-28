@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2360 */
+/* Elite Scholar Institute — application controller 36.2361 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2360';
+  const BUILD = '36.2361';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -131,16 +131,147 @@
 
   async function registerServiceWorker(){if(!('serviceWorker'in navigator))return null;try{const registration=await navigator.serviceWorker.register(SW_URL,{scope:'/',updateViaCache:'none'});await registration.update().catch(()=>{});if(registration.waiting)registration.waiting.postMessage('SKIP_WAITING');return registration;}catch(_){return null;}}
 
-  function ensureBell(){if(document.getElementById('notifBellBtn'))return;const s=document.createElement('style');s.textContent='#notifBellBtn{position:fixed;top:calc(260px + env(safe-area-inset-top));right:5px;z-index:9990;background:#0f172a;border:1px solid #2563eb;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;font-size:19px;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;-webkit-tap-highlight-color:transparent}#globalUnreadBadge{display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9)}#globalUnreadBadge.show{display:block}';document.head.appendChild(s);const b=document.createElement('button');b.id='notifBellBtn';b.setAttribute('aria-label','Notifications');b.innerHTML='🔔<span id="globalUnreadBadge"></span>';b.onclick=()=>{location.href='/notification.html';};document.body.appendChild(b);}
-  function updateBell(){const b=document.getElementById('globalUnreadBadge');if(!b)return;let read=new Set();try{read=new Set(JSON.parse(localStorage.getItem('notif_read_ids')||'[]'));}catch(_){ }const unread=Object.keys(notifications).filter(id=>!read.has(id)).length;b.classList.toggle('show',unread>0&&!location.pathname.endsWith('/notification.html'));}
-  window.esiUpdateBellBadge=updateBell;
+  function ensureFloatingNotificationBell(){
+    // Remove only the previous app.js floating control. The homepage's separate
+    // navigation/SVG notification button is intentionally left untouched.
+    const previous=document.getElementById('notifBellBtn');
+    if(previous)previous.remove();
 
-  function loadFirebase(done){if(window.firebase?.database&&window.firebase?.auth)return done();const urls=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];let i=0;const next=()=>{if(i>=urls.length)return done();const s=document.createElement('script');s.src=urls[i++];s.onload=next;s.onerror=next;document.head.appendChild(s);};next();}
-  function setupBell(){ensureBell();loadFirebase(()=>{if(!window.firebase?.database||!window.firebase?.auth)return;let app;try{const config=window.FIREBASE_CONFIG||{apiKey:'AIzaSyDkjELsB4qeaumvsMAIDGIFZgNzl6eoBPM',authDomain:'elite-notification.firebaseapp.com',databaseURL:NOTIF_DB_URL,projectId:'elite-notification',storageBucket:'elite-notification.firebasestorage.app',messagingSenderId:'359910414254',appId:'1:359910414254:web:a1bafd3e23fd554a975a3f'};app=firebase.apps.find(a=>a.name==='notifications')||firebase.initializeApp(config,'notifications');}catch(_){return;}const auth=app.auth(),db=app.database(),ready=auth.currentUser?Promise.resolve():auth.signInAnonymously().catch(()=>null);ready.then(()=>{db.ref('notifications').orderByChild('timestamp').limitToLast(50).on('value',snap=>{notifications=snap.val()||{};updateBell();window.dispatchEvent(new CustomEvent('esi:notifications-updated',{detail:notifications}));});});});}
-  addEventListener('online',()=>toast('Back Online','#16a34a')); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateBell();});
+    let style=document.getElementById('esiFloatingNotificationBellCSS');
+    if(!style){
+      style=document.createElement('style');
+      style.id='esiFloatingNotificationBellCSS';
+      style.textContent=`
+        #esiFloatingNotificationBell{
+          position:fixed!important;top:calc(260px + env(safe-area-inset-top))!important;
+          right:5px!important;left:auto!important;bottom:auto!important;z-index:2147483000!important;
+          display:grid!important;place-items:center!important;box-sizing:border-box!important;
+          width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
+          padding:0!important;margin:0!important;overflow:visible!important;
+          border:1px solid #2563eb!important;border-radius:50%!important;
+          background:#0f172a!important;color:#fff!important;
+          font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important;
+          font-size:20px!important;line-height:1!important;
+          box-shadow:0 4px 14px rgba(0,0,0,.38)!important;cursor:pointer!important;
+          visibility:visible!important;opacity:1!important;pointer-events:auto!important;
+          -webkit-tap-highlight-color:transparent!important
+        }
+        #esiFloatingUnreadBadge{
+          display:none;position:absolute;top:-3px;right:-3px;width:11px;height:11px;
+          box-sizing:border-box;border:1px solid #fff;border-radius:50%;
+          background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9);
+          pointer-events:none
+        }
+        #esiFloatingUnreadBadge.show{display:block!important}
+      `;
+      (document.head||document.documentElement).appendChild(style);
+    }
+
+    let button=document.getElementById('esiFloatingNotificationBell');
+    if(!button){
+      button=document.createElement('button');
+      button.id='esiFloatingNotificationBell';
+      button.type='button';
+      (document.body||document.documentElement).appendChild(button);
+    }
+    let badge=button.querySelector('#esiFloatingUnreadBadge');
+    if(!badge)badge=document.createElement('span');
+    badge.id='esiFloatingUnreadBadge';
+    if(button.firstChild?.nodeType!==3||button.firstChild.nodeValue!=='🔔'||button.children.length!==1||button.lastElementChild!==badge){
+      button.replaceChildren(document.createTextNode('🔔'),badge);
+    }
+    button.setAttribute('aria-label','Notifications');
+    button.setAttribute('title','Notifications');
+    button.onclick=()=>location.assign('/notification.html');
+    updateFloatingNotificationBadge();
+    return button;
+  }
+
+  function updateFloatingNotificationBadge(){
+    const badge=document.getElementById('esiFloatingUnreadBadge');
+    if(!badge)return;
+    let read=new Set();
+    try{read=new Set(JSON.parse(localStorage.getItem('notif_read_ids')||'[]'));}catch(_){}
+    const unread=Object.keys(notifications||{}).filter(id=>!read.has(id)).length;
+    const show=unread>0&&!location.pathname.toLowerCase().endsWith('/notification.html');
+    badge.classList.toggle('show',show);
+    const button=document.getElementById('esiFloatingNotificationBell');
+    if(button)button.setAttribute('aria-label',show?'Notifications — unread messages':'Notifications');
+  }
+  window.esiUpdateBellBadge=updateFloatingNotificationBadge;
+
+  function loadFirebase(done){
+    if(window.firebase?.database&&window.firebase?.auth)return done();
+    const urls=[
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'
+    ];
+    let i=0;
+    const next=()=>{
+      if(i>=urls.length)return done();
+      const script=document.createElement('script');
+      script.src=urls[i++];
+      script.onload=next;
+      script.onerror=next;
+      (document.head||document.documentElement).appendChild(script);
+    };
+    next();
+  }
+
+  function setupFloatingNotificationBell(){
+    ensureFloatingNotificationBell();
+    if(!window.__esiFloatingNotificationBellObserver){
+      window.__esiFloatingNotificationBellObserver=new MutationObserver(()=>{
+        const button=document.getElementById('esiFloatingNotificationBell');
+        const style=document.getElementById('esiFloatingNotificationBellCSS');
+        if(!button||!button.isConnected||!style||!style.isConnected)ensureFloatingNotificationBell();
+      });
+      window.__esiFloatingNotificationBellObserver.observe(document.documentElement,{childList:true,subtree:true});
+    }
+    if(window.__esiFloatingNotificationFeedStarted)return;
+    window.__esiFloatingNotificationFeedStarted=true;
+    loadFirebase(()=>{
+      if(!window.firebase?.database||!window.firebase?.auth){
+        console.error('[ESI notifications] Firebase SDK could not be loaded; floating bell remains available.');
+        return;
+      }
+      let app;
+      try{
+        const config=window.FIREBASE_CONFIG||{
+          apiKey:'AIzaSyDkjELsB4qeaumvsMAIDGIFZgNzl6eoBPM',
+          authDomain:'elite-notification.firebaseapp.com',
+          databaseURL:NOTIF_DB_URL,
+          projectId:'elite-notification',
+          storageBucket:'elite-notification.firebasestorage.app',
+          messagingSenderId:'359910414254',
+          appId:'1:359910414254:web:a1bafd3e23fd554a975a3f'
+        };
+        app=firebase.apps.find(a=>a.name==='notifications')||firebase.initializeApp(config,'notifications');
+      }catch(error){
+        console.error('[ESI notifications] Firebase app initialization failed:',error);
+        return;
+      }
+      const auth=app.auth();
+      const db=app.database();
+      const ready=auth.currentUser?Promise.resolve():auth.signInAnonymously().catch(error=>{
+        console.error('[ESI notifications] Anonymous notification session failed:',error);
+        return null;
+      });
+      ready.then(()=>{
+        db.ref('notifications').orderByChild('timestamp').limitToLast(50).on('value',snap=>{
+          notifications=snap.val()||{};
+          ensureFloatingNotificationBell();
+          updateFloatingNotificationBadge();
+          window.dispatchEvent(new CustomEvent('esi:notifications-updated',{detail:notifications}));
+        },error=>console.error('[ESI notifications] Live notification feed failed:',error));
+      });
+    });
+  }
+  addEventListener('online',()=>toast('Back Online','#16a34a')); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
-    try{setupBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
+    try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureFloatingNotificationBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{createInstallUI();scheduleInstall(20000);}catch(error){console.error('[ESI install UI]',error);}
