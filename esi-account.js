@@ -360,6 +360,7 @@
     if (soloUserForBackup && !soloUserForBackup.isAnonymous &&
         soloUserForBackup.email && soloUserForBackup.email.toLowerCase() ===
         centralAuth.currentUser.email.toLowerCase()) {
+      try {
       const soloDb = soloApp.database();
       const backupRef = centralAuth.app.database().ref('esi_account_data/' + uid + '/singlePlayerFirebase');
       const monthKeys = [];
@@ -438,6 +439,12 @@
         }
       }
       if (Object.keys(restoreUpdates).length) await soloDb.ref().update(restoreUpdates);
+      } catch (error) {
+        // The Gmail-owned localStorage snapshot is already committed above.
+        // An optional monthly leaderboard backup failure must not block the
+        // Single Player history/performance restore or mark the account sync failed.
+        console.warn('[ESI Account] optional leaderboard backup deferred:', error);
+      }
     }
 
     // singleplay.js may have observed its auth change before this cloud restore.
