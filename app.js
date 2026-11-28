@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2366';
+  const BUILD = '36.2367';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -190,11 +190,20 @@
       };
       await registration.update().catch(error=>console.warn('[ESI update] Initial update check failed:',error));
       if(registration.waiting) registration.waiting.postMessage('SKIP_WAITING');
+      registration.addEventListener('updatefound',()=>{
+        const installing=registration.installing;
+        if(!installing)return;
+        installing.addEventListener('statechange',()=>{
+          if(installing.state==='installed' && navigator.serviceWorker.controller && registration.waiting){
+            registration.waiting.postMessage('SKIP_WAITING');
+          }
+        });
+      });
       // Check again whenever the app returns to the foreground, plus periodically
       // during long sessions, so an open app does not stay on an old build.
       document.addEventListener('visibilitychange',checkForUpdate);
       window.addEventListener('pageshow',checkForUpdate);
-      window.setInterval(checkForUpdate,30*60*1000);
+      window.setInterval(checkForUpdate,5*60*1000);
       return registration;
     }catch(error){
       console.warn('[ESI update] Service worker update check failed:',error);
