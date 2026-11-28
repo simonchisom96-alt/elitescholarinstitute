@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2366 */
+/* Elite Scholar Institute — application controller 36.2368 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2367';
+  const BUILD = '36.2368';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
