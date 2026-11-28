@@ -390,9 +390,20 @@
       // Restore only missing rows from the Gmail-owned backup. Never replace a
       // newer live row or a username reservation belonging to another account.
       const restoreUpdates = {};
-      for (const [monthKey,row] of Object.entries(saved.leaderboards || {})) {
-        const live = liveRows[monthKey];
-        if (!live) restoreUpdates['leaderboard/' + monthKey + '/' + soloUserForBackup.uid] = row;
+      for (const [monthKey,row] of Object.entries(mergedRows)) {
+        const live = liveRows[monthKey] || {};
+        const merged = { ...row, ...live };
+        ['quizCount','totalScore','totalSpeed','totalOps'].forEach(key => {
+          merged[key] = Math.max(Number(row[key] || 0), Number(live[key] || 0));
+        });
+        if (merged.quizCount) {
+          merged.avgScore = +(merged.totalScore / merged.quizCount).toFixed(1);
+          merged.avgSpeed = +(merged.totalSpeed / merged.quizCount).toFixed(1);
+        }
+        merged.uid = soloUserForBackup.uid;
+        if (!liveRows[monthKey] || JSON.stringify(merged) !== JSON.stringify(liveRows[monthKey])) {
+          restoreUpdates['leaderboard/' + monthKey + '/' + soloUserForBackup.uid] = merged;
+        }
       }
       if (saved.nameReservation && saved.nameReservation.lower) {
         const reservationRef = soloDb.ref('leaderboard_names/' + saved.nameReservation.lower);
