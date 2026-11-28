@@ -3579,7 +3579,7 @@ async function confirmLBName(){
     }
 
     let existing=getLBUser();
-    if(existing&&existing.name.toLowerCase()===cleaned.toLowerCase()){
+    if(existing && existing.uid===myUid && existing.name.toLowerCase()===cleaned.toLowerCase()){
         $('nameModal').classList.remove('active');
         err.style.display='none';
         toast('Identity locked: '+cleaned);return;
@@ -3649,6 +3649,35 @@ async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
     if(ok){toast('✓ Leaderboard synced');}else{toast('📡 Offline — score saved locally, will sync later');}
 }
 
+// A legacy database may already contain duplicate display names. Keep the
+// row whose UID owns the atomic global name reservation; never delete legacy
+// rows automatically because they may belong to different real students.
+async function keepCanonicalUniqueNames(entries){
+    const groups=new Map();
+    entries.forEach(entry=>{
+        const normalized=String(entry.name||'').trim().replace(/\\s+/g,' ').toLowerCase();
+        if(!normalized)return;
+        if(!groups.has(normalized))groups.set(normalized,[]);
+        groups.get(normalized).push(entry);
+    });
+    const hidden=new Set();
+    for(const [normalized,group] of groups){
+        if(group.length<2)continue;
+        let owner=null;
+        try{
+            const snap=await db.ref(LB_NAMES+'/'+normalized).get();
+            owner=snap.exists() && snap.val() ? snap.val().uid : null;
+        }catch(error){
+            console.warn('[Leaderboard] duplicate-name owner lookup failed:',error&&error.message);
+        }
+        const winner=(owner && group.find(entry=>entry.id===owner)) ||
+            group.find(entry=>entry.id===myUid) ||
+            group.slice().sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
+        group.forEach(entry=>{if(entry!==winner)hidden.add(entry.id);});
+    }
+    return entries.filter(entry=>!hidden.has(entry.id));
+}
+
 async function openLB(){
     $('lbModal').classList.add('active');
     $('lbPodium').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px">Calculating rankings...</div>';
@@ -3664,6 +3693,7 @@ async function openLB(){
         const diff=(Number(b.rankScore)||0)-(Number(a.rankScore)||0);
         return diff || String(a.name||'').localeCompare(String(b.name||''));
     });
+    all=await keepCanonicalUniqueNames(all);
     all.forEach((e,i)=>{e.rank=i+1;});
     if(statusEl){
         statusEl.textContent=fbHealthy
@@ -3685,6 +3715,7 @@ async function openLB(){
             const diff=(Number(b.rankScore)||0)-(Number(a.rankScore)||0);
             return diff || String(a.name||'').localeCompare(String(b.name||''));
         });
+        prevAll=await keepCanonicalUniqueNames(prevAll);
         prevAll.forEach((e,i)=>{e.rank=i+1;});
         const top3=prevAll.slice(0,3);
         if(top3.length){
@@ -3700,8 +3731,9 @@ async function openLB(){
         }
     }catch(e){}
 
-    const myLBName=(getLBUser()&&getLBUser().name||'').trim().toLowerCase();
-    const isMyLBEntry=e=>!!e&&(e.id===myUid || (!!myLBName && String(e.name||'').trim().toLowerCase()===myLBName));
+    // YOU is determined only by the authenticated Firebase UID, never by a
+    // matching display name that could belong to another account.
+    const isMyLBEntry=e=>!!e && e.id===myUid;
     // The globally unique Single-player username is the cross-device identity fallback.
     // Firebase UIDs can change when an anonymous profile is linked to an existing Google account.
     // Canonical order is already highest formula output -> lowest. Never infer rank from visual position.
