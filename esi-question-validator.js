@@ -4,7 +4,7 @@
  */
 (function(){
   'use strict';
-  const clean=v=>String(v==null?'':v).replace(/\\s+/g,' ').trim();
+  const clean=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
   function structural(q){
     if(!q||typeof q!=='object')return 'not an object';
     if(!clean(q.q)||clean(q.q).length<18)return 'question stem is missing or incomplete';
@@ -64,15 +64,23 @@
       'Include exactly one result for every index. Missing, malformed or uncertain verdicts are failures.',
       'Context: '+clean(context),
       'Items: '+JSON.stringify(items.map((q,i)=>({i,subject:q.subject||'',topic:q.topic||'',q:q.q,options:q.options,answer:q.answer,explanation:q.explanation})))
-    ].join('\\n');
+    ].join('\n');
     const parsed=await ai(prompt,'object');
     if(!parsed||!Array.isArray(parsed.results))throw new Error('Independent question review was incomplete.');
+    const seenIndices=new Set();
+    const malformed=parsed.results.length!==items.length || parsed.results.some(r=>{
+      const index=r&&Number(r.i);
+      if(!r || !Number.isInteger(index) || index<0 || index>=items.length ||
+         typeof r.pass!=='boolean' || seenIndices.has(index)) return true;
+      seenIndices.add(index);
+      return false;
+    }) || seenIndices.size!==items.length;
     const byIndex=new Map(parsed.results.map(r=>[Number(r.i),r]));
     const valid=[],rejected=[];
     items.forEach((q,i)=>{
       const verdict=byIndex.get(i);
-      if(verdict&&verdict.pass===true)valid.push(q);
-      else rejected.push({question:q,reason:verdict&&verdict.reason||'No independent approval'});
+      if(!malformed && verdict && verdict.pass===true)valid.push(q);
+      else rejected.push({question:q,reason:malformed?'Reviewer returned missing, duplicate or malformed verdicts':verdict&&verdict.reason||'No independent approval'});
     });
     return {valid,rejected};
   }
