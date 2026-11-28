@@ -60,11 +60,7 @@
 
   function getAuth() {
     if (!window.firebase || !firebase.auth) return null;
-    if (isHomePage()) {
-      let app = firebase.apps.find(item => item.name === '[DEFAULT]');
-      if (!app) app = firebase.initializeApp(CENTRAL_CONFIG);
-      return app.auth();
-    }
+    if (isHomePage()) return getCentralAuth();
     // Single-player uses its own Firebase project, but the same Google credential
     // is linked into this project and the central multiplayer project at sign-in.
     const soloApps = firebase.apps.filter(item =>
@@ -215,6 +211,9 @@
     return cloudValue !== null && cloudValue !== undefined ? cloudValue : localValue;
   }
 
+  const LOCAL_ACCOUNT_UID_KEY = 'esi_local_account_uid_v1';
+  const LOCAL_ACCOUNT_SNAPSHOT_PREFIX = 'esi_local_snapshot_v1_';
+
   async function syncSinglePlayerData(centralAuth) {
     // Use the same Firebase app instance that singleplay.js uses for
     // leaderboard reads/writes. Older duplicate app instances are not canonical.
@@ -235,41 +234,78 @@
     }
     if (!soloApp.options || soloApp.options.projectId !== 'leadersboard-7dacc') return;
     if (!firebase.database || !centralAuth || !centralAuth.currentUser) return;
+
     const uid = centralAuth.currentUser.uid;
-    // Back up all ESI-owned user state, not just the original quiz-history
-    // whitelist. This includes solo settings (for example elite_theme_v7),
-    // every versioned history/profile key, and ESI multiplayer preferences
-    // stored locally. Exclude generated question/data caches: those are
-    // rebuildable and should not inflate the account backup.
     const allowed = key => {
       if (!/^(elite_|esi_|mp_)/i.test(key)) return false;
       if (/^(elite_fb_cache_|elite_q_cache_)/i.test(key)) return false;
+      if (key === LOCAL_ACCOUNT_UID_KEY || key.startsWith(LOCAL_ACCOUNT_SNAPSHOT_PREFIX)) return false;
       return true;
     };
-    const local = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && allowed(key)) local[key] = localStorage.getItem(key);
+    const collectLocal = () => {
+      const values = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && allowed(key)) values[key] = localStorage.getItem(key);
+      }
+      return values;
+    };
+
+    // A browser's localStorage is shared by every Gmail used on that device.
+    // Never merge one person's local quiz history into another person's cloud account.
+    const previousUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY);
+    const switchedAccount = !!previousUid && previousUid !== uid;
+    let local = collectLocal();
+    if (switchedAccount) {
+      try {
+        localStorage.setItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + previousUid, JSON.stringify(local));
+      } catch (error) {
+        console.warn('[ESI Account] previous account local snapshot could not be saved', error);
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid) || '{}');
+        local = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      } catch (_) {
+        local = {};
+      }
     }
+
     const ref = centralAuth.app.database().ref('esi_account_data/' + uid + '/singlePlayer');
+    // Read and write cloud successfully before changing localStorage. If Firebase
+    // rules are not published, the existing device data stays untouched.
     const snap = await ref.get();
     const cloud = snap.exists() ? snap.val() || {} : {};
     const merged = {};
     const keys = new Set([...Object.keys(local), ...Object.keys(cloud)]);
     keys.forEach(key => {
+      if (!allowed(key)) return;
       let localValue = null, cloudValue = null;
       try { if (local[key] != null) localValue = JSON.parse(local[key]); } catch (_) { localValue = local[key]; }
       try { if (cloud[key] != null) cloudValue = JSON.parse(cloud[key]); } catch (_) { cloudValue = cloud[key]; }
       // The globally reserved solo username belongs to the Google account,
-      // not to whichever browser happens to be signing in. Prefer its cloud copy
-      // when present; histories and ordinary settings still merge both ways.
+      // not to whichever browser happens to be signing in.
       const value = key === 'elite_lb_user_v55' && cloudValue != null
         ? cloudValue : mergeSavedValue(localValue, cloudValue);
       const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-      merged[key] = serialized;
-      if (serialized != null) localStorage.setItem(key, serialized);
+      if (serialized != null) merged[key] = serialized;
     });
+
     await ref.set(merged);
+
+    if (switchedAccount) {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && allowed(key)) localStorage.removeItem(key);
+      }
+    }
+    Object.entries(merged).forEach(([key, value]) => localStorage.setItem(key, value));
+    localStorage.setItem(LOCAL_ACCOUNT_UID_KEY, uid);
+    try {
+      localStorage.setItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid, JSON.stringify(merged));
+    } catch (error) {
+      console.warn('[ESI Account] current account local snapshot could not be saved', error);
+    }
+
     if (!window.__esiSoloStorageSyncInstalled) {
       window.__esiSoloStorageSyncInstalled = true;
       const originalSetItem = Storage.prototype.setItem;
@@ -277,7 +313,8 @@
       Storage.prototype.setItem = function (key, value) {
         const result = originalSetItem.call(this, key, value);
         if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser) {
-          const target = centralAuth.app.database().ref('esi_account_data/' + centralAuth.currentUser.uid + '/singlePlayer/' + key);
+          const activeUid = centralAuth.currentUser.uid;
+          const target = centralAuth.app.database().ref('esi_account_data/' + activeUid + '/singlePlayer/' + key);
           target.set(String(value)).catch(error => console.warn('[ESI Account] solo data sync failed', error));
         }
         return result;
@@ -285,12 +322,23 @@
       Storage.prototype.removeItem = function (key) {
         const result = originalRemoveItem.call(this, key);
         if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser) {
-          const target = centralAuth.app.database().ref('esi_account_data/' + centralAuth.currentUser.uid + '/singlePlayer/' + key);
+          const activeUid = centralAuth.currentUser.uid;
+          const target = centralAuth.app.database().ref('esi_account_data/' + activeUid + '/singlePlayer/' + key);
           target.remove().catch(error => console.warn('[ESI Account] solo data removal sync failed', error));
         }
         return result;
       };
     }
+
+    // singleplay.js may have observed its auth change before this cloud restore.
+    // Re-run UID-based name recovery now that the correct account's local data is loaded.
+    const soloUser = soloApp.auth().currentUser;
+    if (soloUser && !soloUser.isAnonymous && typeof window.restoreLeaderboardIdentity === 'function') {
+      await window.restoreLeaderboardIdentity(soloUser).catch(error =>
+        console.warn('[ESI Account] leaderboard identity recovery deferred', error)
+      );
+    }
+
     window.ESIAccount.syncWarning = false;
     setStatus('Google account connected. Single-player history and saved performance have been backed up and will keep syncing.');
     return true;
@@ -820,11 +868,7 @@
 
   async function waitForAuth() {
     await ensureFirebaseSDK();
-    if (isHomePage()) {
-      let app = firebase.apps.find(item => item.name === '[DEFAULT]');
-      if (!app) app = firebase.initializeApp(CENTRAL_CONFIG);
-      return app.auth();
-    }
+    if (isHomePage()) return getCentralAuth();
     for (let i = 0; i < 100; i++) {
       const auth = getAuth();
       if (auth) return auth;
