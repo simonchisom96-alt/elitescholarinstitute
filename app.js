@@ -184,7 +184,15 @@
       window.__esiBellObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});
     }loadFirebase(()=>{if(!window.firebase?.database||!window.firebase?.auth)return;let app;try{const config=window.FIREBASE_CONFIG||{apiKey:'AIzaSyDkjELsB4qeaumvsMAIDGIFZgNzl6eoBPM',authDomain:'elite-notification.firebaseapp.com',databaseURL:NOTIF_DB_URL,projectId:'elite-notification',storageBucket:'elite-notification.firebasestorage.app',messagingSenderId:'359910414254',appId:'1:359910414254:web:a1bafd3e23fd554a975a3f'};app=firebase.apps.find(a=>a.name==='notifications')||firebase.initializeApp(config,'notifications');}catch(_){return;}const auth=app.auth(),db=app.database(),ready=auth.currentUser?Promise.resolve():auth.signInAnonymously().catch(()=>null);ready.then(()=>{db.ref('notifications').orderByChild('timestamp').limitToLast(50).on('value',snap=>{notifications=snap.val()||{};updateBell();window.dispatchEvent(new CustomEvent('esi:notifications-updated',{detail:notifications}));});});});}
   addEventListener('online',()=>toast('Back Online','#16a34a')); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateBell();});
-  async function boot(){ensureManifest();repairMobileCompatibilityCSS();createInstallUI();scheduleInstall(20000);setupBell();scheduleInitialLoaderFallback();await registerServiceWorker();}
+  async function boot(){
+    // Notifications must never depend on the install UI, manifest, or service-worker setup.
+    try{setupBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
+    try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
+    try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
+    try{createInstallUI();scheduleInstall(20000);}catch(error){console.error('[ESI install UI]',error);}
+    try{scheduleInitialLoaderFallback();}catch(error){console.error('[ESI loader]',error);}
+    try{await registerServiceWorker();}catch(error){console.error('[ESI service worker]',error);}
+  }
   addEventListener('pageshow',()=>{repairMobileCompatibilityCSS();if(!isInstalled()&&installShowCount<3)scheduleInstall(20000);});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
