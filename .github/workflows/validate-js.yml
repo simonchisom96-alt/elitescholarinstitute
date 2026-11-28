@@ -8,6 +8,9 @@ on:
       - 'multiplayer.js'
       - 'multiplayer-core.js'
       - 'quiz.html'
+      - 'singleplay.js'
+      - 'esi-question-validator.js'
+      - 'app-update-manifest.json'
       - 'functions/**'
       - 'sw.js'
       - '.github/workflows/validate-js.yml'
@@ -34,6 +37,8 @@ jobs:
       - name: Validate application and multiplayer JavaScript
         run: |
           node --check app.js
+          node --check singleplay.js
+          node --check esi-question-validator.js
           node --check multiplayer.js
           node --check multiplayer-core.js
           node --check functions/index.js
