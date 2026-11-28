@@ -3054,6 +3054,17 @@ let pendingIncomingChallengeId=null;
 const FLAG_KEY='elite_flagged_v55';
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
+function syncSharedFlagBank(){
+    // Keep the cross-mode review bank in the Gmail-owned Single Player snapshot too.
+    // This makes Multiplayer flags available on another browser/device after sign-in.
+    try{
+        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            window.ESIAccount.syncSinglePlayerData().catch(error=>
+                console.warn('[Multiplayer] shared flagged-question backup deferred:',error)
+            );
+        }
+    }catch(error){ console.warn('[Multiplayer] shared flag backup unavailable:',error); }
+}
 function isMatchQFlagged(q){ if(!q)return false; return getFlagged().some(x=>x&&x.q===q.q); }
 async function toggleMatchFlag(){
     const q=matchLocalState.currentQData;
@@ -3101,6 +3112,8 @@ async function toggleMatchFlag(){
         }
         toast('Flag removed');
     }
+    // Persist the shared bank to the signed-in ESI account, not only this device.
+    syncSharedFlagBank();
     const btn=$('mFlagBtn');
     if(btn) btn.classList.toggle('flagged',found===-1);
 }
@@ -7652,16 +7665,28 @@ function soloNav(delta){
 }
 function toggleSoloFlag(){
     let qi=soloState.idx;
+    const q=lastMatchQuestions && lastMatchQuestions.questions && lastMatchQuestions.questions[qi];
+    if(!q)return;
     soloState.flags[qi]=!soloState.flags[qi];
-    if(MY_UID){
-        let q=lastMatchQuestions.questions[qi];
-        let fid=hashQ ? hashQ(q.q) : String(qi)+q.q.slice(0,20);
-        if(soloState.flags[qi]){
-            mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+fid).set({q:q.q, options:q.options, subject:q.subject||'', answer:(lastMatchQuestions.answerKey[qi]||{}).answer, explanation:(lastMatchQuestions.answerKey[qi]||{}).explanation||'', flaggedAt:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{});
-        }else{
-            mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+fid).remove().catch(()=>{});
+    const key=lastMatchQuestions.answerKey[qi]||{};
+    const bank=getFlagged();
+    const existing=bank.findIndex(item=>item&&item.q===q.q);
+    if(soloState.flags[qi]){
+        const record={q:q.q,options:Array.isArray(q.options)?[...q.options]:[],subject:q.subject||'Multiplayer',answer:key.answer!==undefined?key.answer:-1,explanation:key.explanation||''};
+        if(existing<0)bank.push(record);else bank[existing]=record;
+        if(MY_UID){
+            const fid=hashQ(q.q);
+            mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+fid).set({...record,flaggedAt:firebase.database.ServerValue.TIMESTAMP}).catch(error=>console.warn('[Multiplayer] review flag cloud save failed',error));
+        }
+    }else{
+        if(existing>=0)bank.splice(existing,1);
+        if(MY_UID){
+            const fid=hashQ(q.q);
+            mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions/'+fid).remove().catch(error=>console.warn('[Multiplayer] review flag cloud removal failed',error));
         }
     }
+    saveFlagged(bank);
+    syncSharedFlagBank();
     renderSoloQuestion();
 }
 function soloPick(oi){
