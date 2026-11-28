@@ -3571,6 +3571,12 @@ async function confirmLBName(){
     if(cleaned.length<3){err.style.display='block';err.textContent='Name must be at least 3 letters A-Z.';return;}
     if(!/^[A-Za-z ]+$/.test(cleaned)){err.style.display='block';err.textContent='Only A-Z and space allowed.';return;}
     if(!myUid){err.style.display='block';err.textContent='Still connecting — try again in a moment.';return;}
+    if(!auth.currentUser || auth.currentUser.isAnonymous){
+        err.style.display='block';
+        err.textContent='Sign in with Google first so this leaderboard identity is permanently linked to your ESI account.';
+        if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
+        return;
+    }
 
     let existing=getLBUser();
     if(existing&&existing.name.toLowerCase()===cleaned.toLowerCase()){
@@ -3583,11 +3589,15 @@ async function confirmLBName(){
     let normalized=cleaned.toLowerCase();
     try{
         let nameRef=db.ref(LB_NAMES+'/'+normalized);
-        let snap=await nameRef.get();
-        if(snap.exists() && snap.val().uid!==myUid){
+        // Reserve atomically. A read-then-set check allows two devices to claim
+        // the same name at the same time; a Firebase transaction does not.
+        const reservation=await nameRef.transaction(current=>{
+            if(current && current.uid!==myUid) return;
+            return {uid:myUid,name:cleaned};
+        }, undefined, false);
+        if(!reservation.committed){
             err.textContent='Name already taken globally. Choose another.';return;
         }
-        await nameRef.set({uid:myUid, name:cleaned});
     }catch(e){
         err.textContent='Could not verify name right now — check your connection and try again.';return;
     }
