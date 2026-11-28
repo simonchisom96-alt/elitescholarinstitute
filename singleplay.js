@@ -3398,6 +3398,12 @@ function flag(){
     if(found===-1){arr.push({subject:q.subject,q:q.q,options:[...q.options],answer:q.answer,explanation:q.explanation||''});flg.add(i);toast('🚩 Flagged');}
     else{arr.splice(found,1);flg.delete(i);toast('Flag removed');}
     saveFlagged(arr);updPal();renderFlag();saveActiveSession();
+    // Flush the shared flagged-question bank to this Google account immediately.
+    if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+        window.ESIAccount.syncSinglePlayerData().catch(error=>
+            console.warn('[Single Player] flagged-question cloud sync deferred:',error)
+        );
+    }
 }
 
 function startTimer(){
@@ -3467,7 +3473,7 @@ async function end(){
         // checkpoint for a second phone/browser restore.
         if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
             await window.ESIAccount.syncSinglePlayerData().catch(error=>
-                console.warn('[Single Player] completed quiz cloud sync deferred:',error)
+                console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error)
             );
         }
     }catch(e){}
