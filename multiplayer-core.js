@@ -7715,20 +7715,29 @@ function soloPick(oi){
     renderSoloQuestion();
 }
 async function openFlaggedQuestions(){
-    if(!MY_UID)return;
-    let snap=await mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').get();
-    let flagged=snap.val()||{};
-    // Merge the cross-mode local review bank too; de-duplicate by question text.
+    // The shared local/account bank remains usable even if the Multiplayer
+    // profile read is temporarily denied, offline, or not initialized yet.
+    let flagged={};
+    if(MY_UID){
+        try{
+            const snap=await mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').get();
+            flagged=snap.val()||{};
+        }catch(error){
+            console.warn('[Multiplayer] flagged-question cloud read failed; falling back to the shared account bank',error);
+        }
+    }
+    // Merge locally restored Single Player + Multiplayer flags by question text.
     const localFlags=getFlagged();
-    localFlags.forEach((f,index)=>{
+    localFlags.forEach(f=>{
         if(!f||!f.q)return;
         const id=hashQ(f.q);
         if(!flagged[id]) flagged[id]={...f};
     });
     const ids=Object.keys(flagged);
     if(!ids.length){ toast('NO FLAGGED QUESTION YET!'); return; }
-    // Refresh the shared Single Player bank from the authenticated cloud profile.
     saveFlagged(Object.values(flagged));
+    // Keep the Gmail-owned cross-device snapshot current without blocking review.
+    syncSharedFlagBank();
     let questions={}, answerKey={};
     ids.forEach((id,i)=>{ let f=flagged[id]; questions[i]={q:f.q,options:f.options||[],subject:f.subject||'Multiplayer'}; answerKey[i]={answer:f.answer, explanation:f.explanation||''}; });
     lastMatchQuestions={questions, answerKey};
