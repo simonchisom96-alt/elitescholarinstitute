@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     private val shareDir by lazy { File(cacheDir, "shared").apply { mkdirs() } }
     private val fileChooserRequestCode = 41001
     @Volatile private var updateScanRunning = false
-    private val updateCheckIntervalMs = 30L * 60L * 1000L
+    private val updateCheckIntervalMs = 5L * 60L * 1000L
 
     private fun mimeType(path: String): String {
         val ext = path.substringAfterLast('.', "").lowercase()
@@ -161,11 +161,13 @@ class MainActivity : ComponentActivity() {
             var checked = 0
             var changed = 0
             try {
-                val manifestConnection = (URL("$onlineOrigin/app-update-manifest.json").openConnection() as HttpURLConnection).apply {
+                val manifestConnection = (URL("$onlineOrigin/app-update-manifest.json?esi_manifest_check=" + System.currentTimeMillis()).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 12000
                     readTimeout = 20000
                     useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache, no-store")
+                    setRequestProperty("Pragma", "no-cache")
                 }
                 val manifestText = manifestConnection.inputStream.bufferedReader().use { it.readText() }
                 manifestConnection.disconnect()
@@ -178,6 +180,8 @@ class MainActivity : ComponentActivity() {
                     val cached = File(diskCache, cacheKey("/$path"))
                     val bundledBytes = try { assets.open("site/$path").use { it.readBytes() } } catch (_: Exception) { null }
                     val previous = if (cached.isFile && cached.length() > 0L) cached.readBytes() else bundledBytes
+                    // Bypass any stale manifest/CDN response while still using
+                    // per-file ETag validation for the actual asset bytes.
                     val response = networkAsset("/$path", path) ?: continue
                     val fresh = response.data?.use { it.readBytes() } ?: continue
                     if (previous == null || !MessageDigest.isEqual(
