@@ -238,7 +238,10 @@ class MainActivity : ComponentActivity() {
         val extension = path.substringAfterLast('.', "").lowercase()
         val liveUpdatable = extension in setOf("html", "htm", "js", "mjs", "css", "json")
         if (liveUpdatable) {
-            networkAsset(pathAndQuery, path)?.let { return it }
+            // Query strings are cache-busters, not separate app files. Use the
+            // canonical path-only cache refreshed by scanAndUpdateSiteFiles().
+            // This prevents /app.js?v=... from remaining stuck on an older copy.
+            networkAsset("/$path", path)?.let { return it }
         }
 
         cachedAsset(pathAndQuery, path)?.let { return it }
