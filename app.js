@@ -131,7 +131,6 @@
   async function registerServiceWorker(){if(!('serviceWorker'in navigator))return null;try{const registration=await navigator.serviceWorker.register(SW_URL,{scope:'/',updateViaCache:'none'});await registration.update().catch(()=>{});if(registration.waiting)registration.waiting.postMessage('SKIP_WAITING');return registration;}catch(_){return null;}}
 
   function ensureBell(){
-    if(location.pathname.endsWith('/notification.html'))return;
     let style=document.getElementById('esiGlobalBellCSS');
     if(!style){style=document.createElement('style');style.id='esiGlobalBellCSS';style.textContent=
       '#notifBellBtn{position:fixed!important;top:calc(260px + env(safe-area-inset-top))!important;right:5px!important;left:auto!important;z-index:9990!important;background:#0f172a!important;border:1px solid #2563eb!important;border-radius:50%!important;width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;display:grid!important;place-items:center!important;font-size:19px!important;line-height:1!important;color:#fff!important;box-shadow:0 4px 14px rgba(0,0,0,.35)!important;cursor:pointer!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;-webkit-tap-highlight-color:transparent!important;padding:0!important}#globalUnreadBadge{display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9)}#globalUnreadBadge.show{display:block}';
