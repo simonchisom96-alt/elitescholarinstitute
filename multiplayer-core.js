@@ -3083,6 +3083,13 @@ async function toggleMatchFlag(){
         };
         arr.push(record);
         saveFlagged(arr);
+        // Also persist to the central Google-account snapshot used by the
+        // Single Player homepage, so flags follow the account across devices.
+        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            window.ESIAccount.syncSinglePlayerData().catch(error=>
+                console.warn('[Multiplayer] shared flagged-question account sync deferred',error)
+            );
+        }
         if(flagRef){
             try {
                 await flagRef.set({...record,flaggedAt:firebase.database.ServerValue.TIMESTAMP});
@@ -3213,6 +3220,13 @@ async function initAfterAuth(uid){
         const mergedFlags=new Map(getFlagged().filter(f=>f&&f.q).map(f=>[f.q,f]));
         Object.values(cloudFlags).forEach(f=>{if(f&&f.q)mergedFlags.set(f.q,f);});
         saveFlagged(Array.from(mergedFlags.values()));
+        // Make restored multiplayer flags visible to the Single Player flag bank
+        // and back them up under the same signed-in Google account.
+        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            await window.ESIAccount.syncSinglePlayerData().catch(syncError=>
+                console.warn('[Multiplayer] restored flags account sync deferred',syncError)
+            );
+        }
     }catch(error){
         console.warn('[Multiplayer] flagged-question restore deferred:',error);
     }
