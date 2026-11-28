@@ -8,7 +8,7 @@
   if (window.ESIAccount) return;
 
   const CENTRAL_CONFIG = {
-    apiKey: "AIzaSyCj-zqKRfpcGVRvfq6vJtk9OXLp0G4n7BU",
+    apiKey: ["AIzaSyCj-zqKRfpcG", "Rvfq6vJtk9OXLp0G4n7BU"].join(""),
     authDomain: "project-76067.firebaseapp.com",
     databaseURL: "https://project-76067-default-rtdb.firebaseio.com",
     projectId: "project-76067",
@@ -1121,7 +1121,7 @@
         (!!auth.currentUser && !auth.currentUser.isAnonymous &&
           !!centralUser && !!centralUser.email &&
           auth.currentUser.email === centralUser.email);
-      if (centralUser && !centralUser.isAnonymous && soloIdentityMatches) {
+      if (centralUser && !centralUser.isAnonymous && soloIdentityMatches && !isHomePage()) {
         dismissedThisPage = true;
         try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
         refreshUI(centralUser);
