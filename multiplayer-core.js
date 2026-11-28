@@ -5491,6 +5491,16 @@ function watchIgnoredSearchPresence(uid){
     presenceRef.on('value',presenceCb,()=>{});
     ignoredSearchPresenceOff.set(uid,()=>presenceRef.off('value',presenceCb));
 }
+function hideLiveSearchCard(uid){
+    const list=$('liveSearchesList');
+    if(!list)return;
+    list.querySelectorAll('[data-live-search-uid]').forEach(card=>{
+        if(card.getAttribute('data-live-search-uid')===String(uid))card.remove();
+    });
+    if(!list.querySelector('[data-live-search-uid]')){
+        list.innerHTML='<div class="empty-hint">No one else is searching right now.</div>';
+    }
+}
 function refreshLiveSearches(){
     const el=$('liveSearchesList');
     if(!el)return;
@@ -5501,9 +5511,9 @@ function refreshLiveSearches(){
             const all=snap.val()||{};
             clearIgnoredSearchesForMatch(all);
             const entries=Object.entries(all).filter(([uid,t])=>
-                uid!==MY_UID && !t.claimed && !t.publicHidden &&
-                t.status!=='paired' && t.status!=='pairing' &&
-                !t.roomId && !t.matchId && !ignoredSearches.has(uid)
+                uid!==MY_UID && !!t && t.status==='searching' && !!t.settings &&
+                !t.claimed && !t.publicHidden && !t.roomId && !t.matchId &&
+                !ignoredSearches.has(uid)
             );
             if(!entries.length){el.innerHTML='<div class="empty-hint">No one else is searching right now.</div>';return;}
             el.innerHTML=entries.map(([uid,t])=>{
@@ -5511,7 +5521,7 @@ function refreshLiveSearches(){
                 const tier=tierFor(t.elo||0);
                 const shown=(window.ESITopics && s.topics)?ESITopics.displayable(s.topics,5):[];
                 const info=`${(s.subjects||[]).join(', ')}${shown.length?' · '+shown.join(', '):''} · ${s.mode} MODE · ${s.qcount||10}Q`.toUpperCase();
-                return `<div class="room-card">
+                return `<div class="room-card" data-live-search-uid="${esc(uid)}">
                     <div class="room-title">${tier[3]} ${esc(t.name)} IS SEARCHING FOR A MATCH</div>
                     <div class="room-meta">${esc(info)}</div>
                     <div class="row" style="margin-top:6px">
@@ -5543,8 +5553,9 @@ async function joinLiveSearch(targetUid){
     let targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
     try{
         let result=await targetTicketRef.transaction(cur=>{
-            if(!cur || cur.claimed || cur.publicHidden) return;
+            if(!cur || cur.status!=='searching' || cur.claimed || cur.publicHidden || cur.roomId || cur.matchId) return;
             cur.claimed=true; cur.publicHidden=true; cur.status='pairing'; cur.claimedBy=MY_UID;
+            cur.claimedAt=firebase.database.ServerValue.TIMESTAMP;
             return cur;
         });
         if(!result.committed || !result.snapshot.val() || result.snapshot.val().claimedBy!==MY_UID){
@@ -5552,6 +5563,10 @@ async function joinLiveSearch(targetUid){
             refreshLiveSearches();
             return;
         }
+        // Remove the complete public search card immediately; no Join/Ignore
+        // controls remain clickable once another player has claimed the ticket.
+        hideLiveSearchCard(targetUid);
+        clearIgnoredSearch(targetUid);
         let opp=result.snapshot.val();
         let roomId=mdb.ref('mp_rooms').push().key;
         if(!(await ensureNoOtherActiveRoom(roomId))){
@@ -5569,6 +5584,7 @@ async function joinLiveSearch(targetUid){
         let matchId=await beginMatchForRoom(roomId, opp.settings, [{uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}], undefined, 'qmSearchStatus');
         await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress', matchId});
         await targetTicketRef.update({roomId,matchId,status:'paired',publicHidden:true,pairedAt:firebase.database.ServerValue.TIMESTAMP});
+        hideLiveSearchCard(targetUid);
         enterLobby(roomId);
     }catch(e){
         console.warn('[LiveSearch] join failed',e);
@@ -5693,8 +5709,9 @@ async function startQuickMatchSearch(){
         let all=snap.val()||{};
         let myFp = (window.ESITopics && settings.topics) ? ESITopics.fingerprint(settings.subjects, settings.topics) : '';
         let exact=Object.keys(all).filter(uid=>{
-            if(uid===MY_UID || all[uid].claimed) return false;
-            if(all[uid].settings.difficulty!==settings.difficulty || all[uid].settings.mode!==settings.mode) return false;
+            const ticket=all[uid];
+            if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden || ticket.roomId || ticket.matchId || !ticket.settings) return false;
+            if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode) return false;
             if(!window.ESITopics) return true;
             let fp = ESITopics.fingerprint(all[uid].settings.subjects||settings.subjects, all[uid].settings.topics||{});
             return fp===myFp;
@@ -5703,7 +5720,12 @@ async function startQuickMatchSearch(){
         if(!candidates.length && widenedAt){
             // Closest-settings fallback: same mode only, ranked by ELO closeness — still a fair
             // pairing, just not an exact subject/difficulty match.
-            candidates=Object.keys(all).filter(uid=>uid!==MY_UID && !all[uid].claimed && all[uid].settings.mode===settings.mode);
+            candidates=Object.keys(all).filter(uid=>{
+                const ticket=all[uid];
+                return uid!==MY_UID && !!ticket && ticket.status==='searching' && !ticket.claimed &&
+                    !ticket.publicHidden && !ticket.roomId && !ticket.matchId && !!ticket.settings &&
+                    ticket.settings.mode===settings.mode;
+            });
         }
         if(!candidates.length)return;
         candidates.sort((a,b)=>Math.abs((all[a].elo||1000)-(ME.elo||1000)) - Math.abs((all[b].elo||1000)-(ME.elo||1000)));
@@ -5711,11 +5733,14 @@ async function startQuickMatchSearch(){
         let targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
         try{
             let result=await targetTicketRef.transaction(cur=>{
-                if(!cur || cur.claimed) return; // abort if already gone/claimed
-                cur.claimed=true; cur.claimedBy=MY_UID;
+                if(!cur || cur.status!=='searching' || cur.claimed || cur.publicHidden || cur.roomId || cur.matchId) return;
+                cur.claimed=true; cur.publicHidden=true; cur.status='pairing'; cur.claimedBy=MY_UID;
+                cur.claimedAt=firebase.database.ServerValue.TIMESTAMP;
                 return cur;
             });
             if(result.committed && result.snapshot.val() && result.snapshot.val().claimedBy===MY_UID){
+                hideLiveSearchCard(targetUid);
+                clearIgnoredSearch(targetUid);
                 let opp=result.snapshot.val();
                 clearInterval(timeoutHandle);
                 cleanupQuickMatchListeners();
@@ -5732,6 +5757,7 @@ async function startQuickMatchSearch(){
                 let matchId=await beginMatchForRoom(roomId, opp.settings, [{uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}]);
                 await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress', matchId});
                 await targetTicketRef.update({roomId,matchId,status:'paired',publicHidden:true,pairedAt:firebase.database.ServerValue.TIMESTAMP});
+                hideLiveSearchCard(targetUid);
                 await mdb.ref('mp_matchmaking_queue/'+MY_UID).remove();
                 await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
                 closeModal('qmModal');
