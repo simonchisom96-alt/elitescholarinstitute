@@ -39,6 +39,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Properties
 
 // Keep native Android source build-ready without CI-time source rewriting.
 // Website HTML, JavaScript, CSS and JSON are refreshed file-by-file at runtime.
@@ -49,7 +50,7 @@ class MainActivity : ComponentActivity() {
     private var fileChooserCallback: ValueCallback<Array<android.net.Uri>>? = null
     private val offlineHome = "https://appassets.androidplatform.net/index.html"
     private val onlineOrigin = "https://elitescholarinstitute.pages.dev"
-    private val diskCache by lazy { File(cacheDir, "esi-web-cache").apply { mkdirs() } }
+    private val diskCache by lazy { File(filesDir, "esi-web-cache").apply { mkdirs() } }
     private val shareDir by lazy { File(cacheDir, "shared").apply { mkdirs() } }
     private val fileChooserRequestCode = 41001
 
@@ -100,21 +101,93 @@ class MainActivity : ComponentActivity() {
 
     private fun networkAsset(pathAndQuery: String, path: String): WebResourceResponse? {
         var connection: HttpURLConnection? = null
+        val cachedFile = File(diskCache, cacheKey(pathAndQuery))
+        val metadataFile = File(diskCache, cacheKey(pathAndQuery) + ".meta")
         return try {
+            val metadata = Properties()
+            if (metadataFile.isFile) metadataFile.inputStream().use { metadata.load(it) }
             val c = (URL(onlineOrigin + pathAndQuery).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 9000
                 readTimeout = 15000
-                useCaches = true
+                useCaches = false
                 instanceFollowRedirects = true
+                if (cachedFile.isFile && cachedFile.length() > 0L) {
+                    metadata.getProperty("etag")?.takeIf { it.isNotBlank() }?.let {
+                        setRequestProperty("If-None-Match", it)
+                    }
+                    if (getRequestProperty("If-None-Match").isNullOrBlank()) {
+                        metadata.getProperty("lastModified")?.takeIf { it.isNotBlank() }?.let {
+                            setRequestProperty("If-Modified-Since", it)
+                        }
+                    }
+                }
             }
             connection = c
-            if (c.responseCode !in 200..299) return null
+            val status = c.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && cachedFile.isFile && cachedFile.length() > 0L) {
+                return WebResourceResponse(mimeType(path), resourceEncoding(path), cachedFile.inputStream())
+            }
+            if (status !in 200..299) return null
             val bytes = c.inputStream.use { it.readBytes() }
             if (bytes.isEmpty()) return null
-            FileOutputStream(File(diskCache, cacheKey(pathAndQuery))).use { it.write(bytes) }
+            val temporary = File(diskCache, cacheKey(pathAndQuery) + ".part")
+            FileOutputStream(temporary).use { it.write(bytes) }
+            if (!temporary.renameTo(cachedFile)) {
+                temporary.copyTo(cachedFile, overwrite = true)
+                temporary.delete()
+            }
+            val etag = c.getHeaderField("ETag")
+            val lastModified = c.getHeaderField("Last-Modified")
+            metadata.clear()
+            if (!etag.isNullOrBlank()) metadata.setProperty("etag", etag)
+            if (!lastModified.isNullOrBlank()) metadata.setProperty("lastModified", lastModified)
+            if (metadata.isNotEmpty()) FileOutputStream(metadataFile).use { metadata.store(it, "ESI per-file update validators") }
             WebResourceResponse(mimeType(path), resourceEncoding(path), ByteArrayInputStream(bytes))
         } catch (_: Exception) { null } finally { connection?.disconnect() }
+    }
+
+    private fun scanAndUpdateSiteFiles() {
+        Thread {
+            var checked = 0
+            var changed = 0
+            try {
+                val manifestConnection = (URL("$onlineOrigin/app-update-manifest.json").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    useCaches = false
+                }
+                val manifestText = manifestConnection.inputStream.bufferedReader().use { it.readText() }
+                manifestConnection.disconnect()
+                val manifest = org.json.JSONObject(manifestText)
+                val files = manifest.optJSONArray("files") ?: throw IllegalStateException("Update manifest has no files")
+                for (index in 0 until files.length()) {
+                    val path = files.optString(index, "").trim().removePrefix("/")
+                    if (path.isBlank() || path.contains("..") || path.contains("?") || path.contains("#")) continue
+                    checked++
+                    val cached = File(diskCache, cacheKey("/$path"))
+                    val bundledBytes = try { assets.open("site/$path").use { it.readBytes() } } catch (_: Exception) { null }
+                    val previous = if (cached.isFile && cached.length() > 0L) cached.readBytes() else bundledBytes
+                    val response = networkAsset("/$path", path) ?: continue
+                    val fresh = response.data?.use { it.readBytes() } ?: continue
+                    if (previous == null || !MessageDigest.isEqual(
+                            MessageDigest.getInstance("SHA-256").digest(previous),
+                            MessageDigest.getInstance("SHA-256").digest(fresh)
+                        )) changed++
+                }
+                runOnUiThread {
+                    val message = if (changed == 0) "ESI is up to date ($checked files checked)." else "ESI updated $changed file(s)."
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{checked:$checked,updated:$changed}}));",
+                        null
+                    )
+                }
+            } catch (_: Exception) {
+                runOnUiThread { Toast.makeText(this, "Update check unavailable. Your saved ESI data is safe.", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
     }
 
     private fun localOrCachedAsset(request: WebResourceRequest): WebResourceResponse? {
@@ -272,6 +345,23 @@ class MainActivity : ComponentActivity() {
             window.ESIAndroid.share(data.title || 'Elite Scholar Institute', data.text || '', data.url || '');
             return Promise.resolve();
           };
+          if(!document.getElementById('esiNativeUpdateButton')){
+            const updateButton = document.createElement('button');
+            updateButton.id = 'esiNativeUpdateButton';
+            updateButton.type = 'button';
+            updateButton.textContent = '↻ Check ESI updates';
+            updateButton.setAttribute('aria-label','Check for ESI file updates');
+            updateButton.style.cssText = 'position:fixed;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:2147483000;border:1px solid rgba(212,175,55,.75);border-radius:999px;padding:9px 13px;background:#04142f;color:#fff;font:600 11px system-ui;box-shadow:0 3px 12px rgba(0,0,0,.28);opacity:.92';
+            updateButton.addEventListener('click',function(){
+              if(window.ESIAndroid && typeof window.ESIAndroid.checkForUpdates === 'function'){
+                updateButton.disabled = true;
+                updateButton.textContent = 'Checking ESI files…';
+                window.ESIAndroid.checkForUpdates();
+                setTimeout(function(){updateButton.disabled=false;updateButton.textContent='↻ Check ESI updates';},5000);
+              }
+            });
+            document.body.appendChild(updateButton);
+          }
           document.addEventListener('click', function(event){
             const anchor = event.target && event.target.closest ? event.target.closest('a[download]') : null;
             if(!anchor) return;
@@ -404,6 +494,12 @@ class MainActivity : ComponentActivity() {
                 source.copyTo(target, overwrite = true)
                 source.delete()
             }
+        }
+
+        @JavascriptInterface
+        fun checkForUpdates() {
+            runOnUiThread { Toast.makeText(this@MainActivity, "Checking ESI files...", Toast.LENGTH_SHORT).show() }
+            scanAndUpdateSiteFiles()
         }
 
         @JavascriptInterface
