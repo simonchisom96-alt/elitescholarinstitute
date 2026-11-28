@@ -20,6 +20,9 @@ on:
       - 'multiplayer.js'
       - 'multiplayer-core.js'
       - 'quiz.html'
+      - 'singleplay.js'
+      - 'esi-question-validator.js'
+      - 'app-update-manifest.json'
       - 'functions/**'
       - 'sw.js'
       - '.github/workflows/validate-js.yml'
@@ -46,3 +49,4 @@ jobs:
         run: |
           node -e "JSON.parse(require('fs').readFileSync('functions/package.json','utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('firebase.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('app-update-manifest.json','utf8'))"
