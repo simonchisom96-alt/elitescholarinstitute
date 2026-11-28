@@ -1,6 +1,6 @@
 # Deploy the automatic one-hour room cleanup
 
-The scheduled cleanup is part of the Firebase project **project-76067**. It runs every five minutes and deletes ordinary Multiplayer rooms once they have been inactive for at least 60 minutes. It preserves tournament rooms and match-history records.
+The scheduled cleanup is part of the Firebase project **project-76067**. It runs every minute and deletes ordinary Multiplayer rooms once they have been inactive for at least 60 minutes. It preserves tournament rooms and match-history records.
 
 ## One-time deployment
 
@@ -27,6 +27,6 @@ It does not delete `mp_matches` history or tournament rooms.
 
 ## Important
 
-The client-side cleanup still runs when a user signs into Multiplayer. The scheduled function is what makes cleanup independent of someone opening the app. A scheduled sweep can run up to five minutes after the 60-minute inactivity threshold.
+The client-side cleanup still runs when a user signs into Multiplayer. The scheduled function is what makes cleanup independent of someone opening the app. A scheduled sweep can run up to one minute after the 60-minute inactivity threshold.
 
 Do not replace the project's existing Realtime Database rules with the account-data fragment in `FIREBASE_ACCOUNT_DATA_RULES.md`. That fragment must be merged into the existing rules separately.
