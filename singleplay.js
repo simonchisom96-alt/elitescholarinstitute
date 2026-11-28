@@ -3461,6 +3461,15 @@ async function end(){
         hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
         if(hist.length>20)hist.shift();
         localStorage.setItem(key,JSON.stringify(hist));
+        // Explicitly flush the completed quiz record after both performance
+        // summary and detailed question history have been written. The account
+        // layer also watches storage writes; this is the reliable completion
+        // checkpoint for a second phone/browser restore.
+        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            await window.ESIAccount.syncSinglePlayerData().catch(error=>
+                console.warn('[Single Player] completed quiz cloud sync deferred:',error)
+            );
+        }
     }catch(e){}
 
     // Snapshot everything the Share Result card needs right now, while sel/mode/curDiff
