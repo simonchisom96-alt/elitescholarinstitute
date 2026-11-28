@@ -3110,7 +3110,7 @@ async function toggleMatchFlag(){
                 saveFlagged(arr);
                 console.warn('[Multiplayer] flagged question cloud removal failed',error);
                 toast('Could not remove the cloud flag. Please try again online.');
-                syncSharedFlagBank();
+                await syncSharedFlagBank();
                 const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
                 return;
             }
