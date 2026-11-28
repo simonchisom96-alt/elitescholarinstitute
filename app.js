@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2362 */
+/* Elite Scholar Institute — application controller 36.2366 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2365';
+  const BUILD = '36.2366';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -32,6 +32,42 @@
     setTimeout(() => n.remove(), 4500);
   }
   window.showToast = toast;
+
+  function canSafelyApplyNativeUpdate(){
+    const path=location.pathname.toLowerCase();
+    if(path==='/' || path.endsWith('/index.html')) return true;
+    if(path.endsWith('/quiz1.html')){
+      const quiz=document.getElementById('quiz');
+      const result=document.getElementById('res');
+      const quizIdle=!quiz || getComputedStyle(quiz).display==='none';
+      const resultHidden=!result || getComputedStyle(result).display==='none';
+      return quizIdle && resultHidden;
+    }
+    // Never reload the live Multiplayer arena; updated files apply next entry.
+    return false;
+  }
+  function applyPendingNativeUpdate(){
+    if(!window.__esiNativeUpdatePending || document.visibilityState==='hidden' || !canSafelyApplyNativeUpdate()) return;
+    window.__esiNativeUpdatePending=false;
+    toast('ESI update downloaded. Loading the latest version…','#16a34a');
+    setTimeout(()=>location.reload(),900);
+  }
+  window.addEventListener('esi:files-updated',event=>{
+    if(Number(event.detail&&event.detail.updated||0)<=0) return;
+    window.__esiNativeUpdatePending=true;
+    applyPendingNativeUpdate();
+    const quiz=document.getElementById('quiz');
+    if(location.pathname.toLowerCase().endsWith('/quiz1.html') && quiz){
+      const observer=new MutationObserver(()=>{
+        if(!window.__esiNativeUpdatePending){observer.disconnect();return;}
+        applyPendingNativeUpdate();
+        if(!window.__esiNativeUpdatePending) observer.disconnect();
+      });
+      observer.observe(quiz,{attributes:true,attributeFilter:['style','class']});
+    }
+  });
+  document.addEventListener('visibilitychange',applyPendingNativeUpdate);
+  window.addEventListener('pageshow',applyPendingNativeUpdate);
 
   function ensureManifest() {
     let link = document.querySelector('link[rel="manifest"]');
