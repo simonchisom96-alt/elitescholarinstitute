@@ -3321,7 +3321,8 @@ async function gen(autoRetryAttempt=0){
         while(Q.length < totalRequested && Q.length > 0 && fillAttempts < 2){
             fillAttempts++;
             let stillNeeded = totalRequested - Q.length;
-            let alreadyTakenHashes = new Set(Q.map(q => hashQ(q.q)));
+            // Preserve the full account-wide exclusion set during top-ups too.
+            let alreadyTakenHashes = new Set([...seenHashes, ...sessionTakenHashes, ...Q.map(q => hashQ(q.q))]);
             let subjectForFill = subs[fillAttempts % subs.length] || subs[0];
             $('stat').textContent = `[Topping up... ${stillNeeded} more unique question(s) needed]`;
             let extra = await fetchViaPuter(subjectForFill, subMode, diff, stillNeeded, alreadyTakenHashes);
@@ -3342,7 +3343,17 @@ async function gen(autoRetryAttempt=0){
         $('stat').textContent='Loading, please wait...';
         const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
         Q=publicationAudit.valid;
-        if(!publicationAudit.complete || !Q.length) throw new Error('One or more questions could not be independently verified after repair. No partial quiz was published; please generate a fresh set.');
+        if(!publicationAudit.complete || Q.length!==totalRequested) throw new Error('The complete requested question set could not be independently verified. No partial quiz was published; please try again.');
+        const finalUniqueHashes=new Set();
+        for(const question of Q){
+            const fingerprint=hashQ(question.q);
+            if(seenHashes.has(fingerprint)||sessionTakenHashes.has(fingerprint)||finalUniqueHashes.has(fingerprint)){
+                const duplicateError=new Error('A repeated or previously answered question was detected after validation. Rebuilding the complete quiz.');
+                duplicateError.code='ESI_RETRYABLE_AI';
+                throw duplicateError;
+            }
+            finalUniqueHashes.add(fingerprint);
+        }
         if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Single Player question(s).',publicationAudit.rejected);
 
         Q.forEach(shuffleOptionsFisherYates);
