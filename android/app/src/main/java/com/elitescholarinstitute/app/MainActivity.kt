@@ -588,6 +588,11 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun checkForWebsiteUpdates() {
+            scanAndUpdateSiteFiles(downloadUpdates = false, forceCheck = true)
+        }
+
+        @JavascriptInterface
         fun checkForUpdates() {
             runOnUiThread { Toast.makeText(this@MainActivity, "Checking ESI files...", Toast.LENGTH_SHORT).show() }
             scanAndUpdateSiteFiles(downloadUpdates = true, forceCheck = true)
