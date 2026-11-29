@@ -5758,14 +5758,36 @@ function openQuickMatchModal(){
 
 async function startQuickMatchSearch(){
     if(!ME)return;
+    // A fresh Search tap supersedes the previous local search immediately.
+    // Invalidate its callbacks/timers before touching the shared queue so an
+    // older listener or timeout can never create a second match afterward.
     const startSequence=++qmStartSequence;
-    if(!(await ensureNoOtherActiveRoom()))return;
-    if(startSequence!==qmStartSequence)return;
     qmSearchGeneration++;
     qmSearching=false;
     cleanupQuickMatchListeners();
 
     const myTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
+    try{
+        // Remove an unclaimed search (or a pairing claim initiated by this
+        // device) before checking active-room state. This prevents our own
+        // stale quick-match ticket from blocking the replacement search.
+        await myTicketRef.transaction(cur=>{
+            if(!cur)return;
+            if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
+            if(cur.status==='searching' && !cur.claimed)return null;
+            if(cur.status==='pairing' && cur.claimedBy===MY_UID)return null;
+            return cur;
+        });
+        await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
+    }catch(error){
+        console.warn('[QuickMatch] could not supersede previous search',error);
+        toast('Could not replace the previous search yet. Check your connection and try again.');
+        return;
+    }
+    if(startSequence!==qmStartSequence)return;
+    if(!(await ensureNoOtherActiveRoom()))return;
+    if(startSequence!==qmStartSequence)return;
+
     try{
         await myTicketRef.transaction(cur=>{
             if(!cur)return;
