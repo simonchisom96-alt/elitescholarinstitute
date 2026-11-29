@@ -276,28 +276,30 @@ class MainActivity : ComponentActivity() {
         if (path.isEmpty()) return null
         val pathAndQuery = if (uri.query.isNullOrEmpty()) "/$path" else "/$path?" + uri.query
 
-        // Keep the installed APK's web app files synchronized with the live
-        // ESI website. HTML/JS/CSS/JSON are checked online first, so deploying
-        // a website update can update existing installs without a second APK.
-        // Prefer the last good network copy offline, then the APK-bundled file.
+        // Native ESI uses a cache-first, user-approved update model.
+        // Never fetch a newer website file while rendering a page: doing so
+        // would silently overwrite the old copy before the manifest comparison
+        // and would make the update popup disappear.
         val extension = path.substringAfterLast('.', "").lowercase()
         val liveUpdatable = extension in setOf(
             "html", "htm", "js", "mjs", "css", "json",
             "jpg", "jpeg", "png", "gif", "webp", "svg", "ico",
             "mp4", "webm", "woff", "woff2", "ttf"
         )
+
+        // Query strings are cache-busters, not separate app files. An accepted
+        // update is stored under the canonical path and becomes active here.
         if (liveUpdatable) {
-            // Query strings are cache-busters, not separate app files. Use the
-            // canonical path-only cache refreshed by scanAndUpdateSiteFiles().
-            // This prevents /app.js?v=... from remaining stuck on an older copy.
-            networkAsset("/$path", path)?.let { return it }
+            cachedAsset("/$path", path)?.let { return it }
+            bundledAsset(path)?.let { return it }
+            // Files outside the bundled update set can still load normally.
+            return networkAsset("/$path", path)
         }
 
         cachedAsset(pathAndQuery, path)?.let { return it }
         if (pathAndQuery != "/$path") cachedAsset("/$path", path)?.let { return it }
         bundledAsset(path)?.let { return it }
-        if (!liveUpdatable) return networkAsset(pathAndQuery, path)
-        return null
+        return networkAsset(pathAndQuery, path)
     }
 
     private fun sanitizeDownloadName(name: String, url: String, mime: String): String {
