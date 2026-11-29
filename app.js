@@ -162,7 +162,44 @@
   function showInstall() { if ((isInstalled() && !isNativeAndroid()) || installShowCount >= 3) return; installShowCount++; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(hideInstall,15000); }
   function scheduleInstall(delay=20000){ if((isInstalled()&&!isNativeAndroid())||installShowCount>=3||installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
   function hideInstall(){ if(!installBox)return;installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);if((!isInstalled()||isNativeAndroid())&&installShowCount<3)scheduleInstall(240000); }
-  async function installNow(){ hideInstall(); if(isNativeAndroid()) { if(window.ESIAndroid&&typeof window.ESIAndroid.checkForUpdates==='function'){window.ESIAndroid.checkForUpdates();toast('Checking your installed ESI app for updates…','#2563eb');}else{toast('Update checker is not ready yet. Please try again in a moment.','#b45309');} return; } if(isAndroid&&!isInstalled()){window.location.assign(APK_URL);return;} if(deferredInstall){const event=deferredInstall;deferredInstall=null;try{event.prompt();await event.userChoice;}catch(_){}return;} if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;} toast('Use your browser menu and choose Install app or Add to Home screen.','#2563eb'); }
+  async function installNow(){
+    hideInstall();
+    if(isNativeAndroid()){
+      // Android may expose JavascriptInterface objects just after the page starts.
+      // Retry briefly instead of failing on the first property lookup.
+      const started=Date.now();
+      const tryNativeUpdate=()=>{
+        const bridge=window.ESIAndroid;
+        if(bridge && typeof bridge.checkForUpdates==='function'){
+          try{
+            bridge.checkForUpdates();
+            toast('Checking your installed ESI app for updates…','#2563eb');
+            return true;
+          }catch(error){
+            console.warn('[ESI updater] Native bridge call failed:',error);
+          }
+        }
+        return false;
+      };
+      if(tryNativeUpdate()) return;
+      await new Promise(resolve=>{
+        const retry=()=>{
+          if(tryNativeUpdate() || Date.now()-started>=3000){resolve();return;}
+          setTimeout(retry,150);
+        };
+        setTimeout(retry,150);
+      });
+      if(!window.ESIAndroid || typeof window.ESIAndroid.checkForUpdates!=='function'){
+        console.error('[ESI updater] Android user-agent detected, but checkForUpdates is not exposed. UA:',navigator.userAgent);
+        toast('ESI could not connect to its Android updater. Close and reopen the app, then try again.','#b45309');
+      }
+      return;
+    }
+    if(isAndroid&&!isInstalled()){window.location.assign(APK_URL);return;}
+    if(deferredInstall){const event=deferredInstall;deferredInstall=null;try{event.prompt();await event.userChoice;}catch(_){}return;}
+    if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
+    toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
+  }
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)scheduleInstall(20000);});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
 
