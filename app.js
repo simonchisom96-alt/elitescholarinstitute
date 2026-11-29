@@ -85,7 +85,7 @@
     document.body.appendChild(overlay);
   }
 
-  if (/ESIAndroid\\//i.test(navigator.userAgent)) {
+  if (/ESIAndroid\//i.test(navigator.userAgent)) {
     window.addEventListener('esi:update-available', event => {
       const count = Number(event.detail && event.detail.count || 0);
       if (Number.isFinite(count) && count > 0) showNativeUpdatePrompt(count);
