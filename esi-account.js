@@ -1234,7 +1234,11 @@
     const ids = new Set(readLocalAnsweredIds());
     if (Array.isArray(cloud)) cloud.forEach(id => { if (typeof id === 'string' && id) ids.add(id); });
     else if (cloud && typeof cloud === 'object') Object.keys(cloud).forEach(id => { if (cloud[id]) ids.add(id); });
-    return [...ids];
+    // Import any legacy/local answer IDs into the canonical cloud ledger before
+    // returning, so a fresh APK or browser immediately sees the complete history.
+    const allIds=[...ids];
+    if(allIds.length) await recordAnsweredQuestionIds(allIds);
+    return allIds;
   }
   async function recordAnsweredQuestionIds(questionIds) {
     const ids = [...new Set((Array.isArray(questionIds) ? questionIds : [questionIds])
