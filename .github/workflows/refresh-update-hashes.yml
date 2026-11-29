@@ -1,0 +1,61 @@
+name: Refresh ESI Per-File Update Hashes
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: esi-update-hashes-main
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: ${{ !contains(github.event.head_commit.message, '[update-hashes]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Regenerate Git blob hashes for installed app assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const manifestPath = 'app-update-manifest.json';
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          if (!Array.isArray(manifest.files)) throw new Error('Update manifest files list is missing');
+          const hashes = {};
+          for (const rawPath of manifest.files) {
+            const path = String(rawPath || '').replace(/^\/+/, '');
+            if (!path || path === manifestPath || path.includes('..') || path.includes('?') || path.includes('#')) continue;
+            if (!fs.existsSync(path) || !fs.statSync(path).isFile()) {
+              throw new Error('Manifest references a missing file: ' + path);
+            }
+            const bytes = fs.readFileSync(path);
+            const header = Buffer.from('blob ' + bytes.length + '\0', 'utf8');
+            hashes[path] = crypto.createHash('sha1').update(header).update(bytes).digest('hex');
+          }
+          manifest.fileHashes = hashes;
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+          console.log('Refreshed ' + Object.keys(hashes).length + ' per-file hashes.');
+          NODE
+      - name: Commit refreshed hashes when changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app-update-manifest.json
+          if git diff --cached --quiet; then
+            echo "All update hashes are already current."
+            exit 0
+          fi
+          git commit -m "[update-hashes] Refresh ESI per-file update hashes"
+          git push origin HEAD:main
