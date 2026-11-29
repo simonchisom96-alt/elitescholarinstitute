@@ -1330,7 +1330,7 @@ async function pushNotif(data){
         imageUrl = data.quiz.imageUrl || '';
       }
 
-      const pushPayload = { title, message, url:'/notification.html' };
+      const pushPayload = { title, message, url:'/notification.html', deliveryId:'esi-'+ref.key };
       // Uploaded images are data URLs for the in-page feed. Convert them to
       // a stable HTTPS Firebase Storage URL so OneSignal can attach the image
       // to the OS notification when Chrome is backgrounded or closed.
