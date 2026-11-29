@@ -3283,7 +3283,7 @@ async function gen(autoRetryAttempt=0){
         }
         Q = Q.slice(0, totalRequested);
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
-        $('stat').textContent='Loading verified questions…';
+        $('stat').textContent='Loading, please wait...';
         const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
         Q=publicationAudit.valid;
         if(!publicationAudit.complete || !Q.length) throw new Error('One or more questions could not be independently verified after repair. No partial quiz was published; please generate a fresh set.');
