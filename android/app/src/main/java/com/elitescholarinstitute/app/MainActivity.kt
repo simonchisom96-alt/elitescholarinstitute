@@ -474,7 +474,7 @@ class MainActivity : ComponentActivity() {
         })();
     """.trimIndent()
 
-    private inner class AndroidBridge {
+    inner class AndroidBridge {
         private var pendingFile: File? = null
         private var pendingMime = "application/octet-stream"
         private var pendingTitle = ""
