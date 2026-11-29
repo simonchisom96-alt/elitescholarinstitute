@@ -2847,8 +2847,9 @@ const getStore=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'{"sp
 const saveStore=s=>localStorage.setItem(STORE_KEY,JSON.stringify(s));
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
-const getAnsweredQuestionIds=()=>{try{const v=JSON.parse(localStorage.getItem(ANSWERED_KEY)||'[]');return new Set(Array.isArray(v)?v:[])}catch{return new Set()}};
-const saveAnsweredQuestionIds=set=>localStorage.setItem(ANSWERED_KEY,JSON.stringify([...set]));
+const answeredStorageKey=()=>window.ESIAccount&&typeof window.ESIAccount.getAnsweredQuestionStorageKey==='function'?window.ESIAccount.getAnsweredQuestionStorageKey():ANSWERED_KEY;
+const getAnsweredQuestionIds=()=>{try{const v=JSON.parse(localStorage.getItem(answeredStorageKey())||'[]');return new Set(Array.isArray(v)?v:[])}catch{return new Set()}};
+const saveAnsweredQuestionIds=set=>localStorage.setItem(answeredStorageKey(),JSON.stringify([...set]));
 // Two independent 32-bit FNV-style lanes provide a stable 64-bit question fingerprint.
 // Normalize whitespace/case so harmless formatting differences do not create a new identity.
 const hashQ=s=>{const v=String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<v.length;i++){const ch=v.charCodeAt(i);a=Math.imul(a^ch,0x01000193);b=Math.imul(b^((ch+i)&65535),0x85ebca6b);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')};
@@ -3190,20 +3191,16 @@ async function gen(autoRetryAttempt=0){
     curDiff=diff;
     let subs=[...sel];
 
-    // Refresh this Gmail account's cloud snapshot before checking eligibility.
-    // The same esi_account_data/{uid}/singlePlayer record is shared by website and APK.
-    if(!window.ESIAccount || typeof window.ESIAccount.syncSinglePlayerData!=='function'){
-        toast('Your Google account service is not ready. Please wait a moment and try again.');
+    // Refresh this visitor's personal question ledger. Anonymous Firebase identities
+    // are valid too; if Firebase is unavailable, the account layer falls back locally.
+    if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
+        toast('Question history is still loading. Please try again.');
         return;
     }
     try{
         await answeredSyncPromise.catch(()=>false);
-        const synced=await window.ESIAccount.syncSinglePlayerData();
-        if(synced===false) throw new Error('No authenticated Google account is available.');
     }catch(error){
-        console.warn('[QuestionUniqueness] cloud history refresh failed:',error&&error.message);
-        toast('Could not verify your Gmail question history. Reconnect to Google and try again.');
-        return;
+        console.warn('[QuestionUniqueness] pending answer save failed:',error&&error.message);
     }
     seenHashes=migrateAnsweredQuestionHistory();
     try{
@@ -3213,7 +3210,7 @@ async function gen(autoRetryAttempt=0){
         saveAnsweredQuestionIds(seenHashes);
     }catch(error){
         console.warn('[QuestionUniqueness] account-wide history refresh failed:',error&&error.message);
-        toast('Could not verify your Gmail question history. Reconnect to Google and try again.');
+        toast('Could not verify saved question history. Please reconnect and retry.');
         return;
     }
 
