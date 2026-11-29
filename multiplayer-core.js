@@ -4564,7 +4564,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
     }
     Q=Q.slice(0,totalRequested);
     if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; match generation stopped.');
-    if(onStatus) onStatus('Independently solving and auditing every question…');
+    if(onStatus) onStatus('Loading verified match questions…');
     const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
     Q=publicationAudit.valid;
     if(!publicationAudit.complete || !Q.length) throw new Error('One or more match questions could not be independently verified after repair. The match was not published.');
