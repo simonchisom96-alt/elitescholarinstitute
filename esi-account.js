@@ -1254,6 +1254,18 @@
     const local = new Set(readLocalAnsweredIds());
     ids.forEach(id => local.add(id));
     try { localStorage.setItem(ANSWERED_QUESTION_LOCAL_KEY, JSON.stringify([...local])); } catch (_) {}
+    // If this account is currently searching for a Quick Match in another tab,
+    // refresh its temporary matchmaking ticket so the opponent's selection also
+    // excludes questions answered during the search window.
+    try {
+      const ticketRef = auth.app.database().ref('mp_matchmaking_queue/' + user.uid);
+      const status = await ticketRef.child('status').get();
+      if (status.val() === 'searching') {
+        await ticketRef.child('answeredQuestionIds').set([...local]);
+      }
+    } catch (error) {
+      console.warn('[ESI Account] active Quick Match exclusion refresh deferred:', error);
+    }
     return true;
   }
 
