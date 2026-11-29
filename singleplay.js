@@ -3206,10 +3206,14 @@ async function gen(autoRetryAttempt=0){
         return;
     }
     seenHashes=migrateAnsweredQuestionHistory();
-    try{await window.ESIAccount.syncSinglePlayerData();}
-    catch(error){
-        console.warn('[QuestionUniqueness] migrated history cloud save failed:',error&&error.message);
-        toast('Could not save your previous question history to Google. Please retry while online.');
+    try{
+        const cloudAnswered=await window.ESIAccount.getAnsweredQuestionIds();
+        cloudAnswered.forEach(id=>seenHashes.add(id));
+        await window.ESIAccount.recordAnsweredQuestionIds([...seenHashes]);
+        saveAnsweredQuestionIds(seenHashes);
+    }catch(error){
+        console.warn('[QuestionUniqueness] account-wide history refresh failed:',error&&error.message);
+        toast('Could not verify your Gmail question history. Reconnect to Google and try again.');
         return;
     }
 
@@ -3455,11 +3459,11 @@ function pick(idx){
     if(Q[i]&&Q[i].q){
         seenHashes.add(hashQ(Q[i].q));
         try{saveAnsweredQuestionIds(seenHashes);}catch(error){console.warn('[QuestionUniqueness] local save failed:',error);}
-        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            answeredSyncPromise=window.ESIAccount.syncSinglePlayerData().then(result=>{
-                if(result===false) throw new Error('Google account is not connected.');
+        if(window.ESIAccount && typeof window.ESIAccount.recordAnsweredQuestionIds==='function'){
+            answeredSyncPromise=window.ESIAccount.recordAnsweredQuestionIds(hashQ(Q[i].q)).then(result=>{
+                if(result!==true) throw new Error('Google account question history was not saved.');
                 return result;
-            }).catch(error=>{console.warn('[QuestionUniqueness] cloud save deferred:',error&&error.message);return false;});
+            }).catch(error=>{console.warn('[QuestionUniqueness] account-wide cloud save failed:',error&&error.message);return false;});
         }
     }
     draw();saveActiveSession();
