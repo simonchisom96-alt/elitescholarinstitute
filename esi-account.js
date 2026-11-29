@@ -1213,7 +1213,37 @@
     return syncSinglePlayerData(centralAuth);
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow };
+  async function clearFlaggedQuestionHistory() {
+    const centralAuth = getCentralAuth();
+    // Clear the local shared bank immediately, even if the user is temporarily offline.
+    try { localStorage.removeItem('elite_flagged_v55'); } catch (_) {}
+    if (!centralAuth) return false;
+    const user = await waitForAuthReady(centralAuth);
+    if (!user || user.isAnonymous) return false;
+    const uid = user.uid;
+    const db = centralAuth.app.database();
+    // Multiplayer stores a dedicated per-user flag collection; Single Player also
+    // backs up the shared review bank in the account snapshot. Remove both atomically
+    // from the user's perspective, and do not run a merge that could resurrect flags.
+    await Promise.all([
+      db.ref('mp_users/' + uid + '/flaggedQuestions').remove(),
+      db.ref('esi_account_data/' + uid + '/singlePlayer/elite_flagged_v55').remove()
+    ]);
+    // Keep the per-account offline snapshot consistent so switching accounts later
+    // cannot restore a cleared flag bank.
+    try {
+      const key = LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid;
+      const snapshot = JSON.parse(localStorage.getItem(key) || '{}');
+      if (snapshot && typeof snapshot === 'object') {
+        delete snapshot.elite_flagged_v55;
+        localStorage.setItem(key, JSON.stringify(snapshot));
+      }
+    } catch (_) {}
+    window.dispatchEvent(new CustomEvent('esi:flagged-questions-cleared', { detail: { uid } }));
+    return true;
+  }
+
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, clearFlaggedQuestionHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
