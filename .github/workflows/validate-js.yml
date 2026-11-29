@@ -53,6 +53,8 @@ jobs:
           node --check multiplayer.js
           node --check multiplayer-core.js
           node --check functions/index.js
+          node --check functions/_lib/onesignal.js
+          node --check functions/api/onesignal/send.js
       - name: Validate Firebase function configuration
         run: |
           node -e "JSON.parse(require('fs').readFileSync('functions/package.json','utf8'))"
