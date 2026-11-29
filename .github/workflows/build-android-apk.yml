@@ -165,6 +165,8 @@ jobs:
           esi-account.js
           esi-question-validator.js
           sw.js
+          onesignal.js
+          onesignal/OneSignalSDKWorker.js
           EOF
           sed -i 's/^[[:space:]]*//' /tmp/esi-shell.txt
           while IFS= read -r file; do
