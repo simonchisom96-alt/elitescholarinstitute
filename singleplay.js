@@ -4240,12 +4240,21 @@ function renderFlag(){
     }).join('');
 }
 
-function clrH(){
-    if(confirm('Are you sure you want to clear history?')){
-        localStorage.removeItem(STORE_KEY);localStorage.removeItem(FLAG_KEY);localStorage.removeItem(SEEN_KEY);
-        ['spak','speed','free'].forEach(m=>localStorage.removeItem(QS_KEY_PREFIX+m));
-        renderHistory();renderFlag();toast('History cleared.');
+async function clrH(){
+    if(!confirm('Are you sure you want to clear all history, performance and flagged questions? This cannot be undone.'))return;
+    localStorage.removeItem(STORE_KEY);
+    localStorage.removeItem(FLAG_KEY);
+    localStorage.removeItem(SEEN_KEY);
+    ['spak','speed','free'].forEach(m=>localStorage.removeItem(QS_KEY_PREFIX+m));
+    try{
+        if(window.ESIAccount && typeof window.ESIAccount.clearFlaggedQuestionHistory==='function'){
+            await window.ESIAccount.clearFlaggedQuestionHistory();
+        }
+    }catch(error){
+        console.warn('[Single Player] cloud flagged-question cleanup deferred:',error);
+        toast('Local history cleared. Reconnect to Google to finish cloud flag cleanup.');
     }
+    renderHistory();renderFlag();toast('History, performance and flagged questions cleared.');
 }
 
 // ===== CALCULATOR ENGINE =====
