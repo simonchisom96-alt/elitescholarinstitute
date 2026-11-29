@@ -3174,7 +3174,8 @@ async function gen(autoRetryAttempt=0){
         return;
     }
     try{
-        await answeredSyncPromise;
+        const priorSync=await answeredSyncPromise;
+        if(priorSync===false) throw new Error('The previous answered-question sync did not complete.');
         const synced=await window.ESIAccount.syncSinglePlayerData();
         if(synced===false) throw new Error('No authenticated Google account is available.');
     }catch(error){
@@ -3215,6 +3216,7 @@ async function gen(autoRetryAttempt=0){
     let quotas = subs.map((s, idx) => baseQuota + (idx === 0 ? remainder : 0));
 
     let perSubjectQuestions = {}; // subject -> array of question objects, built in subs order
+    const sessionTakenHashes = new Set();
 
     try {
         for(let si=0; si<subs.length; si++){
@@ -3232,7 +3234,7 @@ async function gen(autoRetryAttempt=0){
             // answered before (per-browser uniqueness, via seenHashes).
             for(let k=bankList.length-1; k>0; k--){ let j=Math.floor(Math.random()*(k+1)); [bankList[k],bankList[j]]=[bankList[j],bankList[k]]; }
             let fromBank = [];
-            let localTakenHashes = new Set();
+            let localTakenHashes = new Set([...seenHashes, ...sessionTakenHashes]);
             let allowedTopics = new Set(topicsFor(subject));
             let customTopics = window.ESITopics && !ESITopics.isAllSelected(subject, selTopics[subject]);
             for(let q of bankList){
@@ -3260,10 +3262,12 @@ async function gen(autoRetryAttempt=0){
                 $('stat').textContent = `[Processing batch... generating ${shortfall} new ${subject} questions]`;
                 let freshlyGenerated = await fetchViaPuter(subject, subMode, diff, shortfall, localTakenHashes);
                 perSubjectQuestions[subject] = perSubjectQuestions[subject].concat(freshlyGenerated);
+                freshlyGenerated.forEach(q=>{if(q&&q.q)localTakenHashes.add(hashQ(q.q));});
                 // Save the newly-generated ones back to the shared bank so the pool
                 // grows for everyone. Fire-and-forget — never blocks this quiz.
                 qbSaveQuestions(subject, subMode, diff, freshlyGenerated);
             }
+            localTakenHashes.forEach(h=>sessionTakenHashes.add(h));
         }
 
         // ===== COMBINE ACROSS SUBJECTS =====
@@ -3427,7 +3431,7 @@ function pick(idx){
             answeredSyncPromise=window.ESIAccount.syncSinglePlayerData().then(result=>{
                 if(result===false) throw new Error('Google account is not connected.');
                 return result;
-            }).catch(error=>{console.warn('[QuestionUniqueness] cloud save deferred:',error&&error.message);throw error;});
+            }).catch(error=>{console.warn('[QuestionUniqueness] cloud save deferred:',error&&error.message);return false;});
         }
     }
     draw();saveActiveSession();
