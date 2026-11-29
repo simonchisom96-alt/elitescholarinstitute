@@ -3347,7 +3347,7 @@ async function gen(autoRetryAttempt=0){
         const finalUniqueHashes=new Set();
         for(const question of Q){
             const fingerprint=hashQ(question.q);
-            if(seenHashes.has(fingerprint)||sessionTakenHashes.has(fingerprint)||finalUniqueHashes.has(fingerprint)){
+            if(seenHashes.has(fingerprint)||finalUniqueHashes.has(fingerprint)){
                 const duplicateError=new Error('A repeated or previously answered question was detected after validation. Rebuilding the complete quiz.');
                 duplicateError.code='ESI_RETRYABLE_AI';
                 throw duplicateError;
