@@ -876,6 +876,7 @@
     // The multiplayer app and this account layer share project-76067. Authenticate
     // EVERY instance of that project with the selected Google credential; otherwise
     // multiplayer-core can keep using an anonymous UID and create a second player.
+    const previousCentralUser = centralAuth.currentUser;
     const centralApps = firebase.apps.filter(item =>
       item.options && item.options.projectId === CENTRAL_CONFIG.projectId
     );
@@ -885,6 +886,15 @@
         !centralApps.includes(sourceAuth.app)) centralApps.push(sourceAuth.app);
     for (const centralApp of centralApps) {
       await connectCredentialToProject(centralApp.auth(), credential);
+    }
+    // If this Google account already existed on another device, Firebase may
+    // replace the anonymous UID instead of linking it. Preserve its local history.
+    if (previousCentralUser && previousCentralUser.isAnonymous && centralAuth.currentUser &&
+        previousCentralUser.uid !== centralAuth.currentUser.uid) {
+      try { await migrateAnsweredQuestionIdentity(previousCentralUser.uid, centralAuth.currentUser.uid); }
+      catch (error) {
+        console.warn('[ESI Account] anonymous question history migration needs database permission:', error);
+      }
     }
 
     // Keep the Single Player Firebase project on the same Google identity too.
@@ -1244,6 +1254,36 @@
       }
       return Array.isArray(value) ? value.filter(id => typeof id === 'string' && id) : [];
     } catch (_) { return []; }
+  }
+  async function migrateAnsweredQuestionIdentity(fromUid, toUid) {
+    if (!fromUid || !toUid || fromUid === toUid) return;
+    const auth = getCentralAuth();
+    if (!auth) return;
+    const db = auth.app.database();
+    const [oldSnap, newSnap] = await Promise.all([
+      db.ref('esi_account_data/' + fromUid + '/' + ANSWERED_QUESTION_CLOUD_PATH).get(),
+      db.ref('esi_account_data/' + toUid + '/' + ANSWERED_QUESTION_CLOUD_PATH).get()
+    ]);
+    const ids = new Set([...readLocalAnsweredIds(fromUid), ...readLocalAnsweredIds(toUid)]);
+    const addCloud = value => {
+      if (Array.isArray(value)) value.forEach(id => { if (typeof id === 'string' && id) ids.add(id); });
+      else if (value && typeof value === 'object') Object.keys(value).forEach(id => { if (value[id]) ids.add(id); });
+    };
+    addCloud(oldSnap.val());
+    addCloud(newSnap.val());
+    if (ids.size) {
+      const ref = db.ref('esi_account_data/' + toUid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
+      const result = await ref.transaction(current => {
+        const next = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+        ids.forEach(id => { next[id] = true; });
+        return next;
+      }, undefined, false);
+      if (!result.committed) throw new Error('Could not migrate anonymous answered-question history to the Google account.');
+      try {
+        localStorage.setItem(localAnsweredKey(toUid), JSON.stringify([...ids]));
+        localStorage.setItem(ANSWERED_QUESTION_OWNER_KEY, toUid);
+      } catch (_) {}
+    }
   }
   function getAnsweredQuestionStorageKey() {
     const auth = getCentralAuth();
