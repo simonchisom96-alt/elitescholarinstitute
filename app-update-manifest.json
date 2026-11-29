@@ -93,6 +93,8 @@
     "esi-question-validator.js",
     "esi-account.js",
     "sw.js",
-    "app-update-manifest.json"
+    "app-update-manifest.json",
+    "onesignal.js",
+    "onesignal/OneSignalSDKWorker.js"
   ]
 }
