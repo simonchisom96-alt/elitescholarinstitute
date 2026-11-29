@@ -4561,7 +4561,9 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     while(Q.length<totalRequested && Q.length>0 && fillAttempts<2){
         fillAttempts++;
         let stillNeeded=totalRequested-Q.length;
-        let already=new Set(Q.map(q=>hashQ(q.q)));
+        // Top-up generation must continue excluding the account ledger, the
+        // opponent's ledger, prior match questions and questions already in this set.
+        let already=new Set([...accountAndMatchTaken, ...Q.map(q=>hashQ(q.q))]);
         let subjForFill=subs[fillAttempts%subs.length]||subs[0];
         if(onStatus) onStatus(`Topping up ${stillNeeded} more unique question(s)…`);
         let extra=await fetchViaPuterMP(subjForFill, subMode, diff, stillNeeded, already, onStatus, settings.topics);
@@ -4577,7 +4579,17 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     if(onStatus) onStatus('Loading verified match questions…');
     const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
     Q=publicationAudit.valid;
-    if(!publicationAudit.complete || !Q.length) throw new Error('One or more match questions could not be independently verified after repair. The match was not published.');
+    if(!publicationAudit.complete || Q.length!==totalRequested) throw new Error('The complete requested match question set could not be independently verified. The match was not published.');
+    const finalUnique=new Set();
+    for(const question of Q){
+        const fingerprint=hashQ(question.q);
+        if(accountAndMatchTaken.has(fingerprint)||finalUnique.has(fingerprint)){
+            const duplicateError=new Error('A repeated or previously answered question was detected after validation. Rebuilding the complete match set.');
+            duplicateError.code='ESI_RETRYABLE_AI';
+            throw duplicateError;
+        }
+        finalUnique.add(fingerprint);
+    }
     if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Multiplayer question(s).',publicationAudit.rejected);
     Q.forEach(shuffleOptionsFisherYates);
     Q.forEach(normalizeExplanationCasing);
