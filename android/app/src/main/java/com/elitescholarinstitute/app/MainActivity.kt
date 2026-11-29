@@ -168,12 +168,12 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
 
-    private fun scanAndUpdateSiteFiles(force: Boolean = false) {
+    private fun scanAndUpdateSiteFiles(downloadUpdates: Boolean = false, forceCheck: Boolean = false) {
         synchronized(this) {
             if (updateScanRunning) return
             val preferences = getSharedPreferences("esi_site_updates", MODE_PRIVATE)
             val lastCheck = preferences.getLong("lastSuccessfulCheck", 0L)
-            if (!force && System.currentTimeMillis() - lastCheck < updateCheckIntervalMs) return
+            if (!forceCheck && System.currentTimeMillis() - lastCheck < updateCheckIntervalMs) return
             updateScanRunning = true
         }
         Thread {
@@ -193,11 +193,11 @@ class MainActivity : ComponentActivity() {
                 val manifest = org.json.JSONObject(manifestText)
                 val files = manifest.optJSONArray("files") ?: throw IllegalStateException("Update manifest has no files")
                 val fileHashes = manifest.optJSONObject("fileHashes")
+                val pendingUpdates = mutableListOf<Pair<String, String>>()
+
                 for (index in 0 until files.length()) {
                     val path = files.optString(index, "").trim().removePrefix("/")
                     if (path.isBlank() || path.contains("..") || path.contains("?") || path.contains("#")) continue
-                    // The manifest itself was fetched uncached above; it is not
-                    // one of the independently versioned app assets.
                     if (path == "app-update-manifest.json") continue
                     checked++
                     val cached = File(diskCache, cacheKey("/$path"))
@@ -205,40 +205,51 @@ class MainActivity : ComponentActivity() {
                     val previous = if (cached.isFile && cached.length() > 0L) cached.readBytes() else bundledBytes
                     val expectedSha = fileHashes?.optString(path, "")?.takeIf {
                         it.matches(Regex("^[a-fA-F0-9]{40}$"))
+                    } ?: continue
+
+                    // Only files already present in this installation are candidates.
+                    // A missing file is fetched on demand, not treated as an app update.
+                    if (previous == null) continue
+
+                    // Detection is hash-only and does not download website files.
+                    if (!gitBlobSha1(previous).equals(expectedSha, ignoreCase = true)) {
+                        pendingUpdates.add(path to expectedSha)
                     }
+                }
 
-                    // Only update files that already exist in this installation.
-                    // Assets not bundled or cached are fetched on demand when used;
-                    // they are not bulk-downloaded as supposed "updates".
-                    if (expectedSha != null && previous == null) continue
+                if (!downloadUpdates) {
+                    getSharedPreferences("esi_site_updates", MODE_PRIVATE).edit()
+                        .putLong("lastSuccessfulCheck", System.currentTimeMillis()).apply()
+                    val tokenSource = pendingUpdates.joinToString("|") { "${it.first}:${it.second.lowercase()}" }
+                    val tokenBytes = MessageDigest.getInstance("SHA-256").digest(tokenSource.toByteArray(Charsets.UTF_8))
+                    val token = tokenBytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    runOnUiThread {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('esi:update-available',{detail:{count:${pendingUpdates.size},token:'$token'}}));",
+                            null
+                        )
+                        updateScanRunning = false
+                    }
+                    return@Thread
+                }
 
-                    // Skip an unchanged asset before making any file request.
-                    // This keeps even the very first post-install check selective.
-                    if (expectedSha != null &&
-                        gitBlobSha1(previous!!).equals(expectedSha, ignoreCase = true)
-                    ) continue
-
-                    // A manifest hash mismatch means this file really changed.
-                    // Fetch it without a stale conditional validator, then
-                    // verify the downloaded bytes against the published hash.
-                    val response = networkAsset("/$path", path, forceDownload = expectedSha != null) ?: continue
+                // User accepted the prompt: fetch only the files whose local hashes
+                // differ from the website manifest, then verify every downloaded file.
+                for ((path, expectedSha) in pendingUpdates) {
+                    val response = networkAsset("/$path", path, forceDownload = true) ?: continue
                     val fresh = response.data?.use { it.readBytes() } ?: continue
-                    if (expectedSha != null && !gitBlobSha1(fresh).equals(expectedSha, ignoreCase = true)) {
+                    if (!gitBlobSha1(fresh).equals(expectedSha, ignoreCase = true)) {
                         File(diskCache, cacheKey("/$path")).delete()
                         continue
                     }
-                    if (previous == null || !MessageDigest.isEqual(
-                            MessageDigest.getInstance("SHA-256").digest(previous),
-                            MessageDigest.getInstance("SHA-256").digest(fresh)
-                        )) changed++
+                    changed++
                 }
+
                 getSharedPreferences("esi_site_updates", MODE_PRIVATE).edit()
                     .putLong("lastSuccessfulCheck", System.currentTimeMillis()).apply()
                 runOnUiThread {
-                    if (changed > 0 || force) {
-                        val message = if (changed == 0) "ESI is up to date ($checked files checked)." else "ESI updated $changed file(s)."
-                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                    }
+                    val message = if (changed == 0) "ESI is already up to date ($checked files checked)." else "ESI updated $changed file(s)."
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     webView.evaluateJavascript(
                         "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{checked:$checked,updated:$changed}}));",
                         null
@@ -579,7 +590,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun checkForUpdates() {
             runOnUiThread { Toast.makeText(this@MainActivity, "Checking ESI files...", Toast.LENGTH_SHORT).show() }
-            scanAndUpdateSiteFiles(force = true)
+            scanAndUpdateSiteFiles(downloadUpdates = true, forceCheck = true)
         }
 
         @JavascriptInterface
