@@ -5746,107 +5746,142 @@ async function switchToSpectator(){
 // ============================================================================================
 let qmSearching=false;
 let qmQueueListenerOff=null;
+let qmTimeoutHandle=null;
 let qmSearchGeneration=0;
+let qmStartSequence=0;
 
 function openQuickMatchModal(){
     buildSubjectMini('qmSubjectMini','qm');
     $('qmSearchStatus').textContent='';
     openModal('qmModal');
 }
+
 async function startQuickMatchSearch(){
     if(!ME)return;
+    const startSequence=++qmStartSequence;
     if(!(await ensureNoOtherActiveRoom()))return;
+    if(startSequence!==qmStartSequence)return;
+    qmSearchGeneration++;
+    qmSearching=false;
+    cleanupQuickMatchListeners();
 
-    // A new tap replaces this device's previous unpaired search instead of being blocked
-    // by a stale quickMatchSearching flag from an abandoned listener/session.
-    await cancelQuickMatchSearch(true);
-    const queueRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
-    const oldTicketSnap=await queueRef.once('value');
-    const oldTicket=oldTicketSnap.val();
-    if(oldTicket && oldTicket.claimed){
-        toast('Your previous search has already been paired. Open that match before starting another.');
+    const myTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
+    try{
+        await myTicketRef.transaction(cur=>{
+            if(!cur)return;
+            if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
+            return null;
+        });
+        const previous=(await myTicketRef.once('value')).val();
+        if(previous && previous.status==='paired' && previous.roomId && previous.matchId){
+            const roomSnap=await mdb.ref('mp_rooms/'+previous.roomId).once('value');
+            if(roomSnap.exists()){
+                toast('Your previous search has already opened a match. Finish or leave that match before searching again.');
+                return;
+            }
+            await myTicketRef.transaction(cur=>{
+                if(cur && cur.roomId===previous.roomId && cur.matchId===previous.matchId)return null;
+                return;
+            });
+        }else if(previous){
+            await myTicketRef.remove();
+        }
+    }catch(error){
+        console.warn('[QuickMatch] previous search cleanup failed',error);
+        toast('Could not clear the previous search. Please tap Search Again.');
         return;
     }
-    await queueRef.remove();
-    await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
-    const searchLock=await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').transaction(value=>value===true?undefined:true);
-    if(!searchLock.committed){toast('Could not reset the previous search. Tap Search Again.');return;}
+    if(startSequence!==qmStartSequence)return;
+
+    const searchId=mdb.ref('mp_matchmaking_queue').push().key;
     const searchGeneration=++qmSearchGeneration;
-    const isCurrentSearch=()=>qmSearching && qmSearchGeneration===searchGeneration;
-    let settings={
-        subjects:[...selSubjects.qm], topics:packTopicsForKey('qm'), difficulty:$('qmDiff').value, subMode:'standard',
-        mode:$('qmMode').value, qcount:parseInt($('qmCount').value)||10,
-        perQ: $('qmMode').value==='spak' ? (parseInt($('qmTime').value)||20) : null,
-        totalMinutes: $('qmMode').value==='speed' ? (parseInt($('qmTime').value)||10) : null,
+    const isCurrentSearch=()=>qmSearching && qmSearchGeneration===searchGeneration && qmStartSequence===startSequence;
+    const settings={
+        subjects:[...selSubjects.qm],topics:packTopicsForKey('qm'),difficulty:$('qmDiff').value,subMode:'standard',
+        mode:$('qmMode').value,qcount:parseInt($('qmCount').value)||10,
+        perQ:$('qmMode').value==='spak'?(parseInt($('qmTime').value)||20):null,
+        totalMinutes:$('qmMode').value==='speed'?(parseInt($('qmTime').value)||10):null,
         teamMode:false
     };
     qmSearching=true;
-    let searchStartedAt=Date.now();
+    const searchStartedAt=Date.now();
     $('qmSearchStatus').innerHTML='🔎 Searching for an opponent with matching settings… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
-    let myTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
-    await myTicketRef.set({name:ME.username,uid:MY_UID,elo:ME.elo,settings,joinedAt:firebase.database.ServerValue.TIMESTAMP,claimed:false,publicHidden:false,status:'searching'});
+    try{
+        await myTicketRef.set({name:ME.username,uid:MY_UID,elo:ME.elo,settings,searchId,
+            joinedAt:firebase.database.ServerValue.TIMESTAMP,claimed:false,publicHidden:false,status:'searching'});
+        if(!isCurrentSearch()){
+            await myTicketRef.transaction(cur=>cur && cur.searchId===searchId ? null : undefined);
+            return;
+        }
+        mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(true).catch(()=>{});
+    }catch(error){
+        qmSearching=false;cleanupQuickMatchListeners();
+        console.warn('[QuickMatch] ticket creation failed',error);
+        $('qmSearchStatus').textContent='Could not start Quick Match. Check your connection and try again.';
+        return;
+    }
 
-    // After ~15s with no exact match, start also considering close-but-not-identical settings
-    // (same mode, any difficulty/subject) so people don't wait forever for a rare combo.
-    // After 32s with nobody at all, a backup opponent quietly fills the seat so the search
-    // always resolves into a match instead of leaving the player stuck waiting.
     let widenedAt=null;
-    let timeoutHandle=setInterval(async ()=>{
+    let timeoutHandle=setInterval(async()=>{
         if(!isCurrentSearch()){clearInterval(timeoutHandle);return;}
-        let elapsed=Date.now()-searchStartedAt;
+        const elapsed=Date.now()-searchStartedAt;
         if(elapsed>15000 && !widenedAt){
             widenedAt=Date.now();
             $('qmSearchStatus').innerHTML='🔎 Still searching… widening to the closest available match… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
         }
         if(elapsed>32000){
-            clearInterval(timeoutHandle);
-            cleanupQuickMatchListeners();
+            clearInterval(timeoutHandle);cleanupQuickMatchListeners();
+            if(!isCurrentSearch())return;
+            const ownNow=(await myTicketRef.once('value')).val();
+            if(!isCurrentSearch() || !ownNow || ownNow.searchId!==searchId || ownNow.status!=='searching')return;
             qmSearching=false;
-            mdb.ref('mp_matchmaking_queue/'+MY_UID).remove();
+            await myTicketRef.transaction(cur=>cur && cur.searchId===searchId && cur.status==='searching' ? null : undefined);
             mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
-            try{ await spawnBotMatch(settings); }
-            catch(e){
-                console.warn('[QuickMatch] bot fill failed', e);
+            if(qmSearchGeneration!==searchGeneration || qmStartSequence!==startSequence)return;
+            try{await spawnBotMatch(settings);}
+            catch(error){
+                console.warn('[QuickMatch] bot fill failed',error);
+                if(qmSearchGeneration!==searchGeneration || qmStartSequence!==startSequence)return;
                 $('qmSearchStatus').innerHTML='😴 No one is available right now — try again in a bit, or create a public room and wait for someone to join. <button class="btn-p btn-sm" style="margin-top:8px" onclick="startQuickMatchSearch()">Search Again</button>';
             }
         }
     },1000);
     qmTimeoutHandle=timeoutHandle;
 
-    // Watch my own ticket in case someone ELSE claims and pairs with me first.
     let myCb=snap=>{
         if(!isCurrentSearch())return;
-        let t=snap.val();
-        if(t && t.claimed && t.roomId && t.matchId){
-            clearInterval(timeoutHandle);
-            cleanupQuickMatchListeners();
-            mdb.ref('mp_matchmaking_queue/'+MY_UID).remove();
+        const ticket=snap.val();
+        if(!ticket)return;
+        if(ticket.searchId!==searchId){
+            qmSearching=false;cleanupQuickMatchListeners();
+            $('qmSearchStatus').textContent='A newer Quick Match search has replaced this one.';
+            return;
+        }
+        if(ticket.claimed && ticket.roomId && ticket.matchId && ticket.status==='paired'){
+            clearInterval(timeoutHandle);cleanupQuickMatchListeners();qmSearching=false;
             mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
-            qmSearching=false;
-            closeModal('qmModal');
-            enterLobby(t.roomId);
+            closeModal('qmModal');enterLobby(ticket.roomId);
         }
     };
-    myTicketRef.on('value', myCb);
-    qmQueueListenerOff=()=>myTicketRef.off('value', myCb);
+    myTicketRef.on('value',myCb);
+    qmQueueListenerOff=()=>myTicketRef.off('value',myCb);
 
-    // Scan the queue for a compatible, unclaimed opponent and try to claim them.
     let queueCb=async snap=>{
         if(!isCurrentSearch())return;
-        let all=snap.val()||{};
-        let myFp = (window.ESITopics && settings.topics) ? ESITopics.fingerprint(settings.subjects, settings.topics) : '';
+        const ownNow=(await myTicketRef.once('value')).val();
+        if(!isCurrentSearch() || !ownNow || ownNow.searchId!==searchId || ownNow.status!=='searching')return;
+        const all=snap.val()||{};
+        const myFp=(window.ESITopics && settings.topics)?ESITopics.fingerprint(settings.subjects,settings.topics):'';
         let exact=Object.keys(all).filter(uid=>{
             const ticket=all[uid];
-            if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden || ticket.roomId || ticket.matchId || !ticket.settings) return false;
-            if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode) return false;
-            if(!window.ESITopics) return true;
-            let fp = ESITopics.fingerprint(all[uid].settings.subjects||settings.subjects, all[uid].settings.topics||{});
-            return fp===myFp;
+            if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden ||
+               ticket.roomId || ticket.matchId || !ticket.settings)return false;
+            if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode)return false;
+            if(!window.ESITopics)return true;
+            return ESITopics.fingerprint(ticket.settings.subjects||settings.subjects,ticket.settings.topics||{})===myFp;
         });
         let candidates=exact;
         if(!candidates.length && widenedAt){
-            // Closest-settings fallback: same mode only, ranked by ELO closeness — still a fair
-            // pairing, just not an exact subject/difficulty match.
             candidates=Object.keys(all).filter(uid=>{
                 const ticket=all[uid];
                 return uid!==MY_UID && !!ticket && ticket.status==='searching' && !ticket.claimed &&
@@ -5855,85 +5890,94 @@ async function startQuickMatchSearch(){
             });
         }
         if(!candidates.length)return;
-        candidates.sort((a,b)=>Math.abs((all[a].elo||1000)-(ME.elo||1000)) - Math.abs((all[b].elo||1000)-(ME.elo||1000)));
-        let targetUid=candidates[0];
-        let targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
+        candidates.sort((a,b)=>Math.abs((all[a].elo||1000)-(ME.elo||1000))-Math.abs((all[b].elo||1000)-(ME.elo||1000)));
+        const targetUid=candidates[0],candidate=all[targetUid],candidateSearchId=candidate.searchId||null;
+        const targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
         try{
-            let result=await targetTicketRef.transaction(cur=>{
-                if(!cur || cur.status!=='searching' || cur.claimed || cur.publicHidden || cur.roomId || cur.matchId) return;
-                cur.claimed=true; cur.publicHidden=true; cur.status='pairing'; cur.claimedBy=MY_UID;
-                cur.claimedAt=firebase.database.ServerValue.TIMESTAMP;
-                return cur;
+            const result=await targetTicketRef.transaction(cur=>{
+                if(!cur || cur.status!=='searching' || cur.claimed || cur.publicHidden || cur.roomId || cur.matchId ||
+                   (cur.searchId||null)!==candidateSearchId)return;
+                cur.claimed=true;cur.publicHidden=true;cur.status='pairing';cur.claimedBy=MY_UID;
+                cur.claimedAt=firebase.database.ServerValue.TIMESTAMP;return cur;
             });
-            if(result.committed && result.snapshot.val() && result.snapshot.val().claimedBy===MY_UID){
-                if(!isCurrentSearch()){
-                    await targetTicketRef.transaction(cur=>{
-                        if(cur && cur.claimedBy===MY_UID && cur.status==='pairing'){
-                            cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;cur.claimedAt=null;
-                            return cur;
-                        }
-                    });
+            if(!result.committed || !result.snapshot.val() || result.snapshot.val().claimedBy!==MY_UID)return;
+            const opp=result.snapshot.val();
+            const releaseClaim=()=>targetTicketRef.transaction(cur=>{
+                if(cur && cur.claimedBy===MY_UID && cur.status==='pairing' && (cur.searchId||null)===candidateSearchId){
+                    cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;cur.claimedAt=null;return cur;
+                }
+                return;
+            });
+            const [targetNowSnap,ownNowSnap]=await Promise.all([targetTicketRef.once('value'),myTicketRef.once('value')]);
+            const targetNow=targetNowSnap.val(),ownCheck=ownNowSnap.val();
+            if(!isCurrentSearch() || !targetNow || targetNow.claimedBy!==MY_UID || targetNow.status!=='pairing' ||
+               (targetNow.searchId||null)!==candidateSearchId || !ownCheck || ownCheck.searchId!==searchId || ownCheck.status!=='searching'){
+                await releaseClaim();return;
+            }
+            hideLiveSearchCard(targetUid);clearIgnoredSearch(targetUid);
+            clearInterval(timeoutHandle);cleanupQuickMatchListeners();qmSearching=false;
+            const roomId=mdb.ref('mp_rooms').push().key;
+            let matchId=null;
+            try{
+                const players={};
+                players[opp.uid]={name:opp.name,ready:true,team:'A',uid:opp.uid};
+                players[MY_UID]={name:ME.username,ready:true,team:'B',uid:MY_UID};
+                await mdb.ref('mp_rooms/'+roomId).set({hostUid:opp.uid,hostName:opp.name,type:'quickmatch',
+                    visibility:'private',settings:opp.settings,teamMode:false,maxPlayers:2,powerups:true,
+                    status:'starting',players,createdAt:firebase.database.ServerValue.TIMESTAMP});
+                matchId=await beginMatchForRoom(roomId,opp.settings,[
+                    {uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}
+                ]);
+                if(qmSearchGeneration!==searchGeneration || qmStartSequence!==startSequence){
+                    await mdb.ref('mp_rooms/'+roomId).remove();
+                    if(matchId)await mdb.ref('mp_matches/'+matchId).remove();
+                    await releaseClaim();return;
+                }
+                await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress',matchId});
+                const paired=await targetTicketRef.transaction(cur=>{
+                    if(!cur || cur.claimedBy!==MY_UID || cur.status!=='pairing' || (cur.searchId||null)!==candidateSearchId)return;
+                    cur.roomId=roomId;cur.matchId=matchId;cur.status='paired';cur.publicHidden=true;
+                    cur.pairedAt=firebase.database.ServerValue.TIMESTAMP;return cur;
+                });
+                if(!paired.committed){
+                    await mdb.ref('mp_rooms/'+roomId).remove();
+                    if(matchId)await mdb.ref('mp_matches/'+matchId).remove();
                     return;
                 }
-                hideLiveSearchCard(targetUid);
-                clearIgnoredSearch(targetUid);
-                let opp=result.snapshot.val();
-                clearInterval(timeoutHandle);
-                cleanupQuickMatchListeners();
-                qmSearching=false;
-                let roomId=mdb.ref('mp_rooms').push().key;
-                let players={};
-                players[opp.uid]={name:opp.name, ready:true, team:'A', uid:opp.uid};
-                players[MY_UID]={name:ME.username, ready:true, team:'B', uid:MY_UID};
-                await mdb.ref('mp_rooms/'+roomId).set({
-                    hostUid:opp.uid, hostName:opp.name, type:'quickmatch', visibility:'private',
-                    settings:opp.settings, teamMode:false, maxPlayers:2, powerups:true,
-                    status:'starting', players, createdAt:firebase.database.ServerValue.TIMESTAMP
-                });
-                let matchId=await beginMatchForRoom(roomId, opp.settings, [{uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}]);
-                await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress', matchId});
-                await targetTicketRef.update({roomId,matchId,status:'paired',publicHidden:true,pairedAt:firebase.database.ServerValue.TIMESTAMP});
-                hideLiveSearchCard(targetUid);
-                await mdb.ref('mp_matchmaking_queue/'+MY_UID).remove();
-                await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
-                closeModal('qmModal');
-                enterLobby(roomId);
+                await myTicketRef.transaction(cur=>cur && cur.searchId===searchId ? null : undefined);
+                mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
+                closeModal('qmModal');enterLobby(roomId);
+            }catch(error){
+                await mdb.ref('mp_rooms/'+roomId).remove().catch(()=>{});
+                if(matchId)await mdb.ref('mp_matches/'+matchId).remove().catch(()=>{});
+                await releaseClaim();throw error;
             }
-        }catch(e){ console.warn('[QuickMatch] claim failed', e); }
+        }catch(error){console.warn('[QuickMatch] claim failed',error);}
     };
-    let qRef=mdb.ref('mp_matchmaking_queue');
-    qRef.on('value', queueCb);
-    let prevOff=qmQueueListenerOff;
-    qmQueueListenerOff=()=>{prevOff&&prevOff();qRef.off('value',queueCb);};
+    const qRef=mdb.ref('mp_matchmaking_queue');
+    qRef.on('value',queueCb);
+    const previousOff=qmQueueListenerOff;
+    qmQueueListenerOff=()=>{previousOff&&previousOff();qRef.off('value',queueCb);};
 }
-let qmTimeoutHandle=null;
+
 function cleanupQuickMatchListeners(){
     if(qmQueueListenerOff){qmQueueListenerOff();qmQueueListenerOff=null;}
     if(qmTimeoutHandle){clearInterval(qmTimeoutHandle);qmTimeoutHandle=null;}
 }
+
 async function cancelQuickMatchSearch(silent=false){
-    // Invalidate every callback already queued by the old search before detaching it.
-    qmSearchGeneration++;
-    qmSearching=false;
-    cleanupQuickMatchListeners();
+    qmSearchGeneration++;qmSearching=false;cleanupQuickMatchListeners();
     if(MY_UID){
         const ticketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
         try{
-            const result=await ticketRef.transaction(cur=>{
-                // Never tear down a search another player has already claimed/paired.
-                if(!cur || cur.claimed || cur.status!=='searching')return;
+            await ticketRef.transaction(cur=>{
+                if(!cur)return;
+                if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
                 return null;
             });
-            if(!result.committed){
-                const current=result.snapshot&&result.snapshot.val();
-                if(current && current.claimed){
-                    if(!silent)toast('That search has already been paired. Open the match before searching again.');
-                    return false;
-                }
-            }
             await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
         }catch(error){
-            console.warn('[QuickMatch] previous search cleanup failed',error);
+            console.warn('[QuickMatch] cancel failed',error);
             if(!silent)toast('Could not cancel the previous search yet. Please try again.');
             return false;
         }
@@ -5942,7 +5986,6 @@ async function cancelQuickMatchSearch(silent=false){
     return true;
 }
 
-// ============================================================================================
 // ===== MATCH ENGINE — creation ==============================================================
 // ============================================================================================
 // Anti-cheat design note (documented honestly rather than oversold): this is a serverless,
