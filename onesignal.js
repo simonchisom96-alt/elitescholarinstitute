@@ -166,70 +166,49 @@
   };
 
   window.sendESIPush = async function(payload = {}) {
-    if (!window.auth || !auth.currentUser) {
-      throw new Error("Admin authentication required");
-    }
-
+    if (!window.auth || !auth.currentUser) throw new Error("Admin authentication required");
     const token = await auth.currentUser.getIdToken(true);
+    const deliveryId = String(payload.deliveryId || ("esi-" + crypto.randomUUID())).slice(0, 128);
     const requestBody = JSON.stringify({
       title: String(payload.title || "Elite Scholar Institute").slice(0, 100),
       message: String(payload.message || "New announcement").slice(0, 4000),
       imageUrl: String(payload.imageUrl || "").slice(0, 2000),
       url: String(payload.url || "/notification.html").slice(0, 1000),
       subscriptionId: String(payload.subscriptionId || "").slice(0, 80),
-      externalId: String(payload.externalId || "").slice(0, 128)
+      externalId: String(payload.externalId || "").slice(0, 128),
+      deliveryId
     });
-
     let lastError = null;
     for (const baseUrl of PUSH_GATEWAYS) {
-      const controller = new AbortController();
-      // Render free-tier cold starts often exceed 8 seconds. Aborting early
-      // made the feed look successful while OneSignal was never called.
-      const timeout = setTimeout(() => controller.abort(), 55000);
-      try {
-        const response = await fetch(baseUrl + "/api/onesignal/send", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + token
-          },
-          credentials: "omit",
-          signal: controller.signal,
-          body: requestBody
-        });
-
-        const contentType = response.headers.get("content-type") || "";
-        const result = contentType.includes("application/json")
-          ? await response.json().catch(() => ({}))
-          : {};
-
-        if (response.ok && result.ok === true && result.id) {
-          result.gateway = new URL(baseUrl).host;
-          return result;
-        }
-
-        const detail = result.error ||
-          (!response.ok ? ("HTTP " + response.status) : "Endpoint did not return a OneSignal notification id");
-        const error = new Error("Push gateway " + baseUrl + ": " + detail);
-        lastError = error;
-        if (!response.ok && [404, 502, 503, 504].includes(response.status)) continue;
-        if (!response.ok) throw error;
-      } catch (error) {
-        if (error.name === "AbortError") {
-          lastError = new Error("Push gateway " + new URL(baseUrl).host + " timed out after 55s");
-        } else if (error instanceof TypeError) {
-          lastError = new Error("Could not reach " + new URL(baseUrl).host +
-            ". Browser fetch failed before an HTTP response (network failure, or a Functions deployment issue). Check the Cloudflare Pages API health endpoint.");
-        } else {
-          lastError = error;
-        }
-        if (error && error.message && /HTTP \d+/.test(error.message) &&
-            !/HTTP (404|502|503|504)/.test(error.message)) throw error;
-      } finally {
-        clearTimeout(timeout);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 50000);
+        try {
+          const response = await fetch(baseUrl + "/api/onesignal/send", {
+            method: "POST",
+            headers: {"Content-Type":"application/json","Authorization":"Bearer "+token},
+            credentials: "omit", signal: controller.signal, body: requestBody
+          });
+          const contentType=response.headers.get("content-type")||"";
+          const result=contentType.includes("application/json")?await response.json().catch(()=>({})):{};
+          if(response.ok && result.ok===true && result.id){
+            result.gateway=new URL(baseUrl).host;
+            return result;
+          }
+          const detail=result.error||(!response.ok?("HTTP "+response.status):"Endpoint did not return a OneSignal notification id");
+          lastError=new Error("Push gateway "+baseUrl+": "+detail);
+          if(![408,425,429,500,502,503,504].includes(response.status)||attempt===2)throw lastError;
+        }catch(error){
+          if(error.name==="AbortError")lastError=new Error("Push gateway "+new URL(baseUrl).host+" timed out");
+          else if(error instanceof TypeError)lastError=new Error("Could not reach "+new URL(baseUrl).host+" because of a network failure.");
+          else lastError=error;
+          const retryable=error.name==="AbortError"||error instanceof TypeError||
+            /HTTP (408|425|429|500|502|503|504)/.test(error.message||"");
+          if(!retryable||attempt===2)throw lastError;
+        }finally{clearTimeout(timeout);}
+        await new Promise(resolve=>setTimeout(resolve,600*(attempt+1)));
       }
     }
-
-    throw lastError || new Error("Push gateway is unreachable");
+    throw lastError||new Error("Push gateway is unreachable");
   };
 })();
