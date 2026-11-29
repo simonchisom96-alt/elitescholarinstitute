@@ -1167,7 +1167,10 @@
         }
       }
       const centralAuth = getCentralAuth();
-      const centralUser = centralAuth ? await waitForAuthReady(centralAuth) : null;
+      // Give every visitor an anonymous Firebase identity when possible. This
+      // makes question history persistent across Solo/Multiplayer on this install
+      // without forcing Google sign-in just to start a quiz.
+      const centralUser = centralAuth ? await ensureCentralQuestionIdentity(centralAuth) : null;
       const authProjectId = auth.app && auth.app.options && auth.app.options.projectId;
       const isSeparateSoloProject = authProjectId === 'leadersboard-7dacc';
       const soloIdentityMatches = !isSeparateSoloProject ||
@@ -1213,64 +1216,103 @@
     return syncSinglePlayerData(centralAuth);
   }
 
-  // One Gmail-owned ledger shared by Single Player, Multiplayer and every device.
-  // The shared question bank remains global; only this account's answered IDs are private.
+  // Shared Firebase question bank + one per-identity answered ledger.
+  // Anonymous Firebase users get a persistent UID on this installation; Google
+  // users get the same UID across the website and APK after identity linking.
   const ANSWERED_QUESTION_LOCAL_KEY = 'esi_answered_question_ids_v1';
+  const ANSWERED_QUESTION_OWNER_KEY = 'esi_answered_question_owner_v1';
   const ANSWERED_QUESTION_CLOUD_PATH = 'answeredQuestionIds';
-  function readLocalAnsweredIds() {
+  function localAnsweredKey(uid) {
+    return uid ? ANSWERED_QUESTION_LOCAL_KEY + '_' + uid : ANSWERED_QUESTION_LOCAL_KEY + '_device';
+  }
+  function readLocalAnsweredIds(uid) {
     try {
-      const value = JSON.parse(localStorage.getItem(ANSWERED_QUESTION_LOCAL_KEY) || '[]');
+      const scopedKey = localAnsweredKey(uid);
+      let value = JSON.parse(localStorage.getItem(scopedKey) || 'null');
+      // One-time migration of the pre-account local ledger. Bind it to the first
+      // Firebase identity that claims it; never leak it to a later account.
+      if (!Array.isArray(value)) {
+        const owner = localStorage.getItem(ANSWERED_QUESTION_OWNER_KEY);
+        if (!owner || owner === uid) {
+          const legacy = JSON.parse(localStorage.getItem(ANSWERED_QUESTION_LOCAL_KEY) || '[]');
+          value = Array.isArray(legacy) ? legacy : [];
+          try {
+            localStorage.setItem(scopedKey, JSON.stringify(value));
+            if (uid) localStorage.setItem(ANSWERED_QUESTION_OWNER_KEY, uid);
+          } catch (_) {}
+        } else value = [];
+      }
       return Array.isArray(value) ? value.filter(id => typeof id === 'string' && id) : [];
     } catch (_) { return []; }
   }
+  function getAnsweredQuestionStorageKey() {
+    const auth = getCentralAuth();
+    const user = auth && auth.currentUser;
+    return localAnsweredKey(user && user.uid);
+  }
+  async function ensureCentralQuestionIdentity(auth) {
+    if (!auth) return null;
+    let user = await waitForAuthReady(auth);
+    if (!user) {
+      try {
+        const result = await auth.signInAnonymously();
+        user = result && result.user || auth.currentUser || null;
+      } catch (error) {
+        console.warn('[ESI Account] anonymous question identity unavailable; using device-local history:', error);
+      }
+    }
+    return user || auth.currentUser || null;
+  }
   async function getAnsweredQuestionIds() {
     const auth = getCentralAuth();
-    if (!auth) throw new Error('Google account service is unavailable.');
-    const user = await waitForAuthReady(auth);
-    if (!user || user.isAnonymous) throw new Error('Sign in with Google to use account-wide question history.');
-    const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
-    const snap = await ref.get();
-    const cloud = snap.val() || {};
-    const ids = new Set(readLocalAnsweredIds());
-    if (Array.isArray(cloud)) cloud.forEach(id => { if (typeof id === 'string' && id) ids.add(id); });
-    else if (cloud && typeof cloud === 'object') Object.keys(cloud).forEach(id => { if (cloud[id]) ids.add(id); });
-    // Import any legacy/local answer IDs into the canonical cloud ledger before
-    // returning, so a fresh APK or browser immediately sees the complete history.
-    const allIds=[...ids];
-    if(allIds.length) await recordAnsweredQuestionIds(allIds);
-    return allIds;
+    if (!auth) return readLocalAnsweredIds(null);
+    const user = await ensureCentralQuestionIdentity(auth);
+    const ids = new Set(readLocalAnsweredIds(user && user.uid));
+    if (!user) return [...ids];
+    try {
+      const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
+      const snap = await ref.get();
+      const cloud = snap.val() || {};
+      if (Array.isArray(cloud)) cloud.forEach(id => { if (typeof id === 'string' && id) ids.add(id); });
+      else if (cloud && typeof cloud === 'object') Object.keys(cloud).forEach(id => { if (cloud[id]) ids.add(id); });
+      const allIds=[...ids];
+      if(allIds.length) await recordAnsweredQuestionIds(allIds);
+      return allIds;
+    } catch (error) {
+      if (!user.isAnonymous) throw error;
+      console.warn('[ESI Account] anonymous cloud history unavailable; using device-local history:', error);
+      return [...ids];
+    }
   }
   async function recordAnsweredQuestionIds(questionIds) {
     const ids = [...new Set((Array.isArray(questionIds) ? questionIds : [questionIds])
       .filter(id => typeof id === 'string' && id))];
     if (!ids.length) return true;
     const auth = getCentralAuth();
-    if (!auth) throw new Error('Google account service is unavailable.');
-    const user = await waitForAuthReady(auth);
-    if (!user || user.isAnonymous) throw new Error('Sign in with Google to save answered questions.');
-    const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
-    const transaction = await ref.transaction(current => {
-      const next = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
-      ids.forEach(id => { next[id] = true; });
-      return next;
-    }, undefined, false);
-    if (!transaction.committed) throw new Error('Answered-question history could not be saved.');
-    const local = new Set(readLocalAnsweredIds());
+    const user = auth ? await ensureCentralQuestionIdentity(auth) : null;
+    const scopedKey = localAnsweredKey(user && user.uid);
+    const local = new Set(readLocalAnsweredIds(user && user.uid));
     ids.forEach(id => local.add(id));
-    try { localStorage.setItem(ANSWERED_QUESTION_LOCAL_KEY, JSON.stringify([...local])); } catch (_) {}
-    // If this account is currently searching for a Quick Match in another tab,
-    // refresh its temporary matchmaking ticket so the opponent's selection also
-    // excludes questions answered during the search window.
+    try { localStorage.setItem(scopedKey, JSON.stringify([...local])); } catch (_) {}
+    if (!auth || !user) return true; // graceful device-local fallback for anonymous/offline use
     try {
+      const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
+      const transaction = await ref.transaction(current => {
+        const next = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+        ids.forEach(id => { next[id] = true; });
+        return next;
+      }, undefined, false);
+      if (!transaction.committed) throw new Error('Answered-question history could not be saved.');
+      // If this account is currently searching for a Quick Match, update its ticket.
       const ticketRef = auth.app.database().ref('mp_matchmaking_queue/' + user.uid);
       const status = await ticketRef.child('status').get();
-      if (status.val() === 'searching') {
-        await ticketRef.child('answeredQuestionIds').set([...local]);
-      }
+      if (status.val() === 'searching') await ticketRef.child('answeredQuestionIds').set([...local]);
+      return true;
     } catch (error) {
-      console.warn('[ESI Account] active Quick Match exclusion refresh deferred:', error);
+      if (!user.isAnonymous) throw error; // Google account must never silently lose cross-device protection
+      console.warn('[ESI Account] anonymous cloud history unavailable; kept locally:', error);
+      return true;
     }
-    return true;
   }
 
   async function clearFlaggedQuestionHistory() {
@@ -1303,7 +1345,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, clearFlaggedQuestionHistory };
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
