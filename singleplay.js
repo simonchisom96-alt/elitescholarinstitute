@@ -2853,6 +2853,7 @@ const saveAnsweredQuestionIds=set=>localStorage.setItem(ANSWERED_KEY,JSON.string
 // Normalize whitespace/case so harmless formatting differences do not create a new identity.
 const hashQ=s=>{const v=String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<v.length;i++){const ch=v.charCodeAt(i);a=Math.imul(a^ch,0x01000193);b=Math.imul(b^((ch+i)&65535),0x85ebca6b);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')};
 let seenHashes=getAnsweredQuestionIds();
+let answeredSyncPromise=Promise.resolve();
 const toast=m=>{let e=$('toast');if(!e)return;e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2400)};
 
 // Proper uniform shuffle (Fisher-Yates) applied to every question's options so the
@@ -3168,9 +3169,18 @@ async function gen(autoRetryAttempt=0){
 
     // Refresh this Gmail account's cloud snapshot before checking eligibility.
     // The same esi_account_data/{uid}/singlePlayer record is shared by website and APK.
-    if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-        try{await window.ESIAccount.syncSinglePlayerData();}
-        catch(error){console.warn('[QuestionUniqueness] cloud history refresh failed:',error&&error.message);}
+    if(!window.ESIAccount || typeof window.ESIAccount.syncSinglePlayerData!=='function'){
+        toast('Your Google account service is not ready. Please wait a moment and try again.');
+        return;
+    }
+    try{
+        await answeredSyncPromise;
+        const synced=await window.ESIAccount.syncSinglePlayerData();
+        if(synced===false) throw new Error('No authenticated Google account is available.');
+    }catch(error){
+        console.warn('[QuestionUniqueness] cloud history refresh failed:',error&&error.message);
+        toast('Could not verify your Gmail question history. Reconnect to Google and try again.');
+        return;
     }
     seenHashes=getAnsweredQuestionIds();
 
@@ -3414,7 +3424,10 @@ function pick(idx){
         seenHashes.add(hashQ(Q[i].q));
         try{saveAnsweredQuestionIds(seenHashes);}catch(error){console.warn('[QuestionUniqueness] local save failed:',error);}
         if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            window.ESIAccount.syncSinglePlayerData().catch(error=>console.warn('[QuestionUniqueness] cloud save deferred:',error&&error.message));
+            answeredSyncPromise=window.ESIAccount.syncSinglePlayerData().then(result=>{
+                if(result===false) throw new Error('Google account is not connected.');
+                return result;
+            }).catch(error=>{console.warn('[QuestionUniqueness] cloud save deferred:',error&&error.message);throw error;});
         }
     }
     draw();saveActiveSession();
