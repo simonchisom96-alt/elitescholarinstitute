@@ -20,6 +20,9 @@ on:
   pull_request:
     paths:
       - 'app.js'
+      - 'onesignal.js'
+      - 'password.js'
+      - 'notification.html'
       - 'multiplayer.js'
       - 'multiplayer-core.js'
       - 'quiz.html'
