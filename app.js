@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2433';
+  const BUILD = '36.2434';
   const APK_URL = 'https://github.com/simonchisom96-alt/elitescholarinstitute/releases/latest/download/ESI.apk';
   const NOTIF_DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
   const SW_URL = '/sw.js?v=' + BUILD;
@@ -222,6 +222,9 @@
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
 
   async function registerServiceWorker(){
+    // The native Android WebView has its own verified, per-file disk cache.
+    // A browser service-worker cache here could mask an accepted native update.
+    if(isNativeAndroid()) return null;
     if(!('serviceWorker' in navigator)) return null;
     // Reload once when a newer worker takes control of an already-controlled
     // page. First-time installation never forces a reload or interrupts entry.
