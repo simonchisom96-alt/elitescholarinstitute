@@ -396,11 +396,6 @@ async function replayMissedBroadcasts(){
     updateUnreadBadge();
     missed.forEach(item=>{
       handleNewItem(item);
-      // Do not rely on handleNewItem's dedupe state to decide whether a
-      // recovered post gets a native alert: the realtime snapshot may have
-      // already marked it announced while the tab was offline/backgrounded.
-      const preview = (item.poll && item.poll.question) || (item.quiz && item.quiz.question) || item.text || 'New announcement';
-      void showESIForegroundNotification(preview, item);
     });
 
     const newest = Math.max(...missed.map(x=>Number(x.timestamp||0)));
@@ -531,59 +526,6 @@ function playBeep(){
     o.start(); o.stop(ctx.currentTime+0.5);
   }catch(e){}
 }
-async function showESIForegroundNotification(preview, item){
-  if(!('Notification' in window) || Notification.permission!=='granted') return;
-
-  try{
-    const reg = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise((_, reject)=>setTimeout(()=>reject(new Error('service worker timeout')), 5000))
-    ]);
-
-    let title = 'Elite Scholar Institute';
-    let body = String(preview || 'New announcement');
-    let image = '';
-
-    if(item.type === 'poll' && item.poll){
-      title = '📊 ESI Poll';
-      body = String(item.poll.question || 'New poll');
-      if(Array.isArray(item.poll.options) && item.poll.options.length){
-        body += '\n' + item.poll.options.slice(0,4).map((x,i)=>String.fromCharCode(65+i)+'. '+String(x)).join('  ');
-      }
-      image = item.poll.imageUrl || '';
-    }else if(item.type === 'quiz' && item.quiz){
-      title = '💡 ESI Quiz';
-      body = String(item.quiz.question || 'New quiz');
-      if(Array.isArray(item.quiz.options) && item.quiz.options.length){
-        body += '\n' + item.quiz.options.slice(0,4).map((x,i)=>String.fromCharCode(65+i)+'. '+String(x)).join('  ');
-      }
-      image = item.quiz.imageUrl || '';
-    }else if(item.type === 'image'){
-      title = '🖼️ ESI Image';
-      body = String(item.text || 'New image from Elite Scholar Institute');
-      image = item.imageUrl || '';
-    }else if(item.type === 'message'){
-      title = item.priority === 'urgent' ? '🟠 ESI Urgent Announcement' : 'Elite Scholar Institute';
-    }
-
-    const options = {
-      body: body.slice(0, 700),
-      icon: '/logo.jpg',
-      badge: '/logo.jpg',
-      tag: 'esi-broadcast-' + String(item.id || item.timestamp || Date.now()),
-      renotify: true,
-      data: { url: '/notification.html', id: item.id || '' }
-    };
-
-    // Web Notification images are optional across browsers. Only pass public
-    // HTTP(S) URLs; local-upload data URLs remain in the ESI feed.
-    if(/^https?:\/\//i.test(String(image))) options.image = String(image);
-
-    await reg.showNotification(title, options);
-  }catch(e){
-    console.warn('[ESI foreground notification]', e);
-  }
-}
 function handleNewItem(item){
   const itemId = String(item && item.id || '');
   if(itemId && announcedNotificationIds.has(itemId)) return;
@@ -595,12 +537,6 @@ function handleNewItem(item){
 
   if(document.hidden) startFlash();
 
-  // Always ask the service worker to show the native notification, including
-  // recovered items after reconnect. The browser/OS decides whether to display
-  // it; OneSignal remains the separate delivery path while the page is closed.
-  // This is intentionally not gated on document.hidden: reconnect recovery can
-  // happen while the notification page is visible too.
-  void showESIForegroundNotification(preview, item);
 }
 
 /* ============================================================
