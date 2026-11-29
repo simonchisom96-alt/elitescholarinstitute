@@ -20,8 +20,8 @@ android {
         applicationId = "com.elitescholarinstitute.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 362432
-        versionName = "4.32"
+        versionCode = 362433
+        versionName = "4.33"
     }
 
     signingConfigs {
