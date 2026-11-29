@@ -207,11 +207,15 @@ class MainActivity : ComponentActivity() {
                         it.matches(Regex("^[a-fA-F0-9]{40}$"))
                     }
 
+                    // Only update files that already exist in this installation.
+                    // Assets not bundled or cached are fetched on demand when used;
+                    // they are not bulk-downloaded as supposed "updates".
+                    if (expectedSha != null && previous == null) continue
+
                     // Skip an unchanged asset before making any file request.
-                    // This also makes the first check after APK installation
-                    // selective instead of downloading every bundled file.
-                    if (expectedSha != null && previous != null &&
-                        gitBlobSha1(previous).equals(expectedSha, ignoreCase = true)
+                    // This keeps even the very first post-install check selective.
+                    if (expectedSha != null &&
+                        gitBlobSha1(previous!!).equals(expectedSha, ignoreCase = true)
                     ) continue
 
                     // A manifest hash mismatch means this file really changed.
