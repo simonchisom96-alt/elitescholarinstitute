@@ -4246,15 +4246,18 @@ async function clrH(){
     localStorage.removeItem(FLAG_KEY);
     localStorage.removeItem(SEEN_KEY);
     ['spak','speed','free'].forEach(m=>localStorage.removeItem(QS_KEY_PREFIX+m));
+    let cloudFlagsCleared=false;
     try{
         if(window.ESIAccount && typeof window.ESIAccount.clearFlaggedQuestionHistory==='function'){
-            await window.ESIAccount.clearFlaggedQuestionHistory();
+            cloudFlagsCleared=await window.ESIAccount.clearFlaggedQuestionHistory()===true;
         }
     }catch(error){
         console.warn('[Single Player] cloud flagged-question cleanup deferred:',error);
-        toast('Local history cleared. Reconnect to Google to finish cloud flag cleanup.');
     }
-    renderHistory();renderFlag();toast('History, performance and flagged questions cleared.');
+    renderHistory();renderFlag();
+    toast(cloudFlagsCleared
+        ? 'History, performance and flagged questions cleared from this device and your Google account.'
+        : 'Local history and flags cleared. Reconnect to Google to finish cloud flag cleanup.');
 }
 
 // ===== CALCULATOR ENGINE =====
