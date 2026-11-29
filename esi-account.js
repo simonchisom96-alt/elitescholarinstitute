@@ -1213,6 +1213,50 @@
     return syncSinglePlayerData(centralAuth);
   }
 
+  // One Gmail-owned ledger shared by Single Player, Multiplayer and every device.
+  // The shared question bank remains global; only this account's answered IDs are private.
+  const ANSWERED_QUESTION_LOCAL_KEY = 'esi_answered_question_ids_v1';
+  const ANSWERED_QUESTION_CLOUD_PATH = 'answeredQuestionIds';
+  function readLocalAnsweredIds() {
+    try {
+      const value = JSON.parse(localStorage.getItem(ANSWERED_QUESTION_LOCAL_KEY) || '[]');
+      return Array.isArray(value) ? value.filter(id => typeof id === 'string' && id) : [];
+    } catch (_) { return []; }
+  }
+  async function getAnsweredQuestionIds() {
+    const auth = getCentralAuth();
+    if (!auth) throw new Error('Google account service is unavailable.');
+    const user = await waitForAuthReady(auth);
+    if (!user || user.isAnonymous) throw new Error('Sign in with Google to use account-wide question history.');
+    const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
+    const snap = await ref.get();
+    const cloud = snap.val() || {};
+    const ids = new Set(readLocalAnsweredIds());
+    if (Array.isArray(cloud)) cloud.forEach(id => { if (typeof id === 'string' && id) ids.add(id); });
+    else if (cloud && typeof cloud === 'object') Object.keys(cloud).forEach(id => { if (cloud[id]) ids.add(id); });
+    return [...ids];
+  }
+  async function recordAnsweredQuestionIds(questionIds) {
+    const ids = [...new Set((Array.isArray(questionIds) ? questionIds : [questionIds])
+      .filter(id => typeof id === 'string' && id))];
+    if (!ids.length) return true;
+    const auth = getCentralAuth();
+    if (!auth) throw new Error('Google account service is unavailable.');
+    const user = await waitForAuthReady(auth);
+    if (!user || user.isAnonymous) throw new Error('Sign in with Google to save answered questions.');
+    const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
+    const transaction = await ref.transaction(current => {
+      const next = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+      ids.forEach(id => { next[id] = true; });
+      return next;
+    }, undefined, false);
+    if (!transaction.committed) throw new Error('Answered-question history could not be saved.');
+    const local = new Set(readLocalAnsweredIds());
+    ids.forEach(id => local.add(id));
+    try { localStorage.setItem(ANSWERED_QUESTION_LOCAL_KEY, JSON.stringify([...local])); } catch (_) {}
+    return true;
+  }
+
   async function clearFlaggedQuestionHistory() {
     const centralAuth = getCentralAuth();
     // Clear the local shared bank immediately, even if the user is temporarily offline.
@@ -1243,7 +1287,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, clearFlaggedQuestionHistory };
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, clearFlaggedQuestionHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
