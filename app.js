@@ -1,4 +1,4 @@
-/* Elite Scholar Institute — application controller 36.2433 */
+/* Elite Scholar Institute — application controller 36.2434 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
