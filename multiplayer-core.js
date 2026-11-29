@@ -5774,8 +5774,12 @@ async function startQuickMatchSearch(){
         });
         const previous=(await myTicketRef.once('value')).val();
         if(previous && previous.status==='paired' && previous.roomId && previous.matchId){
-            const roomSnap=await mdb.ref('mp_rooms/'+previous.roomId).once('value');
-            if(roomSnap.exists()){
+            const [roomSnap,matchSnap]=await Promise.all([
+                mdb.ref('mp_rooms/'+previous.roomId).once('value'),
+                mdb.ref('mp_matches/'+previous.matchId).once('value')
+            ]);
+            const previousMatch=matchSnap.val();
+            if(roomSnap.exists() && previousMatch && previousMatch.state!=='ended'){
                 toast('Your previous search has already opened a match. Finish or leave that match before searching again.');
                 return;
             }
@@ -5848,7 +5852,7 @@ async function startQuickMatchSearch(){
     },1000);
     qmTimeoutHandle=timeoutHandle;
 
-    let myCb=snap=>{
+    let myCb=async snap=>{
         if(!isCurrentSearch())return;
         const ticket=snap.val();
         if(!ticket)return;
@@ -5859,6 +5863,9 @@ async function startQuickMatchSearch(){
         }
         if(ticket.claimed && ticket.roomId && ticket.matchId && ticket.status==='paired'){
             clearInterval(timeoutHandle);cleanupQuickMatchListeners();qmSearching=false;
+            await myTicketRef.transaction(cur=>
+                cur && cur.searchId===searchId && cur.roomId===ticket.roomId && cur.matchId===ticket.matchId ? null : undefined
+            ).catch(error=>console.warn('[QuickMatch] paired ticket cleanup failed',error));
             mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
             closeModal('qmModal');enterLobby(ticket.roomId);
         }
