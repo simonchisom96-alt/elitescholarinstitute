@@ -425,7 +425,13 @@
     try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureFloatingNotificationBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
-    try{createInstallUI();if(!isNativeAndroid())scheduleInstall(20000);}catch(error){console.error('[ESI install UI]',error);}
+    try{
+      createInstallUI();
+      if(!isNativeAndroid()) scheduleInstall(20000);
+      else if(window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
+        window.ESIAndroid.checkForWebsiteUpdates();
+      }
+    }catch(error){console.error('[ESI install UI]',error);}
     try{scheduleInitialLoaderFallback();}catch(error){console.error('[ESI loader]',error);}
     try{await registerServiceWorker();}catch(error){console.error('[ESI service worker]',error);}
   }
