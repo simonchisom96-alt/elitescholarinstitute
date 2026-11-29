@@ -98,7 +98,7 @@
     "onesignal/OneSignalSDKWorker.js"
   ],
   "fileHashes": {
-    "index.html": "6605abb2038853c5ff3a05f479bd94545690761d",
+    "index.html": "ab4839cf375bc6fd9d9609372b11f3168c8ea1f9",
     "logo.jpg": "e86832c71320cdd975b97900615f90be0bf88d9f",
     "advert.png": "bfb5b98eaf5d49217b76d621efbe7de3faf6033f",
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
@@ -178,15 +178,15 @@
     "password.js": "9fc4b9b27ac6e96f06f27b2838cad1eee6e654c3",
     "credit.html": "cbdc0260852482ecc2960aa9d3753af583729c32",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "43c158e354afdde87bed0c20373197fb7e782d3f",
-    "quiz.html": "23256a70d0b95e1e20f9cb92d7c86ed37bbd3c1e",
+    "quiz1.html": "04f45fcd4eed4ea189b95cb35ab39bd63e1a674a",
+    "quiz.html": "0143f895d8fd1b46724e68893e37fcd3d23b7d61",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
-    "multiplayer.js": "1f377fd72a452d6a229d2341365f3f2dfa4aba54",
+    "multiplayer.js": "9fd33a8e0970b785a01a17cb85cd38d3048860d5",
     "multiplayer-core.js": "57685954128d5724ac5dbfd1557d23e1267dd2f1",
     "singleplay.js": "188aef0393049cfcb5b9374708361547fb188f75",
     "esi-question-validator.js": "85b268f7423dc5156d1d5518d562b582b78991ef",
-    "esi-account.js": "9441d43b7d7671cfffec6662e7c364703b2a820c",
+    "esi-account.js": "3e4bbe178ee5cdd3bdbe0c5bc943158a0e9a7f13",
     "sw.js": "6e3708a15a01ff16387f7dbb5af1789a86bdbd09",
     "onesignal.js": "b07e7eff63d5876894e4951102e78c3083eb7872",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da"
