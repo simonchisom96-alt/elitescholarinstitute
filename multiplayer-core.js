@@ -2923,7 +2923,8 @@ const $=id=>document.getElementById(id);
 document.addEventListener('contextmenu',e=>e.preventDefault());
 
 const ALL=["Mathematics","English","Physics","Chemistry","Biology","Economics","Government","Literature","Commerce","Accounting","Geography","CRS","History","Civic Education","Further Maths","Agric Science","Computer Studies","Marketing"];
-const hashQ=s=>{let h=0;for(let ci=0;ci<s.length;ci++){h=((h<<5)-h)+s.charCodeAt(ci);h|=0}return h.toString(36)};
+// Must match Single Player's stable 64-bit normalized fingerprint exactly.
+const hashQ=s=>{const v=String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<v.length;i++){const ch=v.charCodeAt(i);a=Math.imul(a^ch,0x01000193);b=Math.imul(b^((ch+i)&65535),0x85ebca6b);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')};
 const toast=m=>{let e=$('toast');if(!e)return;e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)};
 
 // The countdown timer and answer-speed scoring compare against Firebase SERVER timestamps —
@@ -4493,6 +4494,11 @@ async function fetchViaPuterMP(subject, subMode, diff, count, excludeHashSet, on
 // WITHOUT the answer field ever attached — callers must pull `answer` separately via the
 // parallel array this function also returns (answers[i] matches questions[i]).
 async function fetchQuestionsForMatchOnce(settings, onStatus){
+    if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
+        throw new Error('Google account question history is unavailable; no match questions were loaded.');
+    }
+    // Refresh from the Gmail-owned Firebase ledger before selecting anything.
+    const accountAnsweredHashes=new Set(await window.ESIAccount.getAnsweredQuestionIds());
     let subs=settings.subjects && settings.subjects.length ? settings.subjects : ['Mathematics'];
     let totalRequested=Math.max(3, Math.min(50, settings.qcount||10));
     let diff=settings.difficulty||'Hard';
@@ -4502,6 +4508,8 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
     let remainder=totalRequested%n;
     let quotas=subs.map((s,idx)=>baseQuota+(idx===0?remainder:0));
     let perSubjectQuestions={};
+    // Shared across every subject in this match, not reset per subject.
+    const accountAndMatchTaken=new Set([...accountAnsweredHashes, ...mpSessionSeen]);
 
     for(let si=0; si<subs.length; si++){
         let subject=subs[si];
@@ -4513,7 +4521,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
         let bankList=Object.values(bank||{});
         shuffleArr(bankList);
         let fromBank=[];
-        let localTaken=new Set();
+        let localTaken=accountAndMatchTaken;
         let allowedTopics=new Set(mpTopicsFor(subject, settings.topics));
         let customTopics=window.ESITopics && settings.topics && !ESITopics.isAllSelected(subject, settings.topics[subject]);
         for(let q of bankList){
@@ -4529,7 +4537,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
                 if(!qt || !ok) continue;
             }
             let h=hashQ(q.q);
-            if(mpSessionSeen.has(h)||localTaken.has(h)) continue;
+            if(accountAnsweredHashes.has(h)||mpSessionSeen.has(h)||localTaken.has(h)) continue;
             localTaken.add(h);
             fromBank.push({subject:subject,topic:q.topic||'',q:q.q,options:q.options.slice(),answer:q.answer,explanation:q.explanation});
         }
@@ -4539,6 +4547,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
             if(onStatus) onStatus(`Generating ${shortfall} new ${subject} questions…`);
             let fresh=await fetchViaPuterMP(subject, subMode, diff, shortfall, localTaken, onStatus, settings.topics);
             perSubjectQuestions[subject]=perSubjectQuestions[subject].concat(fresh);
+            fresh.forEach(q=>{if(q&&q.q)localTaken.add(hashQ(q.q));});
             qbSaveQuestions(subject, subMode, diff, fresh);
         }
     }
@@ -6812,6 +6821,24 @@ async function lockAnswer(selectedIdx){
     let qIdx=matchLocalState.lastQIdx;
     if(qIdx<0)return;
     if(matchLocalState.myLocked[qIdx])return;
+    // Save a submitted answer to the same Gmail ledger used by Single Player.
+    // Do this before locking the match response so a cloud failure cannot silently
+    // leave the question eligible for the student's next match.
+    if(selectedIdx>=0 && !isSpectating){
+        const currentQuestion=matchLocalState.currentQData;
+        if(!currentQuestion || !currentQuestion.q ||
+           !window.ESIAccount || typeof window.ESIAccount.recordAnsweredQuestionIds!=='function'){
+            toast('Your Google question history is unavailable. Your answer was not submitted.');
+            return;
+        }
+        try{
+            await window.ESIAccount.recordAnsweredQuestionIds(hashQ(currentQuestion.q));
+        }catch(error){
+            console.warn('[QuestionUniqueness] Multiplayer answer history save failed:',error);
+            toast('Could not save this answer to your Google account. Reconnect and try again.');
+            return;
+        }
+    }
     matchLocalState.myLocked[qIdx]=true;
     if(selectedIdx>=0 && !isSpectating) playSfx('click');
     try{
