@@ -4497,9 +4497,8 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
         throw new Error('Google account question history is unavailable; no match questions were loaded.');
     }
-    // Refresh from the Gmail-owned Firebase ledger before selecting anything.
-    const accountSync=await window.ESIAccount.syncSinglePlayerData();
-    if(accountSync===false) throw new Error('Google account could not be verified; no match questions were loaded.');
+    // Refresh this player's identity ledger. Google and anonymous Firebase UIDs
+    // both work; anonymous mode falls back to this installation if cloud auth is off.
     const accountAnsweredHashes=new Set(await window.ESIAccount.getAnsweredQuestionIds());
     let subs=settings.subjects && settings.subjects.length ? settings.subjects : ['Mathematics'];
     let totalRequested=Math.max(3, Math.min(50, settings.qcount||10));
@@ -5811,12 +5810,10 @@ async function startQuickMatchSearch(){
     let ownAnsweredQuestionIds=[];
     try{
         if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function') throw new Error('Google question history is unavailable.');
-        const synced=await window.ESIAccount.syncSinglePlayerData();
-        if(synced===false) throw new Error('Google account could not be verified.');
         ownAnsweredQuestionIds=await window.ESIAccount.getAnsweredQuestionIds();
     }catch(error){
         console.warn('[QuickMatch] account question history could not be loaded:',error);
-        toast('Reconnect to your Google account before starting a Quick Match.');
+        toast('Your question history could not be loaded. Check your connection and try again.');
         return;
     }
 
