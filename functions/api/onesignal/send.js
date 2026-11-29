@@ -14,6 +14,7 @@ export async function onRequest({ request, env }) {
     const targetUrl = String(body.url || "/notification.html").trim();
     const subscriptionId = String(body.subscriptionId || "").trim();
     const externalId = String(body.externalId || "").trim();
+    const deliveryId = String(body.deliveryId || "").trim();
 
     if (!title || !message) return json({ error: "Notification title and message are required" }, 400);
     if (title.length > 100 || message.length > 4000 || imageUrl.length > 2000 || targetUrl.length > 1000) {
@@ -24,6 +25,7 @@ export async function onRequest({ request, env }) {
     if (subscriptionId && !/^[0-9a-f-]{16,80}$/i.test(subscriptionId)) {
       return json({ error: "Invalid OneSignal subscription id" }, 400);
     }
+    if (deliveryId && (deliveryId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(deliveryId))) return json({ error: "Invalid notification delivery ID" }, 400);
     if (subscriptionId && externalId) {
       return json({ error: "Choose one device target: subscriptionId or externalId, not both." }, 400);
     }
@@ -35,7 +37,7 @@ export async function onRequest({ request, env }) {
 
     const { WEBSITE_ORIGIN } = getConstants();
     const result = await sendOneSignal(env, {
-      title, message, imageUrl, url: WEBSITE_ORIGIN + targetUrl, subscriptionId, externalId
+      title, message, imageUrl, url: WEBSITE_ORIGIN + targetUrl, subscriptionId, externalId, deliveryId
     });
     return json({
       ok: true, id: result.id, recipients: result.recipients ?? null,
