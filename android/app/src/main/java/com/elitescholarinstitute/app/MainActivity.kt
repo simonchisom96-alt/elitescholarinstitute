@@ -100,6 +100,16 @@ class MainActivity : ComponentActivity() {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    // GitHub's manifest stores Git blob SHA-1 values. Comparing these against
+    // the APK-bundled or cached bytes lets first-time update checks skip files
+    // that are already identical, without downloading their contents.
+    private fun gitBlobSha1(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        digest.update("blob ${bytes.size}\u0000".toByteArray(Charsets.UTF_8))
+        val hash = digest.digest(bytes)
+        return hash.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
     private fun bundledAsset(path: String): WebResourceResponse? = try {
         WebResourceResponse(mimeType(path), resourceEncoding(path), assets.open("site/$path"))
     } catch (_: FileNotFoundException) { null } catch (_: Exception) { null }
@@ -110,7 +120,7 @@ class MainActivity : ComponentActivity() {
         return try { WebResourceResponse(mimeType(path), resourceEncoding(path), file.inputStream()) } catch (_: Exception) { null }
     }
 
-    private fun networkAsset(pathAndQuery: String, path: String): WebResourceResponse? {
+    private fun networkAsset(pathAndQuery: String, path: String, forceDownload: Boolean = false): WebResourceResponse? {
         var connection: HttpURLConnection? = null
         val cachedFile = File(diskCache, cacheKey(pathAndQuery))
         val metadataFile = File(diskCache, cacheKey(pathAndQuery) + ".meta")
@@ -123,7 +133,7 @@ class MainActivity : ComponentActivity() {
                 readTimeout = 15000
                 useCaches = false
                 instanceFollowRedirects = true
-                if (cachedFile.isFile && cachedFile.length() > 0L) {
+                if (!forceDownload && cachedFile.isFile && cachedFile.length() > 0L) {
                     metadata.getProperty("etag")?.takeIf { it.isNotBlank() }?.let {
                         setRequestProperty("If-None-Match", it)
                     }
@@ -182,17 +192,37 @@ class MainActivity : ComponentActivity() {
                 manifestConnection.disconnect()
                 val manifest = org.json.JSONObject(manifestText)
                 val files = manifest.optJSONArray("files") ?: throw IllegalStateException("Update manifest has no files")
+                val fileHashes = manifest.optJSONObject("fileHashes")
                 for (index in 0 until files.length()) {
                     val path = files.optString(index, "").trim().removePrefix("/")
                     if (path.isBlank() || path.contains("..") || path.contains("?") || path.contains("#")) continue
+                    // The manifest itself was fetched uncached above; it is not
+                    // one of the independently versioned app assets.
+                    if (path == "app-update-manifest.json") continue
                     checked++
                     val cached = File(diskCache, cacheKey("/$path"))
                     val bundledBytes = try { assets.open("site/$path").use { it.readBytes() } } catch (_: Exception) { null }
                     val previous = if (cached.isFile && cached.length() > 0L) cached.readBytes() else bundledBytes
-                    // Bypass any stale manifest/CDN response while still using
-                    // per-file ETag validation for the actual asset bytes.
-                    val response = networkAsset("/$path", path) ?: continue
+                    val expectedSha = fileHashes?.optString(path, "")?.takeIf {
+                        it.matches(Regex("^[a-fA-F0-9]{40}$"))
+                    }
+
+                    // Skip an unchanged asset before making any file request.
+                    // This also makes the first check after APK installation
+                    // selective instead of downloading every bundled file.
+                    if (expectedSha != null && previous != null &&
+                        gitBlobSha1(previous).equals(expectedSha, ignoreCase = true)
+                    ) continue
+
+                    // A manifest hash mismatch means this file really changed.
+                    // Fetch it without a stale conditional validator, then
+                    // verify the downloaded bytes against the published hash.
+                    val response = networkAsset("/$path", path, forceDownload = expectedSha != null) ?: continue
                     val fresh = response.data?.use { it.readBytes() } ?: continue
+                    if (expectedSha != null && !gitBlobSha1(fresh).equals(expectedSha, ignoreCase = true)) {
+                        File(diskCache, cacheKey("/$path")).delete()
+                        continue
+                    }
                     if (previous == null || !MessageDigest.isEqual(
                             MessageDigest.getInstance("SHA-256").digest(previous),
                             MessageDigest.getInstance("SHA-256").digest(fresh)
