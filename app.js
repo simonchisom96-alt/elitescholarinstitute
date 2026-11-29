@@ -14,6 +14,106 @@
   let deferredInstall = null;
   let notifications = {};
 
+  // Native Android: show an approval prompt only when the website manifest
+  // reports at least one installed file whose Git blob hash has changed.
+  function showNativeUpdatePrompt(count) {
+    if (!isNativeAndroid() || !window.ESIAndroid || count < 1) return;
+    let overlay = document.getElementById('esiNativeUpdatePrompt');
+    if (overlay) {
+      const detail = overlay.querySelector('[data-esi-update-count]');
+      if (detail) detail.textContent = count + ' changed file' + (count === 1 ? '' : 's') + ' are ready.';
+      return;
+    }
+    overlay = document.createElement('div');
+    overlay.id = 'esiNativeUpdatePrompt';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'esiNativeUpdateTitle');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(2,8,23,.76);font-family:system-ui,-apple-system,sans-serif';
+    const panel = document.createElement('section');
+    panel.style.cssText = 'width:min(420px,100%);box-sizing:border-box;padding:24px 20px;border:1px solid rgba(212,175,55,.7);border-radius:18px;background:#04142f;color:#fff;box-shadow:0 18px 55px rgba(0,0,0,.42);text-align:center';
+    const title = document.createElement('h2');
+    title.id = 'esiNativeUpdateTitle';
+    title.textContent = 'ESI website update available';
+    title.style.cssText = 'margin:0 0 12px;font-size:20px;font-weight:800;line-height:1.25';
+    const detail = document.createElement('p');
+    detail.dataset.esiUpdateCount = '1';
+    detail.textContent = count + ' changed file' + (count === 1 ? '' : 's') + ' are ready.';
+    detail.style.cssText = 'margin:0 0 10px;color:#f5d778;font-size:14px;font-weight:700';
+    const note = document.createElement('p');
+    note.textContent = 'Update only the files that changed on the website. Your saved progress and profile will remain on this device.';
+    note.style.cssText = 'margin:0 0 20px;color:#e5e7eb;font-size:13px;line-height:1.55';
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:10px;justify-content:center;flex-wrap:wrap';
+    const later = document.createElement('button');
+    later.type = 'button';
+    later.textContent = 'Not now';
+    later.style.cssText = 'min-width:112px;padding:12px 16px;border:1px solid #64748b;border-radius:10px;background:transparent;color:#fff;font:700 13px system-ui';
+    const accept = document.createElement('button');
+    accept.type = 'button';
+    accept.textContent = 'Update ESI';
+    accept.style.cssText = 'min-width:132px;padding:12px 18px;border:0;border-radius:10px;background:#d4af37;color:#04142f;font:800 13px system-ui';
+    later.addEventListener('click', () => overlay.remove());
+    accept.addEventListener('click', () => {
+      if (accept.disabled) return;
+      if (typeof window.ESIAndroid.checkForUpdates !== 'function') {
+        note.textContent = 'The updater is unavailable in this app version. No files were changed.';
+        return;
+      }
+      accept.disabled = true;
+      later.disabled = true;
+      accept.textContent = 'Updating…';
+      note.textContent = 'Downloading and verifying only the changed files. Please keep ESI open.';
+      window.ESIAndroid.checkForUpdates();
+      const finish = event => {
+        window.removeEventListener('esi:files-updated', finish);
+        overlay.remove();
+      };
+      window.addEventListener('esi:files-updated', finish, { once: true });
+      setTimeout(() => {
+        if (overlay.isConnected) {
+          accept.disabled = false;
+          later.disabled = false;
+          accept.textContent = 'Try again';
+          note.textContent = 'The update is taking longer than expected. You can try again; your saved progress remains safe.';
+        }
+      }, 60000);
+    });
+    actions.append(later, accept);
+    panel.append(title, detail, note, actions);
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+  }
+
+  if (isNativeAndroid()) {
+    window.addEventListener('esi:update-available', event => {
+      const count = Number(event.detail && event.detail.count || 0);
+      if (Number.isFinite(count) && count > 0) showNativeUpdatePrompt(count);
+    });
+    // The native floating check button must check first, never download
+    // without the same explicit approval prompt.
+    document.addEventListener('click', event => {
+      const button = event.target && event.target.closest
+        ? event.target.closest('#esiNativeUpdateButton') : null;
+      if (!button) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (typeof window.ESIAndroid.checkForWebsiteUpdates === 'function') {
+        button.disabled = true;
+        button.textContent = 'Checking ESI files…';
+        window.ESIAndroid.checkForWebsiteUpdates();
+        window.addEventListener('esi:update-available', () => {
+          button.disabled = false;
+          button.textContent = '↻ Check ESI updates';
+        }, { once: true });
+        setTimeout(() => {
+          button.disabled = false;
+          button.textContent = '↻ Check ESI updates';
+        }, 60000);
+      }
+    }, true);
+  }
+
   const isAndroid = /Android/i.test(navigator.userAgent);
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isNativeAndroid = () => /ESIAndroid\//i.test(navigator.userAgent);
