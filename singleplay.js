@@ -2835,7 +2835,8 @@ const LB_NAMES='leaderboard_names';  // leaderboard_names/{name} -> {uid,name} â
 const LB_USER='elite_lb_user_v55';
 const STORE_KEY='elite_store_v55';
 const FLAG_KEY='elite_flagged_v55';
-const SEEN_KEY='elite_seen_qs_v55';
+const SEEN_KEY='elite_seen_qs_v55'; // Legacy generated-question history; no longer used for uniqueness.
+const ANSWERED_KEY='esi_answered_question_ids_v1';
 const QS_KEY_PREFIX='elite_qs_history_v55_';
 const CACHE_PREFIX='elite_q_cache_v55_';
 const ACTIVE_KEY='elite_active_session_v55';
@@ -2846,10 +2847,12 @@ const getStore=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'{"sp
 const saveStore=s=>localStorage.setItem(STORE_KEY,JSON.stringify(s));
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
-const getSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem(SEEN_KEY)||'[]'))}catch{return new Set()}};
-const saveSeen=set=>localStorage.setItem(SEEN_KEY,JSON.stringify([...set].slice(-3000)));
-const hashQ=s=>{let h=0;for(let ci=0;ci<s.length;ci++){h=((h<<5)-h)+s.charCodeAt(ci);h|=0}return h.toString(36)};
-let seenHashes=getSeen();
+const getAnsweredQuestionIds=()=>{try{const v=JSON.parse(localStorage.getItem(ANSWERED_KEY)||'[]');return new Set(Array.isArray(v)?v:[])}catch{return new Set()}};
+const saveAnsweredQuestionIds=set=>localStorage.setItem(ANSWERED_KEY,JSON.stringify([...set]));
+// Two independent 32-bit FNV-style lanes provide a stable 64-bit question fingerprint.
+// Normalize whitespace/case so harmless formatting differences do not create a new identity.
+const hashQ=s=>{const v=String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<v.length;i++){const ch=v.charCodeAt(i);a=Math.imul(a^ch,0x01000193);b=Math.imul(b^((ch+i)&65535),0x85ebca6b);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')};
+let seenHashes=getAnsweredQuestionIds();
 const toast=m=>{let e=$('toast');if(!e)return;e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2400)};
 
 // Proper uniform shuffle (Fisher-Yates) applied to every question's options so the
@@ -3163,15 +3166,25 @@ async function gen(autoRetryAttempt=0){
     curDiff=diff;
     let subs=[...sel];
 
+    // Refresh this Gmail account's cloud snapshot before checking eligibility.
+    // The same esi_account_data/{uid}/singlePlayer record is shared by website and APK.
+    if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+        try{await window.ESIAccount.syncSinglePlayerData();}
+        catch(error){console.warn('[QuestionUniqueness] cloud history refresh failed:',error&&error.message);}
+    }
+    seenHashes=getAnsweredQuestionIds();
+
     let cacheK=cacheKeyFor(subs,diff,totalRequested,subMode);
     if($('cachePriority').checked){
         let cachedData=localStorage.getItem(cacheK);
         if(cachedData){
             try{
                 const cachedQuestions=JSON.parse(cachedData);
+                const cachedEligible=cachedQuestions.filter(q=>q&&q.q&&!seenHashes.has(hashQ(q.q)));
+                if(cachedEligible.length!==totalRequested || new Set(cachedEligible.map(q=>hashQ(q.q))).size!==totalRequested) throw new Error('Cached set contains a previously answered or repeated question.');
                 if(!window.ESIQuestionGate) throw new Error('Question validator unavailable.');
-                const cachedAudit=await ESIQuestionGate.validateBatch(cachedQuestions,'Single Player recovered local cache');
-                if(cachedAudit.valid.length!==cachedQuestions.length) throw new Error('Cached questions failed independent validation.');
+                const cachedAudit=await ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache');
+                if(cachedAudit.valid.length!==cachedEligible.length) throw new Error('Cached questions failed independent validation.');
                 Q=cachedAudit.valid;
                 toast('Recovered and re-validated optimization data matrix.');
                 start();return;
@@ -3291,9 +3304,7 @@ async function gen(autoRetryAttempt=0){
 
         Q.forEach(shuffleOptionsFisherYates);
         Q.forEach(normalizeExplanationCasing);
-        Q.forEach(q => seenHashes.add(hashQ(q.q)));
-        saveSeen(seenHashes);
-        
+
         if($('sh') && $('sh').checked) Q.sort(() => Math.random() - 0.5);
         try{localStorage.setItem(cacheK, JSON.stringify(Q))}catch(e){}
         
@@ -3397,6 +3408,15 @@ function draw(){
 function pick(idx){
     if(mode==='spak'&&(ans[i]!==null||timedOut.has(i)))return;
     ans[i]=idx;if(idx===Q[i].answer)sc++;
+    // Record only after the student actually selects an answer. This key is
+    // account-scoped by ESIAccount's existing esi_* cloud-sync allowlist.
+    if(Q[i]&&Q[i].q){
+        seenHashes.add(hashQ(Q[i].q));
+        try{saveAnsweredQuestionIds(seenHashes);}catch(error){console.warn('[QuestionUniqueness] local save failed:',error);}
+        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            window.ESIAccount.syncSinglePlayerData().catch(error=>console.warn('[QuestionUniqueness] cloud save deferred:',error&&error.message));
+        }
+    }
     draw();saveActiveSession();
     if($('an').checked){
         setTimeout(()=>{
