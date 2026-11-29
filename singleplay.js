@@ -3174,8 +3174,7 @@ async function gen(autoRetryAttempt=0){
         return;
     }
     try{
-        const priorSync=await answeredSyncPromise;
-        if(priorSync===false) throw new Error('The previous answered-question sync did not complete.');
+        await answeredSyncPromise.catch(()=>false);
         const synced=await window.ESIAccount.syncSinglePlayerData();
         if(synced===false) throw new Error('No authenticated Google account is available.');
     }catch(error){
