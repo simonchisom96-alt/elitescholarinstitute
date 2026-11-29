@@ -2852,6 +2852,29 @@ const saveAnsweredQuestionIds=set=>localStorage.setItem(ANSWERED_KEY,JSON.string
 // Two independent 32-bit FNV-style lanes provide a stable 64-bit question fingerprint.
 // Normalize whitespace/case so harmless formatting differences do not create a new identity.
 const hashQ=s=>{const v=String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<v.length;i++){const ch=v.charCodeAt(i);a=Math.imul(a^ch,0x01000193);b=Math.imul(b^((ch+i)&65535),0x85ebca6b);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')};
+// Backfill the new Gmail-wide ledger from retained completed quiz history.
+// Only questions with a recorded user answer are migrated; merely generated
+// or skipped questions are deliberately not marked as answered.
+const migrateAnsweredQuestionHistory=()=>{
+    const ids=getAnsweredQuestionIds();
+    const add=(q,answered)=>{if(answered!==null&&answered!==undefined&&q&&q.q)ids.add(hashQ(q.q));};
+    ['spak','speed','free'].forEach(modeName=>{
+        try{
+            const history=JSON.parse(localStorage.getItem(QS_KEY_PREFIX+modeName)||'[]');
+            if(!Array.isArray(history))return;
+            history.forEach(record=>{
+                if(!record||!Array.isArray(record.qs)||!Array.isArray(record.userAns))return;
+                record.qs.forEach((q,index)=>add(q,record.userAns[index]));
+            });
+        }catch(error){console.warn('[QuestionUniqueness] legacy history migration skipped:',error&&error.message);}
+    });
+    try{
+        const active=JSON.parse(localStorage.getItem(ACTIVE_KEY)||'null');
+        if(active&&Array.isArray(active.Q)&&Array.isArray(active.ans))active.Q.forEach((q,index)=>add(q,active.ans[index]));
+    }catch(_){}
+    saveAnsweredQuestionIds(ids);
+    return ids;
+};
 let seenHashes=getAnsweredQuestionIds();
 let answeredSyncPromise=Promise.resolve();
 const toast=m=>{let e=$('toast');if(!e)return;e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2400)};
@@ -3182,7 +3205,13 @@ async function gen(autoRetryAttempt=0){
         toast('Could not verify your Gmail question history. Reconnect to Google and try again.');
         return;
     }
-    seenHashes=getAnsweredQuestionIds();
+    seenHashes=migrateAnsweredQuestionHistory();
+    try{await window.ESIAccount.syncSinglePlayerData();}
+    catch(error){
+        console.warn('[QuestionUniqueness] migrated history cloud save failed:',error&&error.message);
+        toast('Could not save your previous question history to Google. Please retry while online.');
+        return;
+    }
 
     let cacheK=cacheKeyFor(subs,diff,totalRequested,subMode);
     if($('cachePriority').checked){
