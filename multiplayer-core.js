@@ -4493,7 +4493,7 @@ async function fetchViaPuterMP(subject, subMode, diff, count, excludeHashSet, on
 // ONLY for the shortfall, exactly mirroring the single-player gen() flow. Returns questions
 // WITHOUT the answer field ever attached — callers must pull `answer` separately via the
 // parallel array this function also returns (answers[i] matches questions[i]).
-async function fetchQuestionsForMatchOnce(settings, onStatus){
+async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeHashes){
     if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
         throw new Error('Google account question history is unavailable; no match questions were loaded.');
     }
@@ -4511,7 +4511,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
     let quotas=subs.map((s,idx)=>baseQuota+(idx===0?remainder:0));
     let perSubjectQuestions={};
     // Shared across every subject in this match, not reset per subject.
-    const accountAndMatchTaken=new Set([...accountAnsweredHashes, ...mpSessionSeen]);
+    const accountAndMatchTaken=new Set([...accountAnsweredHashes, ...(Array.isArray(additionalExcludeHashes)?additionalExcludeHashes:[]), ...mpSessionSeen]);
 
     for(let si=0; si<subs.length; si++){
         let subject=subs[si];
@@ -4587,9 +4587,9 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
     return Q;
 }
 
-async function fetchQuestionsForMatch(settings,onStatus){
+async function fetchQuestionsForMatch(settings,onStatus,additionalExcludeHashes){
     for(let attempt=0;attempt<2;attempt++){
-        try{return await fetchQuestionsForMatchOnce(settings,onStatus);}
+        try{return await fetchQuestionsForMatchOnce(settings,onStatus,additionalExcludeHashes);}
         catch(error){
             const canRetry=window.ESIQuestionGate&&ESIQuestionGate.isRetryableError(error);
             if(attempt===0&&canRetry){
@@ -5702,9 +5702,10 @@ async function joinLiveSearch(targetUid){
             settings:opp.settings, teamMode:false, maxPlayers:2, powerups:true,
             status:'starting', players, createdAt:firebase.database.ServerValue.TIMESTAMP
         });
-        let matchId=await beginMatchForRoom(roomId, opp.settings, [{uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}], undefined, 'qmSearchStatus');
+        let matchId=await beginMatchForRoom(roomId, opp.settings, [{uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}], undefined, 'qmSearchStatus', false, undefined, Array.isArray(opp.answeredQuestionIds)?opp.answeredQuestionIds:[]);
         await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress', matchId});
         await targetTicketRef.update({roomId,matchId,status:'paired',publicHidden:true,pairedAt:firebase.database.ServerValue.TIMESTAMP});
+        await targetTicketRef.child('answeredQuestionIds').remove().catch(()=>{});
         hideLiveSearchCard(targetUid);
         enterLobby(roomId);
     }catch(e){
@@ -5799,6 +5800,18 @@ async function startQuickMatchSearch(){
     if(!(await ensureNoOtherActiveRoom()))return;
     if(startSequence!==qmStartSequence)return;
 
+    let ownAnsweredQuestionIds=[];
+    try{
+        if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function') throw new Error('Google question history is unavailable.');
+        const synced=await window.ESIAccount.syncSinglePlayerData();
+        if(synced===false) throw new Error('Google account could not be verified.');
+        ownAnsweredQuestionIds=await window.ESIAccount.getAnsweredQuestionIds();
+    }catch(error){
+        console.warn('[QuickMatch] account question history could not be loaded:',error);
+        toast('Reconnect to your Google account before starting a Quick Match.');
+        return;
+    }
+
     try{
         await myTicketRef.transaction(cur=>{
             if(!cur)return;
@@ -5845,6 +5858,7 @@ async function startQuickMatchSearch(){
     $('qmSearchStatus').innerHTML='🔎 Searching for an opponent with matching settings… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
     try{
         await myTicketRef.set({name:ME.username,uid:MY_UID,elo:ME.elo,settings,searchId,
+            answeredQuestionIds:ownAnsweredQuestionIds,
             joinedAt:firebase.database.ServerValue.TIMESTAMP,claimed:false,publicHidden:false,status:'searching'});
         if(!isCurrentSearch()){
             await myTicketRef.transaction(cur=>cur && cur.searchId===searchId ? null : undefined);
@@ -5967,7 +5981,7 @@ async function startQuickMatchSearch(){
                     status:'starting',players,createdAt:firebase.database.ServerValue.TIMESTAMP});
                 matchId=await beginMatchForRoom(roomId,opp.settings,[
                     {uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}
-                ]);
+                ],undefined,undefined,false,undefined,Array.isArray(opp.answeredQuestionIds)?opp.answeredQuestionIds:[]);
                 if(qmSearchGeneration!==searchGeneration || qmStartSequence!==startSequence){
                     await mdb.ref('mp_rooms/'+roomId).remove();
                     if(matchId)await mdb.ref('mp_matches/'+matchId).remove();
@@ -5985,6 +5999,7 @@ async function startQuickMatchSearch(){
                     return;
                 }
                 await myTicketRef.transaction(cur=>cur && cur.searchId===searchId ? null : undefined);
+                targetTicketRef.child('answeredQuestionIds').remove().catch(()=>{});
                 mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
                 closeModal('qmModal');enterLobby(roomId);
             }catch(error){
@@ -6042,7 +6057,7 @@ async function cancelQuickMatchSearch(silent=false){
 // a guarantee against a determined attacker reading network traffic directly — that would
 // need a real server / Cloud Function to fully close.
 
-async function beginMatchForRoom(roomId, settings, playersArr, teamNames, statusEl, requireReady, explicitHostUid){
+async function beginMatchForRoom(roomId, settings, playersArr, teamNames, statusEl, requireReady, explicitHostUid, additionalExcludeHashes){
     let matchRef = mdb.ref('mp_matches').push();
     let matchId = matchRef.key;
     let players={}; let scores={}; let streaks={};
@@ -6069,7 +6084,7 @@ async function beginMatchForRoom(roomId, settings, playersArr, teamNames, status
         else if(splashTxt) splashTxt.textContent=t;
         if(currentScreen==='lobby'){ let b=$('hostStartBtn'); if(b) b.textContent=t; }
     };
-    let questions = await fetchQuestionsForMatch(settings, onStatus);
+    let questions = await fetchQuestionsForMatch(settings, onStatus, additionalExcludeHashes);
     if(!target && splash) splash.style.display='none';
     let questionsPublic = questions.map(q=>({subject:q.subject, q:q.q, options:q.options}));
     let answerKey={};
