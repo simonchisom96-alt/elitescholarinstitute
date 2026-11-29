@@ -6,7 +6,7 @@
 (function(){
   const core = document.createElement('script');
   // Versioned URL forces clients with a stale cached loader/service-worker response to fetch the public-lobby code visibility fix.
-  core.src = './multiplayer-core.js?v=20261128-qm-restart-1';
+  core.src = './multiplayer-core.js?v=20261129-qm-restart-2';
   core.onload = function(){
     window.isUnlocked = function(){ return true; };
 
