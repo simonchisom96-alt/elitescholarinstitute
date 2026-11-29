@@ -8091,11 +8091,25 @@ async function deleteOneMPHistory(id){
     toast('Removed from history.');
 }
 async function clearAllMPHistory(){
-    if(!confirm('Clear ALL your multiplayer history? This cannot be undone.'))return;
-    await mdb.ref('mp_match_history/'+MY_UID).remove().catch(()=>{});
-    mpHistoryCache=[];
-    renderMPHistory();
-    toast('History cleared.');
+    if(!confirm('Clear ALL your multiplayer history, performance and flagged questions? This cannot be undone.'))return;
+    if(!MY_UID){toast('Connect your Google account before clearing synced Multiplayer records.');return;}
+    try{
+        await Promise.all([
+            mdb.ref('mp_match_history/'+MY_UID).remove(),
+            mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').remove(),
+            mdb.ref('esi_account_data/'+MY_UID+'/singlePlayer/elite_flagged_v55').remove()
+        ]);
+        localStorage.removeItem(FLAG_KEY);
+        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            await window.ESIAccount.syncSinglePlayerData();
+        }
+        mpHistoryCache=[];
+        renderMPHistory();
+        toast('Multiplayer history, performance and flagged questions cleared.');
+    }catch(error){
+        console.error('[Multiplayer] clear history/flags failed:',error);
+        toast('Could not finish clearing cloud records. Please retry while online.');
+    }
 }
 
 // ============================================================================================
