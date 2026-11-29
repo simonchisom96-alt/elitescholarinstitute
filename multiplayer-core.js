@@ -5689,6 +5689,14 @@ async function joinLiveSearch(targetUid){
         hideLiveSearchCard(targetUid);
         clearIgnoredSearch(targetUid);
         let opp=result.snapshot.val();
+        if(!Array.isArray(opp.answeredQuestionIds)){
+            await targetTicketRef.transaction(cur=>{
+                if(cur && cur.claimedBy===MY_UID && cur.status==='pairing'){cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;return cur;}
+            }).catch(()=>{});
+            toast('That opponent needs the latest ESI update before a no-repeat Quick Match can start.');
+            refreshLiveSearches();
+            return;
+        }
         let roomId=mdb.ref('mp_rooms').push().key;
         if(!(await ensureNoOtherActiveRoom(roomId))){
             await targetTicketRef.update({claimed:false,claimedBy:null}).catch(()=>{});
@@ -5929,7 +5937,7 @@ async function startQuickMatchSearch(){
         let exact=Object.keys(all).filter(uid=>{
             const ticket=all[uid];
             if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden ||
-               ticket.roomId || ticket.matchId || !ticket.settings)return false;
+               ticket.roomId || ticket.matchId || !ticket.settings || !Array.isArray(ticket.answeredQuestionIds))return false;
             if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode)return false;
             if(!window.ESITopics)return true;
             return ESITopics.fingerprint(ticket.settings.subjects||settings.subjects,ticket.settings.topics||{})===myFp;
@@ -5940,7 +5948,7 @@ async function startQuickMatchSearch(){
                 const ticket=all[uid];
                 return uid!==MY_UID && !!ticket && ticket.status==='searching' && !ticket.claimed &&
                     !ticket.publicHidden && !ticket.roomId && !ticket.matchId && !!ticket.settings &&
-                    ticket.settings.mode===settings.mode;
+                    Array.isArray(ticket.answeredQuestionIds) && ticket.settings.mode===settings.mode;
             });
         }
         if(!candidates.length)return;
