@@ -4498,6 +4498,8 @@ async function fetchQuestionsForMatchOnce(settings, onStatus){
         throw new Error('Google account question history is unavailable; no match questions were loaded.');
     }
     // Refresh from the Gmail-owned Firebase ledger before selecting anything.
+    const accountSync=await window.ESIAccount.syncSinglePlayerData();
+    if(accountSync===false) throw new Error('Google account could not be verified; no match questions were loaded.');
     const accountAnsweredHashes=new Set(await window.ESIAccount.getAnsweredQuestionIds());
     let subs=settings.subjects && settings.subjects.length ? settings.subjects : ['Mathematics'];
     let totalRequested=Math.max(3, Math.min(50, settings.qcount||10));
