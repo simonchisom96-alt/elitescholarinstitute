@@ -190,10 +190,21 @@
     let candidates=pending.filter(x=>!x.reason).map(x=>x.question);
     pending=pending.filter(x=>x.reason);
     // Keep passing questions; only rejected items are repaired and re-audited.
+    // Review independent batches concurrently (two at a time). This removes
+    // the long serial wait for larger multiplayer matches while keeping every
+    // question behind the same independent solve-and-option audit.
+    const reviewTasks=[];
     for(let i=0;i<candidates.length;i+=8){
-      const result=await reviewBatch(candidates.slice(i,i+8),context||'ESI quiz question');
-      valid.push(...result.valid);
-      pending.push(...result.rejected);
+      reviewTasks.push(candidates.slice(i,i+8));
+    }
+    for(let i=0;i<reviewTasks.length;i+=2){
+      const results=await Promise.all(reviewTasks.slice(i,i+2).map(batch=>
+        reviewBatch(batch,context||'ESI quiz question')
+      ));
+      results.forEach(result=>{
+        valid.push(...result.valid);
+        pending.push(...result.rejected);
+      });
     }
     // Up to three short repair rounds. Each replacement must pass structural
     // checks and a fresh independent audit before it can enter the published set.
