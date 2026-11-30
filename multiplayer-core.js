@@ -4310,7 +4310,9 @@ async function startAcceptedChallengeAsHost(challengeId,challenge){
 function handleOutgoingChallengeSnapshot(snap){
     const challenge=snap.val();
     if(!challenge)return;
-    if(challenge.status==='accepted' && !challenge.matchId){
+    // Only claim a newly accepted challenge once. A failed host attempt is
+    // surfaced to both players instead of causing an automatic retry loop.
+    if(challenge.status==='accepted' && !challenge.matchId && !challenge.hostState){
         startAcceptedChallengeAsHost(snap.key,challenge);
     }else if(challenge.status==='rejected'){
         toast((challenge.toName||'Your friend')+' declined your challenge.');
