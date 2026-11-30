@@ -3218,31 +3218,39 @@ function setupPresence(uid){
 
 async function initAfterAuth(uid){
     MY_UID=uid;
-    // Restore this Google account's cloud-flagged questions into the shared
-    // review bank before the match UI paints question flag states.
-    try{
-        const cloudFlagSnap=await mdb.ref('mp_users/'+uid+'/flaggedQuestions').get();
-        const cloudFlags=cloudFlagSnap.val()||{};
-        const mergedFlags=new Map(getFlagged().filter(f=>f&&f.q).map(f=>[f.q,f]));
-        Object.values(cloudFlags).forEach(f=>{if(f&&f.q)mergedFlags.set(f.q,f);});
-        saveFlagged(Array.from(mergedFlags.values()));
-        // Make restored multiplayer flags visible to the Single Player flag bank
-        // and back them up under the same signed-in Google account.
-        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            await window.ESIAccount.syncSinglePlayerData().catch(syncError=>
-                console.warn('[Multiplayer] restored flags account sync deferred',syncError)
-            );
+    // Presence and room cleanup are background work: neither should hold the
+    // Arena splash while the player's profile is being loaded.
+    setupPresence(uid);
+    setTimeout(()=>cleanupInactiveRooms().catch(error=>console.warn('[RoomExpiry] deferred cleanup failed',error)),2500);
+
+    // Flag restoration is useful, but account-wide sync can be slow on mobile
+    // networks. Run it in the background so it cannot delay Arena entry.
+    Promise.resolve().then(async()=>{
+        try{
+            const cloudFlagSnap=await mdb.ref('mp_users/'+uid+'/flaggedQuestions').get();
+            const cloudFlags=cloudFlagSnap.val()||{};
+            const mergedFlags=new Map(getFlagged().filter(f=>f&&f.q).map(f=>[f.q,f]));
+            Object.values(cloudFlags).forEach(f=>{if(f&&f.q)mergedFlags.set(f.q,f);});
+            saveFlagged(Array.from(mergedFlags.values()));
+            if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+                await window.ESIAccount.syncSinglePlayerData().catch(syncError=>
+                    console.warn('[Multiplayer] restored flags account sync deferred',syncError)
+                );
+            }
+        }catch(error){
+            console.warn('[Multiplayer] flagged-question restore deferred:',error);
         }
+    });
+
+    let snap;
+    try{
+        snap=await mdb.ref('mp_users/'+uid).get();
     }catch(error){
-        console.warn('[Multiplayer] flagged-question restore deferred:',error);
+        console.error('[Multiplayer] profile load failed:',error);
+        showLoadingRetry();
+        return;
     }
     let splash=$('loadingSplash'); if(splash) splash.style.display='none';
-    setupPresence(uid);
-    // Run the one-hour room-expiry sweep immediately when a player comes online.
-    // This also covers stale private rooms; the periodic scan below remains a
-    // safety net while Multiplayer stays open.
-    cleanupInactiveRooms();
-    let snap=await mdb.ref('mp_users/'+uid).get();
     if(snap.exists()){
         ME=snap.val();ME.uid=uid;
         const savedName=String(ME.username||'').trim();
@@ -3258,15 +3266,13 @@ async function initAfterAuth(uid){
             onProfileReady();
             checkDailyStreak();
         }else{
-            // Keep the existing profile and its coins, history, friends and stats.
-            // The user must reclaim the name atomically or choose an available one.
             const input=$('mpNameInput');
             if(input)input.value=savedName;
             $('nameModal').classList.add('active');
             const err=$('mpNameErr');
             if(err){
                 err.style.display='block';
-                err.textContent='Confirm your unique username. If another account owns it, choose a different name.';
+                err.textContent='Confirm your unique username. If another account owns it, choose an available one.';
             }
         }
     }else{
@@ -4509,8 +4515,11 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     let remainder=totalRequested%n;
     let quotas=subs.map((s,idx)=>baseQuota+(idx===0?remainder:0));
     let perSubjectQuestions={};
-    // Shared across every subject in this match, not reset per subject.
-    const accountAndMatchTaken=new Set([...accountAnsweredHashes, ...(Array.isArray(additionalExcludeHashes)?additionalExcludeHashes:[]), ...mpSessionSeen]);
+    // Keep the pre-match ledger separate from hashes reserved by this match.
+    // The latter grows as questions are selected; comparing against it at final
+    // publication would incorrectly classify every selected question as a repeat.
+    const previouslyTakenHashes=new Set([...accountAnsweredHashes, ...(Array.isArray(additionalExcludeHashes)?additionalExcludeHashes:[]), ...mpSessionSeen]);
+    const accountAndMatchTaken=new Set(previouslyTakenHashes);
 
     for(let si=0; si<subs.length; si++){
         let subject=subs[si];
@@ -4578,19 +4587,56 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; match generation stopped.');
     if(onStatus) onStatus('Loading verified match questions…');
     const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
-    Q=publicationAudit.valid;
-    if(!publicationAudit.complete || Q.length!==totalRequested) throw new Error('The complete requested match question set could not be independently verified. The match was not published.');
+    Q=publicationAudit.valid.slice();
+    let rejectedItems=publicationAudit.rejected.slice();
+
+    // Replace only the missing/failed questions. Previously verified questions
+    // remain untouched; every replacement goes through the same independent gate.
+    // This avoids rebuilding an entire match because one calculation was wrong.
+    for(let repairRound=0;Q.length<totalRequested && repairRound<3;repairRound++){
+        const verifiedCounts={};
+        Q.forEach(q=>{verifiedCounts[q.subject]=(verifiedCounts[q.subject]||0)+1;});
+        const replacementExclusions=new Set([...accountAndMatchTaken,...Q.map(q=>hashQ(q.q))]);
+        let replacements=[];
+        for(let si=0;si<subs.length;si++){
+            const subject=subs[si];
+            const missing=Math.max(0,(quotas[si]||0)-(verifiedCounts[subject]||0));
+            if(!missing)continue;
+            if(onStatus)onStatus('Replacing '+missing+' rejected '+subject+' question(s) — keeping verified questions…');
+            const fresh=await fetchViaPuterMP(subject,subMode,diff,missing,replacementExclusions,onStatus,settings.topics);
+            fresh.forEach(q=>{
+                const hash=hashQ(q.q);
+                replacementExclusions.add(hash);
+                accountAndMatchTaken.add(hash);
+            });
+            if(fresh.length){
+                replacements=replacements.concat(fresh);
+                qbSaveQuestions(subject,subMode,diff,fresh);
+            }
+        }
+        if(!replacements.length)break;
+        const replacementAudit=await ESIQuestionGate.validateBatch(replacements,'Multiplayer replacement question publication gate');
+        Q=Q.concat(replacementAudit.valid);
+        rejectedItems=rejectedItems.concat(replacementAudit.rejected||[]);
+    }
+
+    if(Q.length<totalRequested){
+        const replacementError=new Error('Some questions could not be replaced with independently verified questions. The match was not published.');
+        replacementError.code='ESI_QUESTION_REPLACEMENT_FAILED';
+        throw replacementError;
+    }
+    Q=Q.slice(0,totalRequested);
     const finalUnique=new Set();
     for(const question of Q){
         const fingerprint=hashQ(question.q);
-        if(accountAndMatchTaken.has(fingerprint)||finalUnique.has(fingerprint)){
-            const duplicateError=new Error('A repeated or previously answered question was detected after validation. Rebuilding the complete match set.');
-            duplicateError.code='ESI_RETRYABLE_AI';
+        if(previouslyTakenHashes.has(fingerprint)||finalUnique.has(fingerprint)){
+            const duplicateError=new Error('A repeated or previously answered question was detected after validation. The match was not published.');
+            duplicateError.code='ESI_QUESTION_DUPLICATE';
             throw duplicateError;
         }
         finalUnique.add(fingerprint);
     }
-    if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Multiplayer question(s).',publicationAudit.rejected);
+    if(rejectedItems.length) console.warn('[QuestionGate] Rejected and replaced '+rejectedItems.length+' Multiplayer question(s).',rejectedItems);
     Q.forEach(shuffleOptionsFisherYates);
     Q.forEach(normalizeExplanationCasing);
     Q.forEach(q=>mpSessionSeen.add(hashQ(q.q)));
