@@ -3430,6 +3430,7 @@ function onProfileReady(){
     attachFriendsListener();
     attachNotificationsListener();
     attachIncomingChallengeListener();
+    attachOutgoingChallengeListener();
     refreshPublicRooms();
     refreshTournamentsList();
     checkTrophyBadge();
@@ -4258,6 +4259,70 @@ $('chMode') && $('chMode').addEventListener && document.addEventListener('DOMCon
     $('qmMode').addEventListener('change', ()=>{ $('qmTimeLbl').textContent = $('qmMode').value==='speed' ? 'Total Minutes' : 'Seconds / Question'; });
 });
 
+let outgoingChallengeListenerAttached=false;
+const outgoingChallengeHostBusy=new Set();
+async function startAcceptedChallengeAsHost(challengeId,challenge){
+    if(!challenge || challenge.fromUid!==MY_UID || challenge.status!=='accepted' || challenge.matchId)return;
+    if(outgoingChallengeHostBusy.has(challengeId))return;
+    outgoingChallengeHostBusy.add(challengeId);
+    const challengeRef=mdb.ref('mp_challenges/'+challengeId);
+    try{
+        // Claim host-side setup so multiple tabs for the sender cannot create
+        // competing rooms or duplicate matches.
+        const claim=await challengeRef.child('hostState').transaction(value=>
+            (!value || value==='failed')?'starting':undefined
+        );
+        if(!claim.committed)return;
+
+        toast('Your friend accepted. Preparing the match on your device…');
+        const roomId=mdb.ref('mp_rooms').push().key;
+        if(!(await ensureNoOtherActiveRoom(roomId))){
+            throw new Error('Close your active room before hosting this challenge.');
+        }
+        const players={};
+        players[challenge.fromUid]={name:challenge.fromName,ready:true,team:'A',uid:challenge.fromUid};
+        players[challenge.toUid]={name:challenge.toName,ready:true,team:'B',uid:challenge.toUid};
+        await mdb.ref('mp_rooms/'+roomId).set({
+            hostUid:MY_UID,hostName:ME.username,type:'challenge',visibility:'private',
+            settings:challenge.settings,teamMode:false,maxPlayers:2,powerups:true,
+            status:'starting',players,createdAt:firebase.database.ServerValue.TIMESTAMP,
+            lastActivityAt:firebase.database.ServerValue.TIMESTAMP
+        });
+        const matchId=await beginMatchForRoom(roomId,challenge.settings,[
+            {uid:challenge.fromUid,name:challenge.fromName,team:'A'},
+            {uid:challenge.toUid,name:challenge.toName,team:'B'}
+        ]);
+        await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress',matchId});
+        await challengeRef.update({
+            status:'ready',hostState:'ready',hostUid:MY_UID,matchId,roomId,
+            readyAt:firebase.database.ServerValue.TIMESTAMP
+        });
+        joinExistingMatch(matchId,roomId);
+    }catch(error){
+        console.error('[Challenge] sender-host setup failed:',error);
+        await challengeRef.update({hostState:'failed',hostError:'host_setup_failed'}).catch(()=>{});
+        sendNotif(challenge.toUid,'challenge_host_error','The challenger could not finish setting up the match. Ask them to retry.');
+        toast(error && error.message ? error.message : 'Could not host the accepted challenge.');
+    }finally{
+        outgoingChallengeHostBusy.delete(challengeId);
+    }
+}
+function handleOutgoingChallengeSnapshot(snap){
+    const challenge=snap.val();
+    if(!challenge)return;
+    if(challenge.status==='accepted' && !challenge.matchId){
+        startAcceptedChallengeAsHost(snap.key,challenge);
+    }else if(challenge.status==='rejected'){
+        toast((challenge.toName||'Your friend')+' declined your challenge.');
+    }
+}
+function attachOutgoingChallengeListener(){
+    if(outgoingChallengeListenerAttached || !MY_UID)return;
+    outgoingChallengeListenerAttached=true;
+    const query=mdb.ref('mp_challenges').orderByChild('fromUid').equalTo(MY_UID);
+    query.on('child_added',handleOutgoingChallengeSnapshot);
+    query.on('child_changed',handleOutgoingChallengeSnapshot);
+}
 async function sendChallenge(){
     if(!challengeTargetUid){toast('Pick a friend to challenge first.');return;}
     let settings={
@@ -4269,23 +4334,13 @@ async function sendChallenge(){
     };
     let cRef=mdb.ref('mp_challenges').push();
     await cRef.set({
-        fromUid:MY_UID, fromName:ME.username, toUid:challengeTargetUid, toName:challengeTargetName,
-        settings, status:'pending', createdAt:firebase.database.ServerValue.TIMESTAMP
+        fromUid:MY_UID,fromName:ME.username,toUid:challengeTargetUid,toName:challengeTargetName,
+        hostUid:MY_UID,settings,status:'pending',createdAt:firebase.database.ServerValue.TIMESTAMP
     });
     sendNotif(challengeTargetUid,'challenge', `${ME.username} challenged you to a ${settings.qcount}-question ${settings.subjects.join('/')} duel!`, {challengeId:cRef.key});
     toast('Challenge sent to '+challengeTargetName+'!');
     closeModal('challengeModal');
-    // Listen for this specific challenge's resolution so the challenger auto-joins the match
-    mdb.ref('mp_challenges/'+cRef.key).on('value', snap=>{
-        let c=snap.val();if(!c)return;
-        if(c.status==='accepted' && c.matchId){
-            mdb.ref('mp_challenges/'+cRef.key).off('value');
-            joinExistingMatch(c.matchId, c.roomId);
-        }else if(c.status==='rejected'){
-            mdb.ref('mp_challenges/'+cRef.key).off('value');
-            toast(challengeTargetName+' declined your challenge.');
-        }
-    });
+    attachOutgoingChallengeListener();
 }
 
 function attachIncomingChallengeListener(){
@@ -4308,28 +4363,47 @@ async function respondChallenge(accept){
     let id=pendingIncomingChallengeId;
     closeModal('incomingChallengeModal');
     if(!id)return;
-    let snap=await mdb.ref('mp_challenges/'+id).get();
-    let c=snap.val();if(!c)return;
+    const challengeRef=mdb.ref('mp_challenges/'+id);
+    const snap=await challengeRef.get();
+    const c=snap.val();if(!c)return;
     if(!accept){
-        await mdb.ref('mp_challenges/'+id+'/status').set('rejected');
+        await challengeRef.update({status:'rejected',rejectedAt:firebase.database.ServerValue.TIMESTAMP});
         sendNotif(c.fromUid,'challenge_rejected', `${ME.username} declined your challenge.`);
         toast('Challenge declined.');
         return;
     }
-    toast('Setting up your match…');
-    let roomId=mdb.ref('mp_rooms').push().key;
-    if(!(await ensureNoOtherActiveRoom(roomId)))return;
-    let players={};
-    players[c.fromUid]={name:c.fromName,ready:true,team:'A',uid:c.fromUid};
-    players[MY_UID]={name:ME.username,ready:true,team:'B',uid:MY_UID};
-    await mdb.ref('mp_rooms/'+roomId).set({
-        hostUid:c.fromUid, hostName:c.fromName, type:'challenge', visibility:'private',
-        settings:c.settings, teamMode:false, maxPlayers:2, powerups:true,
-        status:'starting', players, createdAt:firebase.database.ServerValue.TIMESTAMP, lastActivityAt:firebase.database.ServerValue.TIMESTAMP
+
+    // The original challenger owns the host device. The accepting friend only
+    // accepts and waits; question generation and match creation run on sender.
+    await challengeRef.update({
+        status:'accepted',acceptedBy:MY_UID,acceptedAt:firebase.database.ServerValue.TIMESTAMP
     });
-    let matchId=await beginMatchForRoom(roomId, c.settings, [{uid:c.fromUid,name:c.fromName,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}]);
-    await mdb.ref('mp_challenges/'+id).update({status:'accepted', matchId, roomId});
-    joinExistingMatch(matchId, roomId);
+    sendNotif(c.fromUid,'challenge_accepted',`${ME.username} accepted your challenge. Your device is preparing the match.`);
+    toast('Challenge accepted — waiting for '+(c.fromName||'the challenger')+' to host…');
+
+    let completed=false;
+    const finish=()=>{
+        if(completed)return;
+        completed=true;
+        challengeRef.off('value',watch);
+    };
+    const watch=challengeSnap=>{
+        const latest=challengeSnap.val();
+        if(!latest)return;
+        if(latest.status==='ready' && latest.matchId && latest.roomId){
+            finish();
+            joinExistingMatch(latest.matchId,latest.roomId);
+        }else if(latest.hostState==='failed'){
+            finish();
+            toast('The challenger could not host the match. Ask them to reopen Multiplayer and retry.');
+        }
+    };
+    challengeRef.on('value',watch);
+    setTimeout(()=>{
+        if(completed)return;
+        finish();
+        toast('Still waiting for the challenger’s device to finish preparing the match.');
+    },60000);
 }
 
 // ============================================================================================
