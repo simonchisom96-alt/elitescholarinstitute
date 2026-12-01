@@ -5976,7 +5976,7 @@ async function runQuickMatchSearch(){
             (async()=>{
                 if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function')
                     throw new Error('Google question history is unavailable.');
-                return window.ESIAccount.getAnsweredQuestionIds();
+                return window.ESIAccount.getAnsweredQuestionIds({syncQueue:false});
             })()
         ]);
         if(!preflight[1])return;
