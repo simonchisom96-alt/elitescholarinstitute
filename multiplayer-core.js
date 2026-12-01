@@ -6819,7 +6819,8 @@ function renderMatchScreen(matchId, m){
     let keyEntryForFlag = m.answerKey && m.answerKey[qIdx];
     matchLocalState.currentQData={subject:q.subject, q:q.q, options:q.options, answer:keyEntryForFlag?keyEntryForFlag.answer:undefined, explanation:keyEntryForFlag?keyEntryForFlag.explanation:''};
     let flagBtn=$('mFlagBtn'); if(flagBtn) flagBtn.classList.toggle('flagged', isMatchQFlagged(q));
-    let myLocked=m.answers && m.answers[qIdx] && m.answers[qIdx][MY_UID];
+    let myLocked=(m.answers && m.answers[qIdx] && m.answers[qIdx][MY_UID]) ||
+        ((matchLocalState.myLocked&&matchLocalState.myLocked[qIdx]) ? {selected:(matchLocalState.selectedAnswers||{})[qIdx]} : null);
     let keyEntry = m.answerKey && m.answerKey[qIdx]; // only populated by Firebase once reveal===true
     let hidden50=matchLocalState.hidden50 && matchLocalState.hidden50[qIdx];
     let draftAnswer=matchLocalState.selectedAnswers && matchLocalState.selectedAnswers[qIdx];
@@ -7020,7 +7021,7 @@ async function lockAnswer(selectedIdx){
             selected:selectedIdx,ts:firebase.database.ServerValue.TIMESTAMP
         });
         matchLocalState.myLocked=matchLocalState.myLocked||{};
-        matchLocalState.myLocked[qIdx]=true;
+        matchLocalState.myLocked[qIdx]={selected:selectedIdx};
         if(selectedIdx>=0)playSfx('click');
         if(selectedIdx>=0 && currentQuestion && window.ESIAccount && typeof window.ESIAccount.recordAnsweredQuestionIds==='function'){
             // The match answer is the latency-critical write. Account history sync follows
