@@ -3218,13 +3218,11 @@ function setupPresence(uid){
 
 async function initAfterAuth(uid){
     MY_UID=uid;
-    // Presence and room cleanup are background work: neither should hold the
-    // Arena splash while the player's profile is being loaded.
+    // Presence, cleanup and account-history restoration are deliberately kept off
+    // the critical path to entering the Arena.
     setupPresence(uid);
     setTimeout(()=>cleanupInactiveRooms().catch(error=>console.warn('[RoomExpiry] deferred cleanup failed',error)),2500);
 
-    // Flag restoration is useful, but account-wide sync can be slow on mobile
-    // networks. Run it in the background so it cannot delay Arena entry.
     Promise.resolve().then(async()=>{
         try{
             const cloudFlagSnap=await mdb.ref('mp_users/'+uid+'/flaggedQuestions').get();
@@ -3234,7 +3232,7 @@ async function initAfterAuth(uid){
             saveFlagged(Array.from(mergedFlags.values()));
             if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
                 await window.ESIAccount.syncSinglePlayerData().catch(syncError=>
-                    console.warn('[Multiplayer] restored flags account sync deferred',syncError)
+                    console.warn('[Multiplayer] account sync deferred',syncError)
                 );
             }
         }catch(error){
@@ -3243,37 +3241,36 @@ async function initAfterAuth(uid){
     });
 
     let snap;
+    let profileTimeout;
     try{
-        snap=await mdb.ref('mp_users/'+uid).get();
+        // A single profile read is enough to enter. Username ownership is reserved
+        // transactionally when profiles are created/renamed, so re-reading that
+        // reservation on every launch only adds a second serial network round-trip.
+        snap=await Promise.race([
+            mdb.ref('mp_users/'+uid).get(),
+            new Promise((_,reject)=>{profileTimeout=setTimeout(()=>reject(new Error('Arena profile request timed out')),12000);})
+        ]);
     }catch(error){
         console.error('[Multiplayer] profile load failed:',error);
         showLoadingRetry();
         return;
+    }finally{
+        if(profileTimeout)clearTimeout(profileTimeout);
     }
-    let splash=$('loadingSplash'); if(splash) splash.style.display='none';
+
+    const splash=$('loadingSplash');
+    if(splash)splash.style.display='none';
     if(snap.exists()){
         ME=snap.val();ME.uid=uid;
         const savedName=String(ME.username||'').trim();
         const savedLower=String(ME.usernameLower||savedName).trim().toLowerCase();
-        let reservation=null;
-        try{
-            const nameSnap=savedLower?await mdb.ref('mp_usernames/'+savedLower).get():null;
-            reservation=nameSnap&&nameSnap.exists()?nameSnap.val():null;
-        }catch(error){
-            console.warn('[MP identity] username ownership check failed:',error&&error.message);
-        }
-        if(savedLower && reservation===uid){
+        if(savedName.length>=3 && savedLower){
             onProfileReady();
             checkDailyStreak();
         }else{
             const input=$('mpNameInput');
             if(input)input.value=savedName;
             $('nameModal').classList.add('active');
-            const err=$('mpNameErr');
-            if(err){
-                err.style.display='block';
-                err.textContent='Confirm your unique username. If another account owns it, choose an available one.';
-            }
         }
     }else{
         $('nameModal').classList.add('active');
@@ -9581,16 +9578,34 @@ function renderRRTable(t){
 // Users never see technical detail here — no error codes, hostnames, or backend/console talk.
 // Anything a developer needs to actually debug a connection problem goes to console.error only,
 // which is invisible to a normal user unless they deliberately open devtools.
-mauth.onAuthStateChanged(user=>{
+let mpAuthInitUid=null;
+let mpAnonymousSignInPromise=null;
+function handleMultiplayerAuthState(user){
     if(user){
-        initAfterAuth(user.uid);
-    }else{
-        mauth.signInAnonymously().catch(e=>{
-            console.error('[Auth] anonymous sign-in failed:', e);
+        if(mpAuthInitUid===user.uid)return;
+        mpAuthInitUid=user.uid;
+        initAfterAuth(user.uid).catch(error=>{
+            console.error('[Auth] Arena initialization failed:',error);
             showLoadingRetry();
         });
+        return;
     }
-});
+    // If the SDK has already restored a user, prefer it immediately instead of
+    // waiting for the queued observer callback.
+    if(mauth.currentUser){
+        handleMultiplayerAuthState(mauth.currentUser);
+        return;
+    }
+    // Share one anonymous sign-in attempt; multiple ESI startup paths can observe
+    // the same fresh auth session during page boot.
+    if(mpAnonymousSignInPromise)return;
+    mpAnonymousSignInPromise=mauth.signInAnonymously().catch(error=>{
+        console.error('[Auth] anonymous sign-in failed:',error);
+        showLoadingRetry();
+    }).finally(()=>{mpAnonymousSignInPromise=null;});
+}
+if(mauth.currentUser)handleMultiplayerAuthState(mauth.currentUser);
+mauth.onAuthStateChanged(handleMultiplayerAuthState);
 
 function showLoadingRetry(){
     let txt=$('loadingSplashText'), btn=$('loadingRetryBtn');
