@@ -6822,18 +6822,23 @@ function renderMatchScreen(matchId, m){
     let myLocked=m.answers && m.answers[qIdx] && m.answers[qIdx][MY_UID];
     let keyEntry = m.answerKey && m.answerKey[qIdx]; // only populated by Firebase once reveal===true
     let hidden50=matchLocalState.hidden50 && matchLocalState.hidden50[qIdx];
+    let draftAnswer=matchLocalState.selectedAnswers && matchLocalState.selectedAnswers[qIdx];
+    let answerPending=!!(matchLocalState.submittingAnswers && matchLocalState.submittingAnswers[qIdx]);
     $('mOpts').innerHTML=q.options.map((opt,oi)=>{
         let cls='opt-btn';
-        if(myLocked && myLocked.selected===oi) cls+=' picked';
+        if((myLocked && myLocked.selected===oi) || (!myLocked && draftAnswer===oi)) cls+=' picked';
         if(myLocked && keyEntry){
             if(oi===keyEntry.answer) cls+=' correct';
             else if(myLocked.selected===oi) cls+=' wrong';
         }
         if(hidden50 && hidden50.includes(oi) && !(myLocked)) cls+=' dim';
-        let clickable = !myLocked && !isSpectating;
+        let clickable = !myLocked && !answerPending && !isSpectating;
         if(isSpectating && keyEntry && oi===keyEntry.answer) cls+=' correct';
-        return `<button class="${cls}" ${clickable?`onclick="lockAnswer(${oi})"`:'disabled'}>${String.fromCharCode(65+oi)}. ${esc(opt)}</button>`;
+        return `<button class="${cls}" ${clickable?`onclick="selectMatchAnswer(${oi})"`:'disabled'}>${String.fromCharCode(65+oi)}. ${esc(opt)}</button>`;
     }).join('');
+    if(!myLocked && !isSpectating){
+        $('mOpts').innerHTML+=`<button id="mConfirmAnswer" class="btn btn-gold" style="width:100%;margin-top:10px" onclick="confirmMatchAnswer()" ${draftAnswer===undefined || answerPending?'disabled':''}>${answerPending?'Submitting…':'Confirm Answer'}</button>`;
+    }
     if(myLocked && keyEntry && keyEntry.explanation && m.showExplanations!==false){
         $('mOpts').innerHTML+=`<div style="margin-top:8px;padding:8px;background:var(--card2);border:1px solid var(--border);border-radius:7px;font-size:9.5px;color:var(--muted);line-height:1.4">${esc(keyEntry.explanation)}</div>`;
     }
@@ -6964,44 +6969,73 @@ function startOrUpdateTimer(matchId, m, qIdx){
             clearInterval(matchLocalState.timerHandle);
             if(isSpectating)return;
             let myLocked=m.answers && m.answers[qIdx] && m.answers[qIdx][MY_UID];
-            if(!myLocked) lockAnswer(-1);
+            if(!myLocked){
+                const draft=(matchLocalState.selectedAnswers||{})[qIdx];
+                lockAnswer(Number.isInteger(draft)?draft:-1);
+            }
         }
     };
     tick();
     matchLocalState.timerHandle=setInterval(tick,500);
 }
 
+function selectMatchAnswer(selectedIdx){
+    const qIdx=matchLocalState.lastQIdx;
+    if(!currentMatchId || qIdx<0 || isSpectating || !Number.isInteger(selectedIdx) || selectedIdx<0 || selectedIdx>3)return;
+    const serverAnswer=lastMatchSnapshot && lastMatchSnapshot.answers && lastMatchSnapshot.answers[qIdx] && lastMatchSnapshot.answers[qIdx][MY_UID];
+    if(serverAnswer || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
+    matchLocalState.selectedAnswers=matchLocalState.selectedAnswers||{};
+    matchLocalState.selectedAnswers[qIdx]=selectedIdx;
+    document.querySelectorAll('#mOpts .opt-btn').forEach((button,index)=>{
+        button.classList.toggle('picked',index===selectedIdx);
+    });
+    const confirm=$('mConfirmAnswer');
+    if(confirm){confirm.disabled=false;confirm.textContent='Confirm Answer';}
+}
+function confirmMatchAnswer(){
+    const qIdx=matchLocalState.lastQIdx;
+    const selected=(matchLocalState.selectedAnswers||{})[qIdx];
+    if(!Number.isInteger(selected))return;
+    return lockAnswer(selected);
+}
 async function lockAnswer(selectedIdx){
-    if(!currentMatchId)return;
+    if(!currentMatchId || isSpectating)return;
     if(currentRoomId)touchRoomActivity(currentRoomId);
-    let qIdx=matchLocalState.lastQIdx;
+    const qIdx=matchLocalState.lastQIdx;
     if(qIdx<0)return;
-    if(matchLocalState.myLocked[qIdx])return;
-    // Save a submitted answer to the same Gmail ledger used by Single Player.
-    // Do this before locking the match response so a cloud failure cannot silently
-    // leave the question eligible for the student's next match.
-    if(selectedIdx>=0 && !isSpectating){
-        const currentQuestion=matchLocalState.currentQData;
-        if(!currentQuestion || !currentQuestion.q ||
-           !window.ESIAccount || typeof window.ESIAccount.recordAnsweredQuestionIds!=='function'){
-            toast('Your Google question history is unavailable. Your answer was not submitted.');
-            return;
-        }
-        try{
-            await window.ESIAccount.recordAnsweredQuestionIds(hashQ(currentQuestion.q));
-        }catch(error){
-            console.warn('[QuestionUniqueness] Multiplayer answer history save failed:',error);
-            toast('Could not save this answer to your Google account. Reconnect and try again.');
-            return;
-        }
+    const serverAnswer=lastMatchSnapshot && lastMatchSnapshot.answers && lastMatchSnapshot.answers[qIdx] && lastMatchSnapshot.answers[qIdx][MY_UID];
+    if(serverAnswer || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
+    const currentQuestion=matchLocalState.currentQData;
+    if(selectedIdx>=0 && (!currentQuestion || !currentQuestion.q)){
+        toast('The current question is not ready yet. Please try again.');
+        return;
     }
-    matchLocalState.myLocked[qIdx]=true;
-    if(selectedIdx>=0 && !isSpectating) playSfx('click');
+    matchLocalState.submittingAnswers=matchLocalState.submittingAnswers||{};
+    matchLocalState.submittingAnswers[qIdx]=true;
+    const confirm=$('mConfirmAnswer');
+    if(confirm){confirm.disabled=true;confirm.textContent='Submitting…';}
+    document.querySelectorAll('#mOpts .opt-btn').forEach(button=>button.disabled=true);
     try{
         await mdb.ref(`mp_matches/${currentMatchId}/answers/${qIdx}/${MY_UID}`).set({
-            selected:selectedIdx, ts:firebase.database.ServerValue.TIMESTAMP
+            selected:selectedIdx,ts:firebase.database.ServerValue.TIMESTAMP
         });
-    }catch(e){ console.warn('[Match] lock answer failed', e); }
+        matchLocalState.myLocked=matchLocalState.myLocked||{};
+        matchLocalState.myLocked[qIdx]=true;
+        if(selectedIdx>=0)playSfx('click');
+        if(selectedIdx>=0 && currentQuestion && window.ESIAccount && typeof window.ESIAccount.recordAnsweredQuestionIds==='function'){
+            // The match answer is the latency-critical write. Account history sync follows
+            // in the background so a slow cross-device backup cannot delay answer delivery.
+            Promise.resolve().then(()=>window.ESIAccount.recordAnsweredQuestionIds(hashQ(currentQuestion.q)))
+                .catch(error=>console.warn('[QuestionUniqueness] deferred Multiplayer history sync failed:',error));
+        }
+    }catch(error){
+        console.warn('[Match] answer submission failed:',error);
+        toast('Answer was not submitted. Check your connection and tap Confirm Answer again.');
+        document.querySelectorAll('#mOpts .opt-btn').forEach(button=>button.disabled=false);
+        if(confirm){confirm.disabled=!Number.isInteger((matchLocalState.selectedAnswers||{})[qIdx]);confirm.textContent='Confirm Answer';}
+    }finally{
+        delete matchLocalState.submittingAnswers[qIdx];
+    }
 }
 
 // Runs on every snapshot: (1) flips reveal once everyone's answered, (2) once THIS device can
