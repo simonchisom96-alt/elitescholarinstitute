@@ -3251,13 +3251,16 @@ async function initAfterAuth(uid){
             new Promise((_,reject)=>{profileTimeout=setTimeout(()=>reject(new Error('Arena profile request timed out')),12000);})
         ]);
     }catch(error){
-        console.error('[Multiplayer] profile load failed:',error);
-        showLoadingRetry();
+        if(MY_UID===uid){
+            console.error('[Multiplayer] profile load failed:',error);
+            showLoadingRetry();
+        }
         return;
     }finally{
         if(profileTimeout)clearTimeout(profileTimeout);
     }
 
+    if(MY_UID!==uid)return; // Ignore a stale response if the signed-in identity changed mid-load.
     const splash=$('loadingSplash');
     if(splash)splash.style.display='none';
     if(snap.exists()){
