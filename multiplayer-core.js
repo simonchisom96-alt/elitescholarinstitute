@@ -3216,13 +3216,39 @@ function setupPresence(uid){
     });
 }
 
+const MP_PROFILE_CACHE_PREFIX='esi_mp_profile_cache_v1_';
+function readCachedMPProfile(uid){
+    try{
+        const raw=localStorage.getItem(MP_PROFILE_CACHE_PREFIX+uid);
+        if(!raw)return null;
+        const profile=JSON.parse(raw);
+        if(!profile || profile.uid!==uid || String(profile.username||'').trim().length<3)return null;
+        return profile;
+    }catch(error){return null;}
+}
+function cacheMPProfile(){
+    if(!MY_UID || !ME || ME.uid!==MY_UID || String(ME.username||'').trim().length<3)return;
+    try{localStorage.setItem(MP_PROFILE_CACHE_PREFIX+MY_UID,JSON.stringify(ME));}
+    catch(error){console.warn('[Multiplayer] local profile cache unavailable:',error);}
+}
 async function initAfterAuth(uid){
     MY_UID=uid;
-    // Presence, cleanup and account-history restoration are deliberately kept off
-    // the critical path to entering the Arena.
+    // Reuse the last confirmed profile immediately, then reconcile it with Firebase.
+    // This removes the profile network round-trip from repeat-launch startup without
+    // making cached data authoritative for account identity or match writes.
+    let uiStarted=false;
+    const cachedProfile=readCachedMPProfile(uid);
+    if(cachedProfile){
+        ME=cachedProfile;
+        const splash=$('loadingSplash');
+        if(splash)splash.style.display='none';
+        onProfileReady();
+        uiStarted=true;
+    }
+
+    // Presence, cleanup and account-history restoration stay off the critical path.
     setupPresence(uid);
     setTimeout(()=>cleanupInactiveRooms().catch(error=>console.warn('[RoomExpiry] deferred cleanup failed',error)),2500);
-
     Promise.resolve().then(async()=>{
         try{
             const cloudFlagSnap=await mdb.ref('mp_users/'+uid+'/flaggedQuestions').get();
@@ -3243,9 +3269,6 @@ async function initAfterAuth(uid){
     let snap;
     let profileTimeout;
     try{
-        // A single profile read is enough to enter. Username ownership is reserved
-        // transactionally when profiles are created/renamed, so re-reading that
-        // reservation on every launch only adds a second serial network round-trip.
         snap=await Promise.race([
             mdb.ref('mp_users/'+uid).get(),
             new Promise((_,reject)=>{profileTimeout=setTimeout(()=>reject(new Error('Arena profile request timed out')),12000);})
@@ -3253,14 +3276,14 @@ async function initAfterAuth(uid){
     }catch(error){
         if(MY_UID===uid){
             console.error('[Multiplayer] profile load failed:',error);
-            showLoadingRetry();
+            if(!uiStarted)showLoadingRetry();
         }
         return;
     }finally{
         if(profileTimeout)clearTimeout(profileTimeout);
     }
 
-    if(MY_UID!==uid)return; // Ignore a stale response if the signed-in identity changed mid-load.
+    if(MY_UID!==uid)return;
     const splash=$('loadingSplash');
     if(splash)splash.style.display='none';
     if(snap.exists()){
@@ -3268,7 +3291,15 @@ async function initAfterAuth(uid){
         const savedName=String(ME.username||'').trim();
         const savedLower=String(ME.usernameLower||savedName).trim().toLowerCase();
         if(savedName.length>=3 && savedLower){
-            onProfileReady();
+            cacheMPProfile();
+            if(uiStarted){
+                // Refresh the visible profile from Firebase without attaching duplicate listeners.
+                renderHubProfileHeader();
+                renderProfileScreen();
+            }else{
+                onProfileReady();
+                uiStarted=true;
+            }
             checkDailyStreak();
         }else{
             const input=$('mpNameInput');
@@ -3439,6 +3470,7 @@ function onProfileReady(){
 
 function renderHubProfileHeader(){
     if(!ME)return;
+    cacheMPProfile();
     $('myAvatar').textContent=ME.avatarEmoji||'🎓';
     $('myNameDisp').textContent=ME.username;
     $('myEloDisp').textContent=`ELO ${ME.elo} • ${ME.wins||0}W / ${ME.losses||0}L`;
