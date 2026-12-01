@@ -133,6 +133,7 @@
       'You are an independent examination-question auditor. You did NOT write these questions.',
       'Solve every item from its stem without trusting the supplied answer index or explanation.',
       'For calculations verify formula, substitution, arithmetic, units, precision and exact result.',
+      'For Mathematics, independently recompute the exact result and substitute candidate roots or solutions back into the original expression; reject any key whose option does not exactly match the verified result.',
       'Evaluate all four options individually; exactly one must match the independently derived answer.',
       'For conceptual questions verify the underlying subject fact and one unambiguous answer.',
       'Reject incomplete, ambiguous, unsupported, factually questionable, duplicate, inconsistent or unverifiable items.',
@@ -226,10 +227,16 @@
       if(repaired.length<failed.length){
         failed.slice(repaired.length).forEach(x=>pending.push({question:x.question,reason:'Replacement generation was incomplete'}));
       }
-      for(let i=0;i<replacements.length;i+=8){
-        const result=await reviewBatch(replacements.slice(i,i+8),(context||'ESI quiz question')+' — replacement audit round '+(round+1));
-        valid.push(...result.valid);
-        pending.push(...result.rejected);
+      const replacementTasks=[];
+      for(let i=0;i<replacements.length;i+=8)replacementTasks.push(replacements.slice(i,i+8));
+      for(let i=0;i<replacementTasks.length;i+=2){
+        const results=await Promise.all(replacementTasks.slice(i,i+2).map(batch=>
+          reviewBatch(batch,(context||'ESI quiz question')+' — replacement audit round '+(round+1))
+        ));
+        results.forEach(result=>{
+          valid.push(...result.valid);
+          pending.push(...result.rejected);
+        });
       }
     }
     return {valid,rejected:pending,complete:valid.length===input.length};
