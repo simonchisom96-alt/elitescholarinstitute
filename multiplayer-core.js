@@ -5955,12 +5955,11 @@ async function startQuickMatchSearch(){
     let ownAnsweredQuestionIds=[];
     try{
         const preflight=await Promise.all([
+            // One atomic cleanup/read: discard stale searches immediately, but
+            // preserve a genuinely paired match so it cannot be abandoned silently.
             myTicketRef.transaction(cur=>{
-                if(!cur)return;
-                if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
-                if(cur.status==='searching' && !cur.claimed)return null;
-                if(cur.status==='pairing' && cur.claimedBy===MY_UID)return null;
-                return cur;
+                if(cur && cur.status==='paired' && cur.roomId && cur.matchId)return cur;
+                return null;
             }),
             ensureNoOtherActiveRoom(),
             (async()=>{
@@ -5973,26 +5972,17 @@ async function startQuickMatchSearch(){
         ownAnsweredQuestionIds=preflight[2];
         // This status flag is advisory; don't make it a prerequisite for the queue.
         mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
-    }catch(error){
-        console.warn('[QuickMatch] parallel preflight failed',error);
-        $('qmSearchStatus').textContent='Could not start Quick Match. Check your connection and try again.';
-        toast('Quick Match could not finish its startup checks. Please try again.');
-        return;
-    }
-    if(startSequence!==qmStartSequence)return;
+        if(startSequence!==qmStartSequence)return;
 
-    try{
-        await myTicketRef.transaction(cur=>{
-            if(!cur)return;
-            if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
-            return null;
-        });
-        const previous=(await myTicketRef.once('value')).val();
+        // Reuse the transaction snapshot instead of issuing another transaction
+        // and a separate value read on every single Quick Match tap.
+        const previous=preflight[0] && preflight[0].snapshot ? preflight[0].snapshot.val() : null;
         if(previous && previous.status==='paired' && previous.roomId && previous.matchId){
             const [roomSnap,matchSnap]=await Promise.all([
                 mdb.ref('mp_rooms/'+previous.roomId).once('value'),
                 mdb.ref('mp_matches/'+previous.matchId).once('value')
             ]);
+            if(startSequence!==qmStartSequence)return;
             const previousMatch=matchSnap.val();
             if(roomSnap.exists() && previousMatch && previousMatch.state!=='ended'){
                 toast('Your previous search has already opened a match. Finish or leave that match before searching again.');
@@ -6002,12 +5992,11 @@ async function startQuickMatchSearch(){
                 if(cur && cur.roomId===previous.roomId && cur.matchId===previous.matchId)return null;
                 return;
             });
-        }else if(previous){
-            await myTicketRef.remove();
         }
     }catch(error){
-        console.warn('[QuickMatch] previous search cleanup failed',error);
-        toast('Could not clear the previous search. Please tap Search Again.');
+        console.warn('[QuickMatch] parallel preflight failed',error);
+        $('qmSearchStatus').textContent='Could not start Quick Match. Check your connection and try again.';
+        toast('Quick Match could not finish its startup checks. Please try again.');
         return;
     }
     if(startSequence!==qmStartSequence)return;
