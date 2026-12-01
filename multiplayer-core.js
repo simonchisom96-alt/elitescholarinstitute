@@ -5960,6 +5960,7 @@ async function runQuickMatchSearch(){
     // identity history and the room guard run concurrently instead of serially.
     const startSequence=++qmStartSequence;
     qmSearchGeneration++;
+    qmActiveSearchId=null;
     qmSearching=false;
     cleanupQuickMatchListeners();
     const myTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
