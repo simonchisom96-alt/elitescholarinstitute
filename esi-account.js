@@ -1303,20 +1303,30 @@
     }
     return user || auth.currentUser || null;
   }
-  async function getAnsweredQuestionIds() {
+  async function getAnsweredQuestionIds(options = {}) {
     const auth = getCentralAuth();
     if (!auth) return readLocalAnsweredIds(null);
     const user = await ensureCentralQuestionIdentity(auth);
-    const ids = new Set(readLocalAnsweredIds(user && user.uid));
+    const localIds = readLocalAnsweredIds(user && user.uid);
+    const ids = new Set(localIds);
     if (!user) return [...ids];
     try {
       const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
       const snap = await ref.get();
       const cloud = snap.val() || {};
-      if (Array.isArray(cloud)) cloud.forEach(id => { if (typeof id === 'string' && id) ids.add(id); });
-      else if (cloud && typeof cloud === 'object') Object.keys(cloud).forEach(id => { if (cloud[id]) ids.add(id); });
-      const allIds=[...ids];
-      if(allIds.length) await recordAnsweredQuestionIds(allIds);
+      const cloudIds = new Set();
+      if (Array.isArray(cloud)) cloud.forEach(id => { if (typeof id === 'string' && id) cloudIds.add(id); });
+      else if (cloud && typeof cloud === 'object') Object.keys(cloud).forEach(id => { if (cloud[id]) cloudIds.add(id); });
+      cloudIds.forEach(id => ids.add(id));
+
+      // Only upload records that exist locally but are missing in the shared cloud ledger.
+      // Do not rewrite a large, already-synchronized history on every Quick Match startup.
+      const localOnlyIds = localIds.filter(id => !cloudIds.has(id));
+      if (localOnlyIds.length) {
+        await recordAnsweredQuestionIds(localOnlyIds, { syncQueue: options.syncQueue !== false });
+      }
+      const allIds = [...ids];
+      try { localStorage.setItem(localAnsweredKey(user.uid), JSON.stringify(allIds)); } catch (_) {}
       return allIds;
     } catch (error) {
       if (!user.isAnonymous) throw error;
@@ -1324,7 +1334,7 @@
       return [...ids];
     }
   }
-  async function recordAnsweredQuestionIds(questionIds) {
+  async function recordAnsweredQuestionIds(questionIds, options = {}) {
     const ids = [...new Set((Array.isArray(questionIds) ? questionIds : [questionIds])
       .filter(id => typeof id === 'string' && id))];
     if (!ids.length) return true;
@@ -1343,10 +1353,13 @@
         return next;
       }, undefined, false);
       if (!transaction.committed) throw new Error('Answered-question history could not be saved.');
-      // If this account is currently searching for a Quick Match, update its ticket.
-      const ticketRef = auth.app.database().ref('mp_matchmaking_queue/' + user.uid);
-      const status = await ticketRef.child('status').get();
-      if (status.val() === 'searching') await ticketRef.child('answeredQuestionIds').set([...local]);
+      // Queue synchronization is unnecessary during Quick Match preflight because
+      // its ticket is published only after this shared history has been loaded.
+      if (options.syncQueue !== false) {
+        const ticketRef = auth.app.database().ref('mp_matchmaking_queue/' + user.uid);
+        const status = await ticketRef.child('status').get();
+        if (status.val() === 'searching') await ticketRef.child('answeredQuestionIds').set([...local]);
+      }
       return true;
     } catch (error) {
       if (!user.isAnonymous) throw error; // Google account must never silently lose cross-device protection
