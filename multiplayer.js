@@ -6,7 +6,7 @@
 (function(){
   const core = document.createElement('script');
   // Versioned URL forces clients with a stale cached loader/service-worker response to fetch the latest Arena startup fixes.
-  core.src = './multiplayer-core.js?v=20261201-arena-connect-fast-1';
+  core.src = './multiplayer-core.js?v=20261201-arena-profile-cache-2';
   core.onload = function(){
     window.isUnlocked = function(){ return true; };
 
