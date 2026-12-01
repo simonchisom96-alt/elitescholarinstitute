@@ -6466,6 +6466,7 @@ function joinExistingMatch(matchId, roomId, asSpectator){
     isSpectating=!!asSpectator;
     if(MY_UID && roomId){ const userRef=mdb.ref('mp_users/'+MY_UID); userRef.child('activeRoomId').set(roomId).catch(()=>{}); userRef.child('activeRooms/'+roomId+'/joinedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{}); }
     clearInterval(matchLocalState.claimWinInterval);
+    if(matchLocalState.answerCommitTimer)clearTimeout(matchLocalState.answerCommitTimer);
     matchLocalState={timerHandle:null, myLocked:{}, lastQIdx:-1, reactionsSeen:new Set(), oppOfflineSince:null};
     if(pendingBotContext && pendingBotContext.matchId===matchId){
         matchLocalState.botUid=pendingBotContext.botUid;
@@ -7016,10 +7017,25 @@ function selectMatchAnswer(selectedIdx){
     if(serverAnswer || (matchLocalState.myLocked&&matchLocalState.myLocked[qIdx]) || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
     matchLocalState.selectedAnswers=matchLocalState.selectedAnswers||{};
     matchLocalState.selectedAnswers[qIdx]=selectedIdx;
-    return lockAnswer(selectedIdx);
+    // Keep the no-confirm-button flow, but give the player a brief correction window.
+    // The latest tapped option is automatically submitted after the short debounce.
+    document.querySelectorAll('#mOpts .opt-btn').forEach((button,index)=>{
+        button.classList.toggle('picked',index===selectedIdx);
+        button.disabled=false;
+    });
+    if(matchLocalState.answerCommitTimer)clearTimeout(matchLocalState.answerCommitTimer);
+    const selectedMatchId=currentMatchId;
+    matchLocalState.answerCommitTimer=setTimeout(()=>{
+        if(currentMatchId!==selectedMatchId || matchLocalState.lastQIdx!==qIdx)return;
+        const latest=(matchLocalState.selectedAnswers||{})[qIdx];
+        delete matchLocalState.answerCommitTimer;
+        if(Number.isInteger(latest))lockAnswer(latest);
+    },650);
+    return true;
 }
 async function lockAnswer(selectedIdx){
     if(!currentMatchId || isSpectating)return;
+    if(matchLocalState.answerCommitTimer){clearTimeout(matchLocalState.answerCommitTimer);delete matchLocalState.answerCommitTimer;}
     if(currentRoomId)touchRoomActivity(currentRoomId);
     const qIdx=matchLocalState.lastQIdx;
     if(qIdx<0)return;
