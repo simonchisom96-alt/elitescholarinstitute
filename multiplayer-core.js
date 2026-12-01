@@ -6837,9 +6837,6 @@ function renderMatchScreen(matchId, m){
         if(isSpectating && keyEntry && oi===keyEntry.answer) cls+=' correct';
         return `<button class="${cls}" ${clickable?`onclick="selectMatchAnswer(${oi})"`:'disabled'}>${String.fromCharCode(65+oi)}. ${esc(opt)}</button>`;
     }).join('');
-    if(!myLocked && !isSpectating){
-        $('mOpts').innerHTML+=`<button id="mConfirmAnswer" class="btn btn-gold" style="width:100%;margin-top:10px" onclick="confirmMatchAnswer()" ${draftAnswer===undefined || answerPending?'disabled':''}>${answerPending?'Submitting…':'Confirm Answer'}</button>`;
-    }
     if(myLocked && keyEntry && keyEntry.explanation && m.showExplanations!==false){
         $('mOpts').innerHTML+=`<div style="margin-top:8px;padding:8px;background:var(--card2);border:1px solid var(--border);border-radius:7px;font-size:9.5px;color:var(--muted);line-height:1.4">${esc(keyEntry.explanation)}</div>`;
     }
@@ -6987,17 +6984,7 @@ function selectMatchAnswer(selectedIdx){
     if(serverAnswer || (matchLocalState.myLocked&&matchLocalState.myLocked[qIdx]) || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
     matchLocalState.selectedAnswers=matchLocalState.selectedAnswers||{};
     matchLocalState.selectedAnswers[qIdx]=selectedIdx;
-    document.querySelectorAll('#mOpts .opt-btn').forEach((button,index)=>{
-        button.classList.toggle('picked',index===selectedIdx);
-    });
-    const confirm=$('mConfirmAnswer');
-    if(confirm){confirm.disabled=false;confirm.textContent='Confirm Answer';}
-}
-function confirmMatchAnswer(){
-    const qIdx=matchLocalState.lastQIdx;
-    const selected=(matchLocalState.selectedAnswers||{})[qIdx];
-    if(!Number.isInteger(selected))return;
-    return lockAnswer(selected);
+    return lockAnswer(selectedIdx);
 }
 async function lockAnswer(selectedIdx){
     if(!currentMatchId || isSpectating)return;
@@ -7013,7 +7000,6 @@ async function lockAnswer(selectedIdx){
     }
     matchLocalState.submittingAnswers=matchLocalState.submittingAnswers||{};
     matchLocalState.submittingAnswers[qIdx]=true;
-    const confirm=$('mConfirmAnswer');
     if(confirm){confirm.disabled=true;confirm.textContent='Submitting…';}
     document.querySelectorAll('#mOpts .opt-btn').forEach(button=>button.disabled=true);
     try{
@@ -7031,9 +7017,8 @@ async function lockAnswer(selectedIdx){
         }
     }catch(error){
         console.warn('[Match] answer submission failed:',error);
-        toast('Answer was not submitted. Check your connection and tap Confirm Answer again.');
+        toast('Answer was not submitted. Check your connection and select an answer again.');
         document.querySelectorAll('#mOpts .opt-btn').forEach(button=>button.disabled=false);
-        if(confirm){confirm.disabled=!Number.isInteger((matchLocalState.selectedAnswers||{})[qIdx]);confirm.textContent='Confirm Answer';}
     }finally{
         delete matchLocalState.submittingAnswers[qIdx];
     }
