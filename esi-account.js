@@ -1323,10 +1323,17 @@
       // Do not rewrite a large, already-synchronized history on every Quick Match startup.
       const localOnlyIds = localIds.filter(id => !cloudIds.has(id));
       if (localOnlyIds.length) {
-        await recordAnsweredQuestionIds(localOnlyIds, { syncQueue: options.syncQueue !== false });
+        await recordAnsweredQuestionIds(localOnlyIds, { syncQueue: false });
       }
       const allIds = [...ids];
       try { localStorage.setItem(localAnsweredKey(user.uid), JSON.stringify(allIds)); } catch (_) {}
+      // Preserve the existing live-search ledger refresh for ordinary callers.
+      // Quick Match preflight opts out because its ticket has not been published yet.
+      if (options.syncQueue !== false) {
+        const ticketRef = auth.app.database().ref('mp_matchmaking_queue/' + user.uid);
+        const status = await ticketRef.child('status').get();
+        if (status.val() === 'searching') await ticketRef.child('answeredQuestionIds').set(allIds);
+      }
       return allIds;
     } catch (error) {
       if (!user.isAnonymous) throw error;
