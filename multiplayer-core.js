@@ -6983,7 +6983,7 @@ function selectMatchAnswer(selectedIdx){
     const qIdx=matchLocalState.lastQIdx;
     if(!currentMatchId || qIdx<0 || isSpectating || !Number.isInteger(selectedIdx) || selectedIdx<0 || selectedIdx>3)return;
     const serverAnswer=lastMatchSnapshot && lastMatchSnapshot.answers && lastMatchSnapshot.answers[qIdx] && lastMatchSnapshot.answers[qIdx][MY_UID];
-    if(serverAnswer || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
+    if(serverAnswer || (matchLocalState.myLocked&&matchLocalState.myLocked[qIdx]) || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
     matchLocalState.selectedAnswers=matchLocalState.selectedAnswers||{};
     matchLocalState.selectedAnswers[qIdx]=selectedIdx;
     document.querySelectorAll('#mOpts .opt-btn').forEach((button,index)=>{
@@ -7004,7 +7004,7 @@ async function lockAnswer(selectedIdx){
     const qIdx=matchLocalState.lastQIdx;
     if(qIdx<0)return;
     const serverAnswer=lastMatchSnapshot && lastMatchSnapshot.answers && lastMatchSnapshot.answers[qIdx] && lastMatchSnapshot.answers[qIdx][MY_UID];
-    if(serverAnswer || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
+    if(serverAnswer || (matchLocalState.myLocked&&matchLocalState.myLocked[qIdx]) || (matchLocalState.submittingAnswers&&matchLocalState.submittingAnswers[qIdx]))return;
     const currentQuestion=matchLocalState.currentQData;
     if(selectedIdx>=0 && (!currentQuestion || !currentQuestion.q)){
         toast('The current question is not ready yet. Please try again.');
