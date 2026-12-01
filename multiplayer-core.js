@@ -5934,6 +5934,8 @@ let qmQueueListenerOff=null;
 let qmTimeoutHandle=null;
 let qmSearchGeneration=0;
 let qmStartSequence=0;
+let qmStartPromise=null;
+let qmActiveSearchId=null;
 
 function openQuickMatchModal(){
     buildSubjectMini('qmSubjectMini','qm');
@@ -5941,7 +5943,18 @@ function openQuickMatchModal(){
     openModal('qmModal');
 }
 
-async function startQuickMatchSearch(){
+function startQuickMatchSearch(){
+    if(!ME || qmSearching || qmStartPromise)return qmStartPromise;
+    $('qmSearchStatus').innerHTML='🔎 Searching for an opponent... <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
+    qmStartPromise=runQuickMatchSearch().catch(error=>{
+        console.warn('[QuickMatch] unexpected startup failure',error);
+        qmSearching=false;
+        $('qmSearchStatus').textContent='Could not start Quick Match. Check your connection and try again.';
+    }).finally(()=>{qmStartPromise=null;});
+    return qmStartPromise;
+}
+
+async function runQuickMatchSearch(){
     if(!ME)return;
     // Start the visible search state synchronously on the tap. Network cleanup,
     // identity history and the room guard run concurrently instead of serially.
@@ -5949,8 +5962,6 @@ async function startQuickMatchSearch(){
     qmSearchGeneration++;
     qmSearching=false;
     cleanupQuickMatchListeners();
-    $('qmSearchStatus').innerHTML='🔎 Starting Quick Match… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
-
     const myTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
     let ownAnsweredQuestionIds=[];
     try{
@@ -5971,7 +5982,6 @@ async function startQuickMatchSearch(){
         if(!preflight[1])return;
         ownAnsweredQuestionIds=preflight[2];
         // This status flag is advisory; don't make it a prerequisite for the queue.
-        mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
         if(startSequence!==qmStartSequence)return;
 
         // Reuse the transaction snapshot instead of issuing another transaction
@@ -6002,6 +6012,7 @@ async function startQuickMatchSearch(){
     if(startSequence!==qmStartSequence)return;
 
     const searchId=mdb.ref('mp_matchmaking_queue').push().key;
+    qmActiveSearchId=searchId;
     const searchGeneration=++qmSearchGeneration;
     const isCurrentSearch=()=>qmSearching && qmSearchGeneration===searchGeneration && qmStartSequence===startSequence;
     const settings={
@@ -6080,9 +6091,9 @@ async function startQuickMatchSearch(){
 
     let queueCb=async snap=>{
         if(!isCurrentSearch())return;
-        const ownNow=(await myTicketRef.once('value')).val();
-        if(!isCurrentSearch() || !ownNow || ownNow.searchId!==searchId || ownNow.status!=='searching')return;
         const all=snap.val()||{};
+        const ownNow=all[MY_UID];
+        if(!isCurrentSearch() || !ownNow || ownNow.searchId!==searchId || ownNow.status!=='searching')return;
         const myFp=(window.ESITopics && settings.topics)?ESITopics.fingerprint(settings.subjects,settings.topics):'';
         let exact=Object.keys(all).filter(uid=>{
             const ticket=all[uid];
@@ -6120,8 +6131,8 @@ async function startQuickMatchSearch(){
                 }
                 return;
             });
-            const [targetNowSnap,ownNowSnap]=await Promise.all([targetTicketRef.once('value'),myTicketRef.once('value')]);
-            const targetNow=targetNowSnap.val(),ownCheck=ownNowSnap.val();
+            const ownNowSnap=await myTicketRef.once('value');
+            const targetNow=result.snapshot.val(),ownCheck=ownNowSnap.val();
             if(!isCurrentSearch() || !targetNow || targetNow.claimedBy!==MY_UID || targetNow.status!=='pairing' ||
                (targetNow.searchId||null)!==candidateSearchId || !ownCheck || ownCheck.searchId!==searchId || ownCheck.status!=='searching'){
                 await releaseClaim();return;
@@ -6179,16 +6190,23 @@ function cleanupQuickMatchListeners(){
 }
 
 async function cancelQuickMatchSearch(silent=false){
-    qmSearchGeneration++;qmSearching=false;cleanupQuickMatchListeners();
+    qmSearchGeneration++;qmStartSequence++;qmSearching=false;cleanupQuickMatchListeners();
+    const cancelSequence=qmStartSequence;
+    const cancelledSearchId=qmActiveSearchId;
+    qmActiveSearchId=null;
     if(MY_UID){
         const ticketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
         try{
-            await ticketRef.transaction(cur=>{
-                if(!cur)return;
-                if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
-                return null;
-            });
-            await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
+            if(cancelledSearchId){
+                await ticketRef.transaction(cur=>{
+                    if(!cur)return;
+                    if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
+                    if(cur.searchId===cancelledSearchId)return null;
+                    return cur;
+                });
+            }
+            if(qmStartSequence===cancelSequence)
+                await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
         }catch(error){
             console.warn('[QuickMatch] cancel failed',error);
             if(!silent)toast('Could not cancel the previous search yet. Please try again.');
