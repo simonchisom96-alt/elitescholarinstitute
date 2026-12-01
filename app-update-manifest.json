@@ -183,10 +183,10 @@
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
     "multiplayer.js": "ba42ed6389dd4e24e91b8c50939c5b8982b40d5e",
-    "multiplayer-core.js": "dd382b631abc82eb189e48e48b3eca164de85518",
+    "multiplayer-core.js": "c0e58e0ae30c9a248b24ddfb74dfb8ce6d59545f",
     "singleplay.js": "6eef1c7e96b85f77f2fa61c12b77668e6778709e",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
-    "esi-account.js": "3e4bbe178ee5cdd3bdbe0c5bc943158a0e9a7f13",
+    "esi-account.js": "497cfe7c28cf7fffd40814aa0078a3b3f2b90a93",
     "sw.js": "6e3708a15a01ff16387f7dbb5af1789a86bdbd09",
     "onesignal.js": "b07e7eff63d5876894e4951102e78c3083eb7872",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da"
