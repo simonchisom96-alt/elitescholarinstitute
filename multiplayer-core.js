@@ -5943,45 +5943,43 @@ function openQuickMatchModal(){
 
 async function startQuickMatchSearch(){
     if(!ME)return;
-    // A fresh Search tap supersedes the previous local search immediately.
-    // Invalidate its callbacks/timers before touching the shared queue so an
-    // older listener or timeout can never create a second match afterward.
+    // Start the visible search state synchronously on the tap. Network cleanup,
+    // identity history and the room guard run concurrently instead of serially.
     const startSequence=++qmStartSequence;
     qmSearchGeneration++;
     qmSearching=false;
     cleanupQuickMatchListeners();
+    $('qmSearchStatus').innerHTML='🔎 Starting Quick Match… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
 
     const myTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
-    try{
-        // Remove an unclaimed search (or a pairing claim initiated by this
-        // device) before checking active-room state. This prevents our own
-        // stale quick-match ticket from blocking the replacement search.
-        await myTicketRef.transaction(cur=>{
-            if(!cur)return;
-            if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
-            if(cur.status==='searching' && !cur.claimed)return null;
-            if(cur.status==='pairing' && cur.claimedBy===MY_UID)return null;
-            return cur;
-        });
-        await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
-    }catch(error){
-        console.warn('[QuickMatch] could not supersede previous search',error);
-        toast('Could not replace the previous search yet. Check your connection and try again.');
-        return;
-    }
-    if(startSequence!==qmStartSequence)return;
-    if(!(await ensureNoOtherActiveRoom()))return;
-    if(startSequence!==qmStartSequence)return;
-
     let ownAnsweredQuestionIds=[];
     try{
-        if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function') throw new Error('Google question history is unavailable.');
-        ownAnsweredQuestionIds=await window.ESIAccount.getAnsweredQuestionIds();
+        const preflight=await Promise.all([
+            myTicketRef.transaction(cur=>{
+                if(!cur)return;
+                if(cur.status==='paired' && cur.roomId && cur.matchId)return cur;
+                if(cur.status==='searching' && !cur.claimed)return null;
+                if(cur.status==='pairing' && cur.claimedBy===MY_UID)return null;
+                return cur;
+            }),
+            ensureNoOtherActiveRoom(),
+            (async()=>{
+                if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function')
+                    throw new Error('Google question history is unavailable.');
+                return window.ESIAccount.getAnsweredQuestionIds();
+            })()
+        ]);
+        if(!preflight[1])return;
+        ownAnsweredQuestionIds=preflight[2];
+        // This status flag is advisory; don't make it a prerequisite for the queue.
+        mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
     }catch(error){
-        console.warn('[QuickMatch] account question history could not be loaded:',error);
-        toast('Your question history could not be loaded. Check your connection and try again.');
+        console.warn('[QuickMatch] parallel preflight failed',error);
+        $('qmSearchStatus').textContent='Could not start Quick Match. Check your connection and try again.';
+        toast('Quick Match could not finish its startup checks. Please try again.');
         return;
     }
+    if(startSequence!==qmStartSequence)return;
 
     try{
         await myTicketRef.transaction(cur=>{
