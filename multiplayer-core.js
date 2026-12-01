@@ -7048,7 +7048,6 @@ async function lockAnswer(selectedIdx){
     }
     matchLocalState.submittingAnswers=matchLocalState.submittingAnswers||{};
     matchLocalState.submittingAnswers[qIdx]=true;
-    if(confirm){confirm.disabled=true;confirm.textContent='Submitting…';}
     document.querySelectorAll('#mOpts .opt-btn').forEach(button=>button.disabled=true);
     try{
         await mdb.ref(`mp_matches/${currentMatchId}/answers/${qIdx}/${MY_UID}`).set({
