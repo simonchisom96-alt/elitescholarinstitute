@@ -304,6 +304,24 @@
     return messages[code] || (error && error.message) || "We couldn't complete that request. Please try again.";
   }
 
+  async function offerGooglePasswordManagerSave(email, password) {
+    // Offer the successfully verified ESI email/password credential to the
+    // browser's password manager (for example, Google Password Manager in Chrome).
+    // OAuth/Continue with Google has no separate ESI password to save.
+    try {
+      if (!navigator.credentials || typeof window.PasswordCredential !== 'function') return;
+      const credential = new window.PasswordCredential({
+        id: String(email || '').trim().toLowerCase(),
+        password: String(password || ''),
+        name: 'Elite Scholar Institute'
+      });
+      await navigator.credentials.store(credential);
+    } catch (error) {
+      // Password-manager support varies by browser; never block sign-in.
+      console.info('[ESI Account] browser password-manager save was unavailable:', error);
+    }
+  }
+
   async function submitEmailForm() {
     const root = document.getElementById('esiGoogleAccount');
     const email = String(root.querySelector('#esiEmail').value || '').trim().toLowerCase();
@@ -386,6 +404,7 @@
       try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
       refreshUI(confirmedUser);
       lockPageScroll(false);
+      await offerGooglePasswordManagerSave(email, password);
       setStatus('Firebase confirmed your ESI account. You are now signed in.');
     } catch (error) {
       const code = error && error.code || 'unknown';
