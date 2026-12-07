@@ -195,7 +195,7 @@
           <button type="button" class="esi-text-link esi-forgot" hidden>Forgot password?</button>
           <button type="submit" class="esi-account-action esi-email-submit">CREATE MY ESI ACCOUNT</button>
         </form>
-        <button type="button" class="esi-account-action secondary esi-verify-check" hidden>I've verified my email</button>
+        
         <div class="esi-account-status" aria-live="polite">Preparing your ESI account…</div>
         <div class="esi-auth-divider">OR</div>
         <button class="esi-account-action esi-google-signin" type="button">
@@ -212,7 +212,10 @@
     root.querySelector('.esi-forgot').addEventListener('click', forgotPassword);
     const googleButton = root.querySelector('.esi-google-signin');
     if (googleButton) googleButton.addEventListener('click', signIn);
-    root.querySelector('.esi-verify-check').addEventListener('click', confirmEmailVerified);
+    window.addEventListener('focus', checkEmailVerificationAutomatically);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkEmailVerificationAutomatically();
+    });
     root.querySelector('.esi-continue').addEventListener('click', () => {
       dismissedThisPage = true;
       root.hidden = true;
@@ -306,8 +309,7 @@
       }
       if (!user.emailVerified) {
         await user.sendEmailVerification();
-        setStatus("We've sent a verification link to your email. Open it, then return here and tap ‘I've verified my email’. Check Spam/Junk too.");
-        root.querySelector('.esi-verify-check').hidden = false;
+        setStatus("We've sent a verification link to your email. Open it to verify your address. When you return, ESI will check automatically. Check Spam/Junk too.");
         root.querySelector('.esi-email-submit').disabled = false;
         root.querySelector('.esi-email-submit').textContent = 'RESEND VERIFICATION EMAIL';
         return;
@@ -327,25 +329,31 @@
     }
   }
 
-  async function confirmEmailVerified() {
+
+  let verificationCheckRunning = false;
+  async function checkEmailVerificationAutomatically() {
     const auth = getCentralAuth();
+    const user = auth && auth.currentUser;
+    if (!user || user.isAnonymous || user.emailVerified || verificationCheckRunning) return;
+    verificationCheckRunning = true;
     try {
-      if (!auth || !auth.currentUser) throw new Error('Sign in again to verify your email.');
-      await auth.currentUser.reload();
-      const user = auth.currentUser;
-      if (!user.emailVerified) return setStatus('Email verification has not been detected yet. Open the link in your inbox, then try again.');
-      const password = String(document.querySelector('#esiGoogleAccount #esiPassword').value || '');
-      if (password.length < 6) return setStatus('Enter your password again to finish setting up your account.');
-      const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
-      // Do not require the password to remain in the form after verification; the authenticated
-      // central session is already valid. Synchronize its identity to the other ESI projects.
-      await activateCentralIdentity(credential, auth);
-      dismissedThisPage = true;
-      refreshUI(user);
-      lockPageScroll(false);
-      setStatus('Email verified. Your ESI account is ready.');
+      await user.reload();
+      const refreshedUser = auth.currentUser;
+      if (refreshedUser && refreshedUser.emailVerified) {
+        const root = document.getElementById('esiGoogleAccount');
+        if (root) {
+          root.querySelector('#esiEmail').value = refreshedUser.email || '';
+          setAccountMode('login');
+          setStatus('Email verified successfully. Sign in with your password to finish connecting your ESI account.');
+          root.hidden = false;
+          dismissedThisPage = false;
+          lockPageScroll(true);
+        }
+      }
     } catch (error) {
-      setStatus(emailErrorMessage(error));
+      console.warn('[ESI Account] automatic email verification check failed', error);
+    } finally {
+      verificationCheckRunning = false;
     }
   }
 
