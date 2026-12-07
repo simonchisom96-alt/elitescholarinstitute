@@ -347,6 +347,31 @@
 #res .esi-review-btn{background:#20b968!important;color:#fff!important;border:0!important;border-radius:12px!important;min-height:48px;font-weight:800}
 @media(max-width:600px){#quiz.card{margin:8px 0!important}#quiz #op>div{border-radius:16px!important}#quiz #liveMetricsDeck{grid-template-columns:repeat(3,minmax(0,1fr))}#quiz .row .btn{flex:1 1 42%}}
 </style>
+<style id="esi-cbt-intense-polish">
+/* Premium CBT arrangement: clear hierarchy, fast scanning, exam-first focus. */
+body{background:radial-gradient(ellipse at 50% -18%,#173b66 0,#07172f 42%,#020818 78%)!important}
+header{background:rgba(4,20,47,.96)!important;border-bottom:1px solid rgba(212,173,84,.42)!important;box-shadow:0 10px 28px rgba(0,0,0,.2)!important;backdrop-filter:blur(14px)}
+#setup.card,#historyWrap.card{border:1px solid rgba(212,173,84,.38)!important;box-shadow:0 16px 42px rgba(0,0,0,.2)!important}
+#setup h2{display:flex;align-items:center;gap:9px;color:var(--text)!important}
+#setup h2:before{content:"";width:5px;height:20px;border-radius:8px;background:linear-gradient(#f5d477,#bd9137);display:inline-block}
+#quiz.card{position:relative;overflow:hidden}
+#quiz.card:before{content:"";position:absolute;left:0;top:0;width:100%;height:4px;background:linear-gradient(90deg,#d2ad54,#19a968,#d2ad54)}
+#quiz #qc{letter-spacing:.35px}
+#quiz #pal>*{border:1px solid #d5e0e8!important;min-width:34px;min-height:34px;font-weight:800!important}
+#quiz #qt{border:1px solid #e4eaf0!important;box-shadow:0 8px 24px rgba(15,23,42,.045)}
+#quiz #op>div{transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+#quiz #op>div:active{transform:scale(.99);box-shadow:0 5px 16px rgba(22,139,87,.12)}
+#quiz #ex{border-left:4px solid #20a968!important}
+#res .esi-result-score{background:linear-gradient(135deg,#eaf8ef,#f7fcf8)!important;border-color:#bfe7ce!important}
+#res .esi-result-stat{box-shadow:0 4px 14px rgba(15,23,42,.035)}
+#res .esi-result-subject{align-items:center}
+@media(max-width:600px){
+ #setup.card,#historyWrap.card{border-radius:16px!important}
+ #quiz.card,#res.card{border-radius:17px!important}
+ #quiz #pal{scrollbar-width:none}
+ #quiz #pal::-webkit-scrollbar{display:none}
+}
+</style>
 </head>
 <body>
     <header>
@@ -623,6 +648,6 @@ body * {
 
 <script src="./esi-account.js?v=20261207-register-google-hidden-2"></script>
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
-<script src="./singleplay.js?v=20261129-gmail-unique-6"></script>
+<script src="./singleplay.js?v=20261207-cbt-intense-polish-1"></script>
 </body>
 </html>
