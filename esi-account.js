@@ -1135,14 +1135,14 @@
       } else {
         root.hidden = false;
         lockPageScroll(true);
-        setStatus((user.email || label) + ' is saved. Continue with Google to refresh your ESI information.');
+        setStatus((user.email || label) + ' is securely connected to your ESI account.');
       }
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else if (user && user.isAnonymous) {
       root.hidden = false;
       lockPageScroll(true);
-      setStatus('Your current progress is using a temporary account. Connect Google to secure this identity.');
+      setStatus('Your progress is currently on a temporary account. Create an ESI account or sign in to secure it.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else {
@@ -1151,7 +1151,6 @@
       setStatus(user && !user.isAnonymous ? 'Please verify your email address to finish securing your ESI account.' : 'Create an ESI account or sign in with your email and password.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
-      signOutButton.style.display = 'none';
     }
   }
 
