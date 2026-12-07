@@ -1,8 +1,8 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2438';
+const CACHE_VERSION = 'esi-cache-36.2439';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
-  '/manifest.json', '/offline.html', '/app.js', '/downloader.js', '/onesignal.js',
+  '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/downloader.js', '/onesignal.js',
   '/Textbooks.html', '/uniben.html', '/crstextbook.html', '/literaturetextbook.html',
   '/postutme.html', '/buk.html', '/imsu.html', '/oou.html', '/eksu.html', '/esut.html',
   '/lautech.html', '/aaua.html', '/syllables.html', '/Grace.jpg', '/Chuka.jpg', '/325.jpg',
