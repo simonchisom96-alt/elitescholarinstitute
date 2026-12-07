@@ -318,6 +318,35 @@
     @media (max-width:360px) { #setup .row { grid-template-columns:1fr; } }
     </style>
 
+<style id="esi-cbt-reference-layout">
+/* ESI CBT 2026 — clean exam layout inspired by the supplied references */
+#quiz.card{background:#f8fafc!important;color:#111827!important;border:1px solid #dce3ec!important;border-radius:22px!important;padding:clamp(14px,3vw,24px)!important;box-shadow:0 18px 48px rgba(2,8,24,.16)!important}
+#quiz #qc{display:inline-flex;align-items:center;gap:7px;background:#e8f5ee;color:#176b45!important;padding:7px 11px;border-radius:9px;font-size:12px!important;font-weight:800!important}
+#quiz #tm{color:#0d2340!important;font-size:clamp(18px,4vw,25px)!important;font-variant-numeric:tabular-nums}
+#quiz #pr{background:linear-gradient(90deg,#19a968,#54d68d)!important}
+#quiz #liveMetricsDeck{background:#eef5f1;border:1px solid #d8e9df;border-radius:14px;padding:10px;margin:12px 0}
+#quiz #liveMetricsDeck .metric-box{background:transparent!important;color:#173c2c!important}
+#quiz #liveMetricsDeck val,#quiz #liveMetricsDeck lbl{color:#173c2c!important}
+#quiz #pal{display:flex;gap:7px!important;flex-wrap:nowrap!important;overflow-x:auto!important;max-height:none!important;padding:8px 0 12px!important;border-bottom:1px solid #e4e9ef}
+#quiz #pal>*{flex:0 0 auto!important;border-radius:999px!important}
+#quiz #qt{background:#fff;border:0!important;border-left:0!important;border-radius:14px;padding:16px!important;margin:15px 0!important;color:#111827!important;font-size:clamp(16px,3.8vw,20px)!important;line-height:1.65!important;font-weight:600!important}
+#quiz #op{display:grid;gap:10px;margin-top:12px}
+#quiz #op>div{background:#fff!important;border:1.5px solid #cbd5df!important;border-radius:999px!important;padding:14px 16px!important;color:#17212f!important;font-size:15px!important;line-height:1.45;min-height:54px;display:flex;align-items:center;box-shadow:0 2px 6px rgba(15,23,42,.04)}
+#quiz #op>div:active{border-color:#168b57!important;background:#f0faf4!important}
+#quiz #op>div b{color:#168b57!important}
+#quiz #ex{background:#eff8f2!important;border:1px solid #cce8d6!important;border-radius:14px!important;padding:16px!important;color:#263b30!important;font-size:14px!important;line-height:1.7!important}
+#quiz .row{gap:8px!important;flex-wrap:wrap}
+#quiz .row .btn{min-height:46px;border-radius:12px!important;font-size:13px!important}
+#res.card{background:#fff!important;color:#152033!important;border:1px solid #e0e7ef!important;border-radius:22px!important;padding:clamp(16px,4vw,26px)!important;box-shadow:0 18px 48px rgba(2,8,24,.12)!important}
+#res.card h2{color:#142b43!important;font-size:clamp(21px,5vw,28px)!important;text-align:left!important}
+#res .esi-result-score{background:#eff9f2;border:1px solid #ccebd7;border-radius:16px;padding:18px;margin:14px 0;color:#145c3b}
+#res .esi-result-score strong{font-size:clamp(34px,9vw,48px);line-height:1;color:#102b20}
+#res .esi-result-stat{background:#f4f7f8;border:1px solid #e1e8e7;border-radius:12px;padding:13px;color:#51616d;font-size:12px}
+#res .esi-result-stat b{display:block;color:#172b35;font-size:18px;margin-top:4px}
+#res .esi-result-subject{display:flex;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid #e8edf0;color:#354b56;font-size:13px}
+#res .esi-review-btn{background:#20b968!important;color:#fff!important;border:0!important;border-radius:12px!important;min-height:48px;font-weight:800}
+@media(max-width:600px){#quiz.card{margin:8px 0!important}#quiz #op>div{border-radius:16px!important}#quiz #liveMetricsDeck{grid-template-columns:repeat(3,minmax(0,1fr))}#quiz .row .btn{flex:1 1 42%}}
+</style>
 </head>
 <body>
     <header>
