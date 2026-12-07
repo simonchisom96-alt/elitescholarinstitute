@@ -1245,7 +1245,7 @@ async function sendEsiEmailBroadcast(data, notificationId){
     if(Array.isArray(data.quiz.options)) message += '\n\n' + data.quiz.options.map((v,i)=>String.fromCharCode(65+i)+'. '+v).join('\n');
     imageUrl = data.quiz.imageUrl || '';
   }
-  if(imageUrl && !/^https:\/\//i.test(imageUrl)) imageUrl = '';
+  if(imageUrl && !/^https:\/\//i.test(imageUrl)) imageUrl = await getPushImageUrl(imageUrl);
   try{
     const token = await auth.currentUser.getIdToken(true);
     const response = await fetch('https://us-central1-project-76067.cloudfunctions.net/sendEsiAnnouncement', {
