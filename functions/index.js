@@ -438,14 +438,14 @@ exports.sendEsiAnnouncement = onRequest(
         response.status(400).json({ error: "The announcement is too long." });
         return;
       }
-      if (imageUrl && !/^https:\\/\\//i.test(imageUrl)) {
+      if (imageUrl && !/^https:\/\/\//i.test(imageUrl)) {
         response.status(400).json({ error: "The image must use a public HTTPS URL." });
         return;
       }
       const link = rawLink.startsWith("/") && !rawLink.startsWith("//")
         ? ESI_PUBLIC_ORIGIN + rawLink
         : rawLink;
-      if (!/^https:\\/\\/elitescholarinstitute\\.pages\\.dev\\//i.test(link)) {
+      if (!/^https:\/\/elitescholarinstitute\.pages\.dev\//i.test(link)) {
         response.status(400).json({ error: "The announcement link must point to the official ESI website." });
         return;
       }
