@@ -217,6 +217,7 @@
     }));
     root.querySelector('#esiPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\D/g,'').slice(0,6); });
     root.querySelector('#esiConfirmPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\D/g,'').slice(0,6); });
+    setAccountMode('register');
   }
 
   let accountMode = 'register';
