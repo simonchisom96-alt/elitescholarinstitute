@@ -326,9 +326,10 @@
     if (accountMode === 'register' && password === email) return setStatus('Choose a password that is different from your email.');
     submit.disabled = true;
     submit.textContent = accountMode === 'login' ? 'SIGNING IN…' : 'CREATING ACCOUNT…';
+    let centralAuth = null;
     try {
       await ensureFirebaseSDK();
-      const centralAuth = getCentralAuth();
+      centralAuth = getCentralAuth();
       if (!centralAuth) throw new Error('The central ESI account service is unavailable.');
       await centralAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       const credential = firebase.auth.EmailAuthProvider.credential(email, password);
@@ -348,6 +349,13 @@
         }
       } else {
         user = await connectCredentialToProject(centralAuth, credential);
+      }
+      // Confirm the authenticated session with Firebase before opening the site.
+      await user.reload();
+      user = centralAuth.currentUser || user;
+      if (!user || !user.uid || !user.email ||
+          user.email.toLowerCase() !== email) {
+        throw new Error('Firebase could not confirm this account. Please try signing in again.');
       }
       if (!user.emailVerified) {
         await user.sendEmailVerification();
