@@ -769,6 +769,22 @@ function closeYourCustomModal() {
         @keyframes trophyGlow{0%,100%{box-shadow:0 0 4px 1px rgba(255,45,85,.7);opacity:1}50%{box-shadow:0 0 10px 4px rgba(255,45,85,1);opacity:.75}}
         .empty-hint{text-align:center;padding:22px 10px;color:var(--muted);font-size:11px}
     </style>
+<style id="esi-multiplayer-cbt-layout">
+/* ESI CBT 2026 — multiplayer arena question layout */
+#mQc{display:flex;align-items:center;gap:8px;color:#176b45!important;background:#e8f5ee;padding:8px 11px;border-radius:10px;font-size:12px!important;font-weight:800!important}
+#mTimer{font-size:clamp(18px,4vw,25px)!important;font-weight:900!important;font-variant-numeric:tabular-nums}
+#mProg{background:linear-gradient(90deg,#19a968,#54d68d)!important;border-radius:99px}
+#mQt{background:#fff!important;color:#111827!important;border:0!important;border-radius:15px!important;padding:17px!important;margin:14px 0!important;font-size:clamp(16px,3.8vw,20px)!important;line-height:1.65!important;font-weight:650!important;box-shadow:0 3px 14px rgba(15,23,42,.06)}
+#mOpts{display:grid!important;gap:10px!important}
+#mOpts .opt-btn{display:flex;align-items:center;text-align:left!important;width:100%!important;min-height:54px!important;padding:14px 16px!important;border:1.5px solid #cbd5df!important;border-radius:16px!important;background:#fff!important;color:#17212f!important;font-size:15px!important;line-height:1.5!important;font-weight:600!important;box-shadow:0 2px 6px rgba(15,23,42,.04)!important;transition:border-color .15s,background .15s,transform .15s}
+#mOpts .opt-btn.picked{border:2px solid #168b57!important;background:#effaf3!important;color:#145c3b!important}
+#mOpts .opt-btn.correct{border:2px solid #20a45f!important;background:#effaf3!important;color:#145c3b!important}
+#mOpts .opt-btn.wrong{border:2px solid #dc5555!important;background:#fff1f1!important;color:#922d2d!important}
+#mOpts .opt-btn.dim{opacity:.35!important}
+#mResultBanner{border-radius:12px!important;padding:12px!important;font-size:14px!important;font-weight:800!important}
+#soloReviewBody .opt-btn{width:100%;text-align:left;border-radius:15px;min-height:52px;padding:13px 15px;font-size:14px}
+@media(max-width:600px){#mOpts .opt-btn{border-radius:15px!important}#mQt{padding:15px!important}}
+</style>
 </head>
 <body>
     <div id="gateScreen">
