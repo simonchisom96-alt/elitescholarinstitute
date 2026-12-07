@@ -292,7 +292,7 @@
           user = (await centralAuth.createUserWithEmailAndPassword(email, password)).user;
         }
       } else {
-        user = (await centralAuth.signInWithEmailAndPassword(email, password)).user;
+        user = await connectCredentialToProject(centralAuth, credential);
       }
       if (!user.emailVerified) {
         if (accountMode === 'register') await user.sendEmailVerification();
