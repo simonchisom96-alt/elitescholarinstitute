@@ -349,7 +349,7 @@
       const auth = getCentralAuth();
       if (!auth) throw new Error('Please check your connection and try again.');
       await auth.sendPasswordResetEmail(email, { url: 'https://elitescholarinstitute.pages.dev/reset-password.html', handleCodeInApp: false });
-      setStatus('If this email is registered, a password-reset link has been sent. Check Inbox and Spam/Junk. If the address is registered, a password-reset link will arrive shortly. Check Inbox and Spam/Junk.');
+      setStatus('If this email is registered, a password-reset link has been sent. Check Inbox and Spam/Junk.');
     } catch (error) {
       setStatus(emailErrorMessage(error));
     }
