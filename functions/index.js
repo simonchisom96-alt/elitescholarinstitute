@@ -323,14 +323,25 @@ exports.cleanupInactiveRooms = onSchedule(
 // Uses Resend from a server-side Firebase Function. Never expose the API key
 // to browser code. Configure RESEND_API_KEY and ESI_FROM_EMAIL as Firebase
 // Functions secrets before enabling delivery.
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { getAuth } = require("firebase-admin/auth");
+
+// The notification/admin page authenticates against elite-notification, while
+// the student accounts live in project-76067. Verify the admin's ID token
+// against the notification project, then enumerate recipients in this
+// function's project (project-76067).
+const notificationAuthApp = initializeApp({ projectId: "elite-notification" }, "esi-notification-auth");
+const notificationAuth = getAuth(notificationAuthApp);
 
 const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
 const ESI_FROM_EMAIL = defineSecret("ESI_FROM_EMAIL");
 const ESI_ADMIN_EMAIL = "admin@elitescholarinstitute.app";
 const ESI_PUBLIC_ORIGIN = "https://elitescholarinstitute.pages.dev";
+const ESI_ALLOWED_ORIGINS = new Set([
+  ESI_PUBLIC_ORIGIN,
+  "https://appassets.androidplatform.net"
+]);
 
 function escapeEmailHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
@@ -376,76 +387,115 @@ async function sendResendEmail(apiKey, from, user, subject, html) {
 
 // Admin-only broadcast. Each recipient receives an individually addressed
 // email (no exposed recipient list), with a personalised greeting and link.
-exports.sendEsiAnnouncement = onCall(
+exports.sendEsiAnnouncement = onRequest(
   {
     region: "us-central1",
     timeoutSeconds: 540,
     memory: "512MiB",
     maxInstances: 1,
-    secrets: [RESEND_API_KEY, ESI_FROM_EMAIL]
+    secrets: [RESEND_API_KEY, ESI_FROM_EMAIL],
+    cors: Array.from(ESI_ALLOWED_ORIGINS)
   },
-  async request => {
-    const caller = request.auth;
-    if (!caller || !(caller.token.admin === true ||
-        String(caller.token.email || "").toLowerCase() === ESI_ADMIN_EMAIL)) {
-      throw new HttpsError("permission-denied", "Only an authorised ESI administrator can send announcements.");
+  async (request, response) => {
+    if (request.method !== "POST") {
+      response.set("Allow", "POST");
+      response.status(405).json({ error: "Method not allowed." });
+      return;
     }
 
-    const data = request.data || {};
-    const title = String(data.title || "").trim();
-    const message = String(data.message || "").trim();
-    const imageUrl = String(data.imageUrl || "").trim();
-    const rawLink = String(data.link || "/notification.html").trim();
-
-    if (!title || !message) throw new HttpsError("invalid-argument", "A title and message are required.");
-    if (title.length > 140 || message.length > 10000) throw new HttpsError("invalid-argument", "The announcement is too long.");
-    if (imageUrl && !/^https:\/\//i.test(imageUrl)) throw new HttpsError("invalid-argument", "The image must use a public HTTPS URL.");
-    const link = rawLink.startsWith("/") && !rawLink.startsWith("//")
-      ? ESI_PUBLIC_ORIGIN + rawLink
-      : rawLink;
-    if (!/^https:\/\/elitescholarinstitute\.pages\.dev\//i.test(link)) {
-      throw new HttpsError("invalid-argument", "The announcement link must point to the official ESI website.");
-    }
-
-    const apiKey = RESEND_API_KEY.value();
-    const from = ESI_FROM_EMAIL.value();
-    if (!apiKey || !from) throw new HttpsError("failed-precondition", "Email delivery is not configured. Add RESEND_API_KEY and ESI_FROM_EMAIL Firebase secrets.");
-    if (!/^[^<>]+<[^<>@\s]+@[^<>@\s]+>$/.test(from)) {
-      throw new HttpsError("failed-precondition", "ESI_FROM_EMAIL must look like Elite Scholar Institute <updates@your-verified-domain.com>.");
-    }
-
-    let pageToken;
-    let scanned = 0;
-    let sent = 0;
-    let skipped = 0;
-    const failures = [];
-    do {
-      const page = await getAuth().listUsers(1000, pageToken);
-      scanned += page.users.length;
-      const recipients = page.users.filter(user => user.email && user.disabled !== true);
-      skipped += page.users.length - recipients.length;
-
-      // Bounded concurrency protects the provider and keeps the function
-      // within its execution budget for large account directories.
-      for (let i = 0; i < recipients.length; i += 5) {
-        const group = recipients.slice(i, i + 5);
-        const results = await Promise.allSettled(group.map(user =>
-          sendResendEmail(apiKey, from, user, title, renderEsiAnnouncement({
-            title, message, imageUrl, link
-          }, user))
-        ));
-        results.forEach((result, index) => {
-          if (result.status === "fulfilled") sent++;
-          else if (failures.length < 25) failures.push({
-            email: group[index].email,
-            error: String(result.reason && result.reason.message || result.reason).slice(0, 300)
-          });
-        });
+    try {
+      const authorization = String(request.get("authorization") || "");
+      const match = authorization.match(/^Bearer\\s+(.+)$/i);
+      if (!match) {
+        response.status(401).json({ error: "Sign in as the ESI administrator first." });
+        return;
       }
-      pageToken = page.pageToken;
-    } while (pageToken);
 
-    logger.info("ESI admin email announcement completed", { scanned, sent, skipped, failed: scanned - skipped - sent });
-    return { ok: failures.length === 0, scanned, sent, skipped, failed: scanned - skipped - sent, failures };
+      let caller;
+      try {
+        caller = await notificationAuth.verifyIdToken(match[1], true);
+      } catch (_) {
+        response.status(401).json({ error: "Your admin session is invalid or expired. Sign in again." });
+        return;
+      }
+
+      if (String(caller.email || "").toLowerCase() !== ESI_ADMIN_EMAIL || caller.email_verified !== true) {
+        response.status(403).json({ error: "Only the verified ESI administrator can send announcements." });
+        return;
+      }
+
+      const data = request.body || {};
+      const title = String(data.title || "").trim();
+      const message = String(data.message || "").trim();
+      const imageUrl = String(data.imageUrl || "").trim();
+      const rawLink = String(data.link || "/notification.html").trim();
+
+      if (!title || !message) {
+        response.status(400).json({ error: "A title and message are required." });
+        return;
+      }
+      if (title.length > 140 || message.length > 10000) {
+        response.status(400).json({ error: "The announcement is too long." });
+        return;
+      }
+      if (imageUrl && !/^https:\\/\\//i.test(imageUrl)) {
+        response.status(400).json({ error: "The image must use a public HTTPS URL." });
+        return;
+      }
+      const link = rawLink.startsWith("/") && !rawLink.startsWith("//")
+        ? ESI_PUBLIC_ORIGIN + rawLink
+        : rawLink;
+      if (!/^https:\\/\\/elitescholarinstitute\\.pages\\.dev\\//i.test(link)) {
+        response.status(400).json({ error: "The announcement link must point to the official ESI website." });
+        return;
+      }
+
+      const apiKey = RESEND_API_KEY.value();
+      const from = ESI_FROM_EMAIL.value();
+      if (!apiKey || !from) {
+        response.status(503).json({ error: "Email delivery is not configured yet. Firebase secrets and deployment are still required." });
+        return;
+      }
+      if (!/^[^<>]+<[^<>@\\s]+@[^<>]+>$/.test(from)) {
+        response.status(503).json({ error: "ESI_FROM_EMAIL must use the verified sender format: Elite Scholar Institute <updates@your-domain.com>." });
+        return;
+      }
+
+      let pageToken;
+      let scanned = 0;
+      let sent = 0;
+      let skipped = 0;
+      const failures = [];
+      do {
+        const page = await getAuth().listUsers(1000, pageToken);
+        scanned += page.users.length;
+        const recipients = page.users.filter(user => user.email && user.disabled !== true);
+        skipped += page.users.length - recipients.length;
+
+        for (let i = 0; i < recipients.length; i += 5) {
+          const group = recipients.slice(i, i + 5);
+          const results = await Promise.allSettled(group.map(user =>
+            sendResendEmail(apiKey, from, user, title, renderEsiAnnouncement({
+              title, message, imageUrl, link
+            }, user))
+          ));
+          results.forEach((result, index) => {
+            if (result.status === "fulfilled") sent++;
+            else if (failures.length < 25) failures.push({
+              email: group[index].email,
+              error: String(result.reason && result.reason.message || result.reason).slice(0, 300)
+            });
+          });
+        }
+        pageToken = page.pageToken;
+      } while (pageToken);
+
+      const failed = scanned - skipped - sent;
+      logger.info("ESI admin email announcement completed", { scanned, sent, skipped, failed });
+      response.status(200).json({ ok: failed === 0, scanned, sent, skipped, failed, failures });
+    } catch (error) {
+      logger.error("ESI announcement delivery failed", error);
+      response.status(500).json({ error: "Email delivery failed. Check the Firebase function logs." });
+    }
   }
 );
