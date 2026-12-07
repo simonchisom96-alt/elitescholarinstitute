@@ -1247,12 +1247,19 @@ async function sendEsiEmailBroadcast(data, notificationId){
   }
   if(imageUrl && !/^https:\/\//i.test(imageUrl)) imageUrl = '';
   try{
-    const send = firebase.functions('us-central1').httpsCallable('sendEsiAnnouncement');
-    const result = await send({
-      title, message, imageUrl,
-      link: '/notification.html?open=' + encodeURIComponent(notificationId)
+    const token = await auth.currentUser.getIdToken(true);
+    const response = await fetch('https://us-central1-project-76067.cloudfunctions.net/sendEsiAnnouncement', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      credentials: 'omit',
+      cache: 'no-store',
+      body: JSON.stringify({
+        title, message, imageUrl,
+        link: '/notification.html?open=' + encodeURIComponent(notificationId)
+      })
     });
-    const dataOut = result && result.data || {};
+    const dataOut = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(dataOut.error || ('Email service returned HTTP ' + response.status));
     toast('Gmail announcement sent: '+(dataOut.sent || 0)+' recipients.', 'blue');
     if(dataOut.failed) console.warn('[ESI email broadcast failures]', dataOut.failures);
   }catch(error){
