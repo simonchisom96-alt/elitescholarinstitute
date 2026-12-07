@@ -177,16 +177,16 @@
         </div>
         <form class="esi-email-form" novalidate>
           <div class="esi-field">
-            <label for="esiEmail">Gmail / Email address</label>
+            <label for="esiEmail">Email address</label>
             <div class="esi-input-wrap"><input id="esiEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="Enter your email address" required></div>
           </div>
           <div class="esi-field">
-            <label for="esiPassword">Six-digit password</label>
-            <div class="esi-input-wrap"><input id="esiPassword" name="password" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" placeholder="Enter 6 digits" required><button type="button" class="esi-eye" data-eye="esiPassword" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+            <label for="esiPassword">Password (6+ characters)</label>
+            <div class="esi-input-wrap"><input id="esiPassword" name="password" type="password" autocomplete="new-password" inputmode="text" minlength="6" maxlength="128" placeholder="At least 6 characters" required><button type="button" class="esi-eye" data-eye="esiPassword" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           </div>
           <div class="esi-field esi-confirm-field">
-            <label for="esiConfirmPassword">Confirm six-digit password</label>
-            <div class="esi-input-wrap"><input id="esiConfirmPassword" name="confirmPassword" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" placeholder="Re-enter your 6 digits"><button type="button" class="esi-eye" data-eye="esiConfirmPassword" aria-label="Show confirm password"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+            <label for="esiConfirmPassword">Confirm password</label>
+            <div class="esi-input-wrap"><input id="esiConfirmPassword" name="confirmPassword" type="password" autocomplete="new-password" inputmode="text" minlength="6" maxlength="128" placeholder="Re-enter your password"><button type="button" class="esi-eye" data-eye="esiConfirmPassword" aria-label="Show confirm password"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           </div>
           <button type="button" class="esi-text-link esi-forgot" hidden>Forgot password?</button>
           <button type="submit" class="esi-account-action esi-email-submit">CREATE MY ESI ACCOUNT</button>
@@ -202,7 +202,8 @@
     root.querySelectorAll('.esi-tab').forEach(tab => tab.addEventListener('click', () => setAccountMode(tab.dataset.mode)));
     root.querySelector('.esi-email-form').addEventListener('submit', event => { event.preventDefault(); submitEmailForm(); });
     root.querySelector('.esi-forgot').addEventListener('click', forgotPassword);
-    root.querySelector('.esi-google-signin').addEventListener('click', signIn);
+    const googleButton = root.querySelector('.esi-google-signin');
+    if (googleButton) googleButton.remove();
     root.querySelector('.esi-verify-check').addEventListener('click', confirmEmailVerified);
     root.querySelector('.esi-continue').addEventListener('click', () => {
       dismissedThisPage = true;
@@ -215,8 +216,8 @@
       field.type = field.type === 'password' ? 'text' : 'password';
       button.setAttribute('aria-label', field.type === 'password' ? 'Show password' : 'Hide password');
     }));
-    root.querySelector('#esiPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\D/g,'').slice(0,6); });
-    root.querySelector('#esiConfirmPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\D/g,'').slice(0,6); });
+    root.querySelector('#esiPassword').addEventListener('input', event => { event.target.value = event.target.value.slice(0,128); });
+    root.querySelector('#esiConfirmPassword').addEventListener('input', event => { event.target.value = event.target.value.slice(0,128); });
     setAccountMode('register');
   }
 
@@ -236,18 +237,18 @@
   function emailErrorMessage(error) {
     const code = error && error.code || '';
     const messages = {
-      'auth/email-already-in-use':'An account already exists with this email. Please sign in instead.',
+      'auth/email-already-in-use':'An account already exists with this email. Choose Sign In.',
       'auth/invalid-email':'Enter a valid email address.',
-      'auth/weak-password':'Firebase rejected this password. Use exactly six digits as requested; a longer password is safer.',
+      'auth/weak-password':'Choose a stronger password with at least 6 characters.',
       'auth/wrong-password':'The email or password is incorrect.',
       'auth/invalid-credential':'The email or password is incorrect.',
       'auth/user-not-found':'The email or password is incorrect.',
       'auth/user-disabled':'This account has been disabled. Contact ESI support.',
       'auth/too-many-requests':'Too many attempts. Please wait a while and try again.',
       'auth/network-request-failed':'Network error. Check your internet connection and try again.',
-      'auth/operation-not-allowed':'Email/password sign-in is not enabled in Firebase Authentication yet.'
+      'auth/operation-not-allowed':'Account sign-in is temporarily unavailable. Please try again later.'
     };
-    return messages[code] || (error && error.message) || 'The account request could not be completed. Please try again.';
+    return messages[code] || (error && error.message) || 'We couldn't complete that request. Please try again.';
   }
 
   async function submitEmailForm() {
@@ -259,7 +260,7 @@
     const existingAuth = getCentralAuth();
     const pendingUser = existingAuth && existingAuth.currentUser;
     if (pendingUser && !pendingUser.isAnonymous && !pendingUser.emailVerified &&
-        pendingUser.email && pendingUser.email.toLowerCase() === email && /^\d{6}$/.test(password)) {
+        pendingUser.email && pendingUser.email.toLowerCase() === email && password.length >= 6) {
       try {
         await pendingUser.sendEmailVerification();
         setStatus('A fresh verification link has been sent. Open it in your email, then return and tap “I’ve verified my email”.');
@@ -267,7 +268,7 @@
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setStatus('Enter a valid email address.');
-    if (!/^\d{6}$/.test(password)) return setStatus('Your password must contain exactly six digits.');
+    if (password.length < 6) return setStatus('Your password must be at least 6 characters.');
     if (accountMode === 'register' && password !== confirm) return setStatus('The two passwords do not match.');
     if (accountMode === 'register' && password === email) return setStatus('Choose a password that is different from your email.');
     submit.disabled = true;
@@ -297,7 +298,7 @@
       }
       if (!user.emailVerified) {
         if (accountMode === 'register') await user.sendEmailVerification();
-        setStatus('Verify your email using the link Firebase sent you, then return here and tap “I’ve verified my email”. Check Spam/Junk too.');
+        setStatus('We've sent a verification link to your email. Open it, then return here and tap “I've verified my email”. Check Spam/Junk too.');
         root.querySelector('.esi-verify-check').hidden = false;
         root.querySelector('.esi-email-submit').disabled = false;
         root.querySelector('.esi-email-submit').textContent = 'RESEND VERIFICATION EMAIL';
@@ -326,7 +327,7 @@
       const user = auth.currentUser;
       if (!user.emailVerified) return setStatus('Email verification has not been detected yet. Open the link in your inbox, then try again.');
       const password = String(document.querySelector('#esiGoogleAccount #esiPassword').value || '');
-      if (!/^\d{6}$/.test(password)) return setStatus('Enter your six-digit password again, then tap “I’ve verified my email” to securely connect your other ESI records.');
+      if (password.length < 6) return setStatus('Enter your password again to finish setting up your account.');
       const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
       // Do not require the password to remain in the form after verification; the authenticated
       // central session is already valid. Synchronize its identity to the other ESI projects.
@@ -347,7 +348,7 @@
     try {
       const auth = getCentralAuth();
       await auth.sendPasswordResetEmail(email);
-      setStatus('If an ESI account exists for this address, Firebase has sent a password-reset link. Check Inbox and Spam/Junk. The email sender is configured in Firebase Authentication.');
+      setStatus('If this email is registered, a password-reset link has been sent. Check Inbox and Spam/Junk. If the address is registered, a password-reset link will arrive shortly. Check Inbox and Spam/Junk.');
     } catch (error) {
       setStatus(emailErrorMessage(error));
     }
