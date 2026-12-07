@@ -366,7 +366,23 @@
           user = (await centralAuth.createUserWithEmailAndPassword(email, password)).user;
         }
       } else {
-        user = await connectCredentialToProject(centralAuth, credential);
+        // Use Firebase's dedicated password sign-in operation for login.
+        // This avoids routing a password login through the generic credential
+        // bridge, while keeping registration/linking behavior unchanged.
+        const current = centralAuth.currentUser;
+        let legacy = null;
+        if (current && current.isAnonymous) {
+          legacy = await captureLegacyProfile(centralAuth);
+        }
+        const signedIn = await centralAuth.signInWithEmailAndPassword(email, password);
+        user = signedIn.user;
+        if (legacy) {
+          try { await restoreLegacyProfile(centralAuth, legacy); }
+          catch (migrationError) {
+            console.warn('[ESI Account] anonymous profile restore after email sign-in failed:', migrationError);
+            window.ESIAccount.legacyMigrationWarning = true;
+          }
+        }
       }
       // Confirm the authenticated session with Firebase before opening the site.
       await user.reload();
@@ -1180,6 +1196,11 @@
     if (!auth || !credential) return null;
     const current = auth.currentUser;
     if (current && !current.isAnonymous) {
+      // A direct email/password sign-in has already established this session.
+      // Avoid repeating signInWithCredential against the same app.
+      const hasPasswordProvider = Array.isArray(current.providerData) &&
+        current.providerData.some(item => item && item.providerId === 'password');
+      if (credential.providerId === 'password' && hasPasswordProvider) return current;
       const signed = await auth.signInWithCredential(credential);
       return signed.user;
     }
@@ -1253,7 +1274,19 @@
       soloApps = [soloApp];
     }
     for (const soloApp of soloApps) {
-      await connectCredentialToProject(soloApp.auth(), credential);
+      try {
+        await connectCredentialToProject(soloApp.auth(), credential);
+      } catch (error) {
+        // The central ESI account is authoritative. A legacy single-player
+        // Firebase project may not have the same provider enabled; do not let
+        // that secondary bridge prevent a confirmed central sign-in.
+        if (credential.providerId === 'password') {
+          window.ESIAccount.syncWarning = true;
+          console.warn('[ESI Account] secondary single-player identity bridge was unavailable:', error);
+          continue;
+        }
+        throw error;
+      }
     }
 
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
