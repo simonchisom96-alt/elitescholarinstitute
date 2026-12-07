@@ -297,7 +297,7 @@
         user = await connectCredentialToProject(centralAuth, credential);
       }
       if (!user.emailVerified) {
-        if (accountMode === 'register') await user.sendEmailVerification();
+        await user.sendEmailVerification();
         setStatus('We've sent a verification link to your email. Open it, then return here and tap “I've verified my email”. Check Spam/Junk too.');
         root.querySelector('.esi-verify-check').hidden = false;
         root.querySelector('.esi-email-submit').disabled = false;
@@ -347,7 +347,8 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setStatus('Enter your email address first, then tap Forgot password.');
     try {
       const auth = getCentralAuth();
-      await auth.sendPasswordResetEmail(email);
+      if (!auth) throw new Error('Please check your connection and try again.');
+      await auth.sendPasswordResetEmail(email, { url: 'https://elitescholarinstitute.pages.dev/reset-password.html', handleCodeInApp: false });
       setStatus('If this email is registered, a password-reset link has been sent. Check Inbox and Spam/Junk. If the address is registered, a password-reset link will arrive shortly. Check Inbox and Spam/Junk.');
     } catch (error) {
       setStatus(emailErrorMessage(error));
