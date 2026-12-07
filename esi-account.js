@@ -274,7 +274,7 @@
         pendingUser.email && pendingUser.email.toLowerCase() === email && password.length >= 6) {
       try {
         await pendingUser.sendEmailVerification();
-        setStatus('A fresh verification link has been sent. Open it in your email, then return and tap “I’ve verified my email”.');
+        setStatus('A fresh verification link has been sent. Open the email and tap Verify. When you return to ESI, your email will be checked automatically.');
       } catch (error) { setStatus(emailErrorMessage(error)); }
       return;
     }
