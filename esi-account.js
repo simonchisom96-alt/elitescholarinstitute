@@ -258,7 +258,7 @@
     const existingAuth = getCentralAuth();
     const pendingUser = existingAuth && existingAuth.currentUser;
     if (pendingUser && !pendingUser.isAnonymous && !pendingUser.emailVerified &&
-        pendingUser.email && pendingUser.email.toLowerCase() === email && /^\\d{6}$/.test(password)) {
+        pendingUser.email && pendingUser.email.toLowerCase() === email && /^\d{6}$/.test(password)) {
       try {
         await pendingUser.sendEmailVerification();
         setStatus('A fresh verification link has been sent. Open it in your email, then return and tap “I’ve verified my email”.');
@@ -266,7 +266,7 @@
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setStatus('Enter a valid email address.');
-    if (!/^\\d{6}$/.test(password)) return setStatus('Your password must contain exactly six digits.');
+    if (!/^\d{6}$/.test(password)) return setStatus('Your password must contain exactly six digits.');
     if (accountMode === 'register' && password !== confirm) return setStatus('The two passwords do not match.');
     if (accountMode === 'register' && password === email) return setStatus('Choose a password that is different from your email.');
     submit.disabled = true;
@@ -330,7 +330,7 @@
       const user = auth.currentUser;
       if (!user.emailVerified) return setStatus('Email verification has not been detected yet. Open the link in your inbox, then try again.');
       const password = String(document.querySelector('#esiGoogleAccount #esiPassword').value || '');
-      if (!/^\\d{6}$/.test(password)) return setStatus('Enter your six-digit password again, then tap “I’ve verified my email” to securely connect your other ESI records.');
+      if (!/^\d{6}$/.test(password)) return setStatus('Enter your six-digit password again, then tap “I’ve verified my email” to securely connect your other ESI records.');
       const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
       // Do not require the password to remain in the form after verification; the authenticated
       // central session is already valid. Synchronize its identity to the other ESI projects.
