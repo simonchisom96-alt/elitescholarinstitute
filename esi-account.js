@@ -162,6 +162,7 @@
       #esiGoogleAccount .esi-account-status{font-size:11px;color:#c5d2e8;overflow-wrap:anywhere;margin:12px 0 0;min-height:17px}
       #esiGoogleAccount .esi-google-g{width:19px;height:19px;flex:0 0 19px}
       #esiGoogleAccount .esi-google-signin{margin-top:10px;min-height:45px;background:#fff;color:#202124;border:1px solid #d8deea;font-weight:700}
+      #esiGoogleAccount .esi-google-signin[hidden],#esiGoogleAccount .esi-auth-divider[hidden]{display:none!important}
       #esiGoogleAccount .esi-google-signin:disabled{opacity:.65}
       #esiGoogleAccount .esi-auth-divider{display:flex;align-items:center;gap:10px;margin:13px 0 2px;color:#aebdd2;font-size:10px;font-weight:600}
       #esiGoogleAccount .esi-auth-divider:before,#esiGoogleAccount .esi-auth-divider:after{content:"";height:1px;flex:1;background:#526681}
