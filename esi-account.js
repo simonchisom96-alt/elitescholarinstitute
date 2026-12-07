@@ -215,8 +215,8 @@
       field.type = field.type === 'password' ? 'text' : 'password';
       button.setAttribute('aria-label', field.type === 'password' ? 'Show password' : 'Hide password');
     }));
-    root.querySelector('#esiPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\\D/g,'').slice(0,6); });
-    root.querySelector('#esiConfirmPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\\D/g,'').slice(0,6); });
+    root.querySelector('#esiPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\D/g,'').slice(0,6); });
+    root.querySelector('#esiConfirmPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\D/g,'').slice(0,6); });
   }
 
   let accountMode = 'register';
@@ -255,7 +255,17 @@
     const password = String(root.querySelector('#esiPassword').value || '');
     const confirm = String(root.querySelector('#esiConfirmPassword').value || '');
     const submit = root.querySelector('.esi-email-submit');
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return setStatus('Enter a valid email address.');
+    const existingAuth = getCentralAuth();
+    const pendingUser = existingAuth && existingAuth.currentUser;
+    if (pendingUser && !pendingUser.isAnonymous && !pendingUser.emailVerified &&
+        pendingUser.email && pendingUser.email.toLowerCase() === email && /^\\d{6}$/.test(password)) {
+      try {
+        await pendingUser.sendEmailVerification();
+        setStatus('A fresh verification link has been sent. Open it in your email, then return and tap “I’ve verified my email”.');
+      } catch (error) { setStatus(emailErrorMessage(error)); }
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setStatus('Enter a valid email address.');
     if (!/^\\d{6}$/.test(password)) return setStatus('Your password must contain exactly six digits.');
     if (accountMode === 'register' && password !== confirm) return setStatus('The two passwords do not match.');
     if (accountMode === 'register' && password === email) return setStatus('Choose a password that is different from your email.');
@@ -319,7 +329,9 @@
       await auth.currentUser.reload();
       const user = auth.currentUser;
       if (!user.emailVerified) return setStatus('Email verification has not been detected yet. Open the link in your inbox, then try again.');
-      const credential = firebase.auth.EmailAuthProvider.credential(user.email, document.querySelector('#esiGoogleAccount #esiPassword').value);
+      const password = String(document.querySelector('#esiGoogleAccount #esiPassword').value || '');
+      if (!/^\\d{6}$/.test(password)) return setStatus('Enter your six-digit password again, then tap “I’ve verified my email” to securely connect your other ESI records.');
+      const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
       // Do not require the password to remain in the form after verification; the authenticated
       // central session is already valid. Synchronize its identity to the other ESI projects.
       await activateCentralIdentity(credential, auth);
@@ -335,7 +347,7 @@
   async function forgotPassword() {
     const root = document.getElementById('esiGoogleAccount');
     const email = String(root.querySelector('#esiEmail').value || '').trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return setStatus('Enter your email address first, then tap Forgot password.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setStatus('Enter your email address first, then tap Forgot password.');
     try {
       const auth = getCentralAuth();
       await auth.sendPasswordResetEmail(email);
