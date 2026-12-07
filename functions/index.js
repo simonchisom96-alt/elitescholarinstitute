@@ -1,6 +1,7 @@
 "use strict";
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onValueCreated } = require("firebase-functions/v2/database");
 const { initializeApp } = require("firebase-admin/app");
 const { getDatabase } = require("firebase-admin/database");
 const { logger } = require("firebase-functions");
@@ -618,6 +619,77 @@ exports.checkEsiGmailConnection = onRequest(
     } catch (error) {
       logger.error("ESI Gmail connection check failed", error);
       response.status(503).json({ ok: false, error: String(error && error.message || error).slice(0, 250) });
+    }
+  }
+);
+
+
+// Automatic transactional emails. ESI's multiplayer/friend/challenge/tournament
+// code already writes these events to mp_notifications/{uid}; this server trigger
+// turns each new in-app event into an individual Gmail message without requiring
+// the student or an administrator to press Send.
+exports.emailNewEsiActivity = onValueCreated(
+  {
+    ref: "/mp_notifications/{uid}/{notificationId}",
+    region: "us-central1",
+    retry: true,
+    maxInstances: 5,
+    secrets: [GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN]
+  },
+  async event => {
+    const uid = String(event.params.uid || "");
+    const notificationId = String(event.params.notificationId || "");
+    const item = event.data.val() || {};
+    if (!uid || !notificationId || item.emailDelivery === false) return;
+
+    const preference = await db.ref("esi_email_preferences/" + uid + "/transactional").get();
+    if (preference.exists() && preference.val() === false) return;
+
+    const deliveryRef = db.ref("esi_email_delivery/" + uid + "/" + notificationId);
+    const now = Date.now();
+    let claimed = false;
+    const claim = await deliveryRef.transaction(current => {
+      if (current && current.status === "sent") return;
+      if (current && current.status === "sending" && now - Number(current.startedAt || now) < 10 * 60 * 1000) return;
+      claimed = true;
+      return {
+        status: "sending",
+        startedAt: now,
+        type: String(item.type || "activity").slice(0, 80)
+      };
+    }, undefined, false);
+    if (!claim.committed || !claimed) return;
+
+    try {
+      const user = await getAuth().getUser(uid);
+      if (!user.email || user.disabled) {
+        await deliveryRef.update({ status: "skipped", reason: "No active email address", finishedAt: Date.now() });
+        return;
+      }
+      const accessToken = await getGmailAccessToken();
+      const profile = await assertOfficialGmailAccount(accessToken);
+      const title = String(item.title || item.fromName || "ESI Account Activity").slice(0, 140);
+      const message = String(item.text || item.message || "There is a new update in your ESI account.").slice(0, 5000);
+      const link = ESI_PUBLIC_ORIGIN + "/quiz.html";
+      const html = renderEsiEmail({ title, message, link, imageUrl: "" }, user);
+      const gmailMessageId = await sendGmailMessage(accessToken, user, "ESI: " + title, html);
+      await deliveryRef.update({
+        status: "sent",
+        sender: profile.emailAddress,
+        gmailMessageId: gmailMessageId || null,
+        finishedAt: Date.now()
+      });
+      logger.info("Automatic ESI activity email sent", { uid, notificationId, type: item.type || "activity" });
+    } catch (error) {
+      await deliveryRef.update({
+        status: "failed",
+        error: String(error && error.message || error).slice(0, 300),
+        finishedAt: Date.now()
+      }).catch(() => {});
+      logger.error("Automatic ESI activity email failed", {
+        uid, notificationId, error: String(error && error.message || error).slice(0, 300)
+      });
+      throw error;
     }
   }
 );
