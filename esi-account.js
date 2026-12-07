@@ -300,11 +300,6 @@
         root.querySelector('.esi-verify-check').hidden = false;
         root.querySelector('.esi-email-submit').disabled = false;
         root.querySelector('.esi-email-submit').textContent = 'RESEND VERIFICATION EMAIL';
-        root.querySelector('.esi-email-submit').onclick = async event => {
-          event.preventDefault();
-          try { await centralAuth.currentUser.sendEmailVerification(); setStatus('A new verification email has been sent.'); }
-          catch (error) { setStatus(emailErrorMessage(error)); }
-        };
         return;
       }
       await activateCentralIdentity(credential, centralAuth);
@@ -1120,7 +1115,6 @@
     const root = document.getElementById('esiGoogleAccount');
     if (!root) return;
     const signInButton = root.querySelector('.esi-google-signin');
-    const signOutButton = root.querySelector('.esi-signout');
     if ((!user || user.isAnonymous) && dismissedThisPage) {
       root.hidden = true;
       lockPageScroll(false);
@@ -1145,14 +1139,12 @@
       }
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
-      signOutButton.style.display = 'none';
     } else if (user && user.isAnonymous) {
       root.hidden = false;
       lockPageScroll(true);
       setStatus('Your current progress is using a temporary account. Connect Google to secure this identity.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
-      signOutButton.style.display = 'none';
     } else {
       root.hidden = false;
       lockPageScroll(true);
