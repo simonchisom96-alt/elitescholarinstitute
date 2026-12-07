@@ -160,6 +160,19 @@
       #esiGoogleAccount .esi-account-action.secondary{margin-top:10px;min-height:42px;background:transparent;color:#c5d2e8;border:1px solid #526681;box-shadow:none;font-size:12px}
       #esiGoogleAccount .esi-text-link{display:inline-block;margin:2px 0 12px;padding:0;border:0;background:none;color:#e5c46e;font:600 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
       #esiGoogleAccount .esi-forgot[hidden]{display:none!important}
+      #esiResetPanel{position:fixed;inset:0;z-index:1000001;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,9,22,.88);backdrop-filter:blur(7px)}
+      #esiResetPanel[hidden]{display:none!important}
+      #esiResetPanel .esi-reset-card{width:min(360px,100%);padding:23px 20px 19px;border:1px solid #c9a43a;border-radius:18px;background:linear-gradient(155deg,#10284a,#04142f 72%);box-shadow:0 20px 65px #000b;text-align:center}
+      #esiResetPanel h3{margin:0 0 7px;color:#fff;font:800 16px Poppins,Arial}
+      #esiResetPanel p{margin:0 0 16px;color:#c5d2e8;font:400 11px/1.5 Poppins,Arial}
+      #esiResetPanel input{box-sizing:border-box;width:100%;height:46px;margin:0 0 12px;padding:0 12px;border:1px solid #526681;border-radius:10px;outline:0;background:#071a34;color:#fff;font:500 13px Poppins,Arial}
+      #esiResetPanel input:focus{border-color:#d2ad54;box-shadow:0 0 0 2px #d2ad5425}
+      #esiResetPanel button{width:100%;min-height:44px;border:0;border-radius:10px;background:linear-gradient(135deg,#e4c36e,#bd9137);color:#07162e;font:800 11px Poppins,Arial;cursor:pointer}
+      #esiResetPanel button:disabled{opacity:.6;cursor:wait}
+      #esiResetPanel .esi-reset-close{margin-top:9px;background:transparent;color:#c5d2e8;border:1px solid #526681}
+      #esiResetPanel .esi-reset-status{min-height:16px;margin:11px 0 0;color:#c5d2e8;font:500 10px/1.5 Poppins,Arial;overflow-wrap:anywhere}
+      #esiResetPanel .esi-reset-status.error{color:#ffb6b6}
+      #esiResetPanel .esi-reset-status.success{color:#8ce5a4}
       #esiGoogleAccount .esi-mode-switch{margin:12px 0 2px;text-align:center;color:#c5d2e8;font-size:11px;line-height:1.6}
       #esiGoogleAccount .esi-mode-switch-link{border:0;padding:0 2px;background:transparent;color:#e5c46e;font:700 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
       #esiGoogleAccount .esi-account-status{font-size:11px;color:#c5d2e8;overflow-wrap:anywhere;margin:12px 0 0;min-height:17px}
@@ -210,12 +223,29 @@
         <button class="esi-account-action secondary esi-continue" type="button">Continue without signing in</button>
       </div>`;
     document.body.appendChild(root);
+    const resetPanel = document.createElement('div');
+    resetPanel.id = 'esiResetPanel';
+    resetPanel.hidden = true;
+    resetPanel.innerHTML = `
+      <section class="esi-reset-card" role="dialog" aria-modal="true" aria-labelledby="esiResetTitle">
+        <h3 id="esiResetTitle">RESET YOUR PASSWORD</h3>
+        <p>Enter the email address linked to your ESI account. We'll send you a password-reset link.</p>
+        <form id="esiResetForm" novalidate>
+          <input id="esiResetEmail" type="email" inputmode="email" autocomplete="email" placeholder="Enter your email address" aria-label="Email address" required>
+          <button id="esiResetSend" type="submit">SEND PASSWORD RESET LINK TO EMAIL</button>
+        </form>
+        <button type="button" class="esi-reset-close" id="esiResetClose">BACK TO SIGN IN</button>
+        <p class="esi-reset-status" id="esiResetStatus" role="status" aria-live="polite"></p>
+      </section>`;
+    document.body.appendChild(resetPanel);
     installPageScrollGuards();
     lockPageScroll(true);
     root.querySelectorAll('.esi-tab').forEach(tab => tab.addEventListener('click', () => setAccountMode(tab.dataset.mode)));
     root.querySelector('.esi-email-form').addEventListener('submit', event => { event.preventDefault(); submitEmailForm(); });
     root.querySelector('.esi-mode-switch-link').addEventListener('click', () => setAccountMode(accountMode === 'register' ? 'login' : 'register'));
-    root.querySelector('.esi-forgot').addEventListener('click', forgotPassword);
+    root.querySelector('.esi-forgot').addEventListener('click', openForgotPasswordPanel);
+    resetPanel.querySelector('#esiResetClose').addEventListener('click', closeForgotPasswordPanel);
+    resetPanel.querySelector('#esiResetForm').addEventListener('submit', sendResetEmailFromPanel);
     const googleButton = root.querySelector('.esi-google-signin');
     if (googleButton) googleButton.addEventListener('click', signIn);
     window.addEventListener('focus', checkEmailVerificationAutomatically);
@@ -369,19 +399,54 @@
     }
   }
 
-  async function forgotPassword() {
+  function openForgotPasswordPanel() {
     const root = document.getElementById('esiGoogleAccount');
-    const email = String(root.querySelector('#esiEmail').value || '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setStatus('Enter your email address first, then tap Forgot password.');
+    const panel = document.getElementById('esiResetPanel');
+    if (!root || !panel) return;
+    const emailInput = panel.querySelector('#esiResetEmail');
+    emailInput.value = String(root.querySelector('#esiEmail').value || '').trim();
+    panel.querySelector('#esiResetStatus').textContent = '';
+    panel.querySelector('#esiResetStatus').className = 'esi-reset-status';
+    panel.hidden = false;
+    window.setTimeout(() => emailInput.focus(), 0);
+  }
+
+  function closeForgotPasswordPanel() {
+    const panel = document.getElementById('esiResetPanel');
+    if (panel) panel.hidden = true;
+  }
+
+  async function sendResetEmailFromPanel(event) {
+    event.preventDefault();
+    const panel = document.getElementById('esiResetPanel');
+    const emailInput = panel.querySelector('#esiResetEmail');
+    const button = panel.querySelector('#esiResetSend');
+    const status = panel.querySelector('#esiResetStatus');
+    const email = String(emailInput.value || '').trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      status.textContent = 'Enter a valid email address.';
+      status.className = 'esi-reset-status error';
+      emailInput.focus();
+      return;
+    }
+    button.disabled = true;
+    button.textContent = 'SENDING RESET LINK…';
+    status.textContent = 'Please wait while we send your reset email.';
+    status.className = 'esi-reset-status';
     try {
       const auth = getCentralAuth();
-      if (!auth) throw new Error('Please check your connection and try again.');
-      // Match the proven Snake and Ladder flow: use Firebase's built-in
-      // password-reset handler. Do not pass a custom action/continue URL here.
+      if (!auth) throw new Error('Please check your internet connection and try again.');
+      // Same Firebase built-in reset flow used in the working Snake and Ladder app.
+      // No custom continue URL or custom action handler is supplied.
       await auth.sendPasswordResetEmail(email);
-      setStatus('If this email is registered, a password-reset link has been sent. Check Inbox and Spam/Junk.');
+      status.textContent = 'If an ESI account uses this email, a reset link has been sent. Check Inbox and Spam/Junk.';
+      status.className = 'esi-reset-status success';
+      button.textContent = 'RESET LINK SENT';
     } catch (error) {
-      setStatus(emailErrorMessage(error));
+      status.textContent = emailErrorMessage(error);
+      status.className = 'esi-reset-status error';
+      button.disabled = false;
+      button.textContent = 'SEND PASSWORD RESET LINK TO EMAIL';
     }
   }
 
