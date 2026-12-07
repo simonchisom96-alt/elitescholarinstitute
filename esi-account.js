@@ -363,8 +363,18 @@
       lockPageScroll(false);
       setStatus('Your ESI account is connected. Your account data is being synchronized.');
     } catch (error) {
-      console.error('[ESI Account] email/password authentication failed', error);
-      setStatus(emailErrorMessage(error));
+      const code = error && error.code || 'unknown';
+      const projectId = centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.projectId || CENTRAL_CONFIG.projectId;
+      console.error('[ESI Account] email/password authentication failed', {
+        code,
+        message: error && error.message || String(error),
+        projectId,
+        authDomain: centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.authDomain
+      });
+      const detail = code === 'auth/operation-not-allowed'
+        ? 'Email/password authentication is not enabled for Firebase project ' + projectId + '. In that exact project, enable Email/Password (not Email link) under Authentication → Sign-in method, then save.'
+        : emailErrorMessage(error) + ' (Error: ' + code + '; project: ' + projectId + ')';
+      setStatus(detail);
     } finally {
       submit.disabled = false;
       if (!submit.onclick) submit.textContent = accountMode === 'login' ? 'SIGN IN TO ESI' : 'CREATE MY ESI ACCOUNT';
