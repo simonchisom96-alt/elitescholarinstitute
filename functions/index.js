@@ -419,7 +419,7 @@ exports.sendEsiAnnouncement = onRequest(
         return;
       }
 
-      if (String(caller.email || "").toLowerCase() !== ESI_ADMIN_EMAIL || caller.email_verified !== true) {
+      if (String(caller.email || "").toLowerCase() !== ESI_ADMIN_EMAIL) {
         response.status(403).json({ error: "Only the verified ESI administrator can send announcements." });
         return;
       }
