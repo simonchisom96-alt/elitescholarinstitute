@@ -319,41 +319,71 @@ exports.cleanupInactiveRooms = onSchedule(
 
 
 // ---------------------------------------------------------------------------
-// ESI official email announcements
-// Uses Resend from a server-side Firebase Function. Never expose the API key
-// to browser code. Configure RESEND_API_KEY and ESI_FROM_EMAIL as Firebase
-// Functions secrets before enabling delivery.
+// ESI official Gmail delivery.
+// Gmail OAuth credentials are Firebase Functions secrets; never put them in
+// browser code. Authorise elitescholarinstitute@gmail.com once, then all
+// approved ESI email jobs can be sent automatically by this backend.
 const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { getAuth } = require("firebase-admin/auth");
 
-// The notification/admin page authenticates against elite-notification, while
-// the student accounts live in project-76067. Verify the admin's ID token
-// against the notification project, then enumerate recipients in this
-// function's project (project-76067).
 const notificationAuthApp = initializeApp({ projectId: "elite-notification" }, "esi-notification-auth");
 const notificationAuth = getAuth(notificationAuthApp);
 
-const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
-const ESI_FROM_EMAIL = defineSecret("ESI_FROM_EMAIL");
+const GMAIL_CLIENT_ID = defineSecret("GMAIL_CLIENT_ID");
+const GMAIL_CLIENT_SECRET = defineSecret("GMAIL_CLIENT_SECRET");
+const GMAIL_REFRESH_TOKEN = defineSecret("GMAIL_REFRESH_TOKEN");
 const ESI_ADMIN_EMAIL = "admin@elitescholarinstitute.app";
+const ESI_SENDER_EMAIL = "elitescholarinstitute@gmail.com";
+const ESI_SENDER_NAME = "Elite Scholar Institute";
 const ESI_PUBLIC_ORIGIN = "https://elitescholarinstitute.pages.dev";
-const ESI_ALLOWED_ORIGINS = new Set([
+const ESI_ALLOWED_ORIGINS = [
   ESI_PUBLIC_ORIGIN,
   "https://appassets.androidplatform.net"
-]);
+];
+const GMAIL_DAILY_BROADCAST_CAP = 450;
+const MAX_EMAIL_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 
 function escapeEmailHtml(value) {
-  return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+  return String(value == null ? "" : value).replace(/[&<>\"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
 }
 
-function renderEsiAnnouncement(data, user) {
+function safeHeader(value) {
+  return String(value == null ? "" : value).replace(/[\r\n]+/g, " ").trim();
+}
+
+function base64Url(value) {
+  return Buffer.from(value).toString("base64")
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function getGmailAccessToken() {
+  const params = new URLSearchParams({
+    client_id: GMAIL_CLIENT_ID.value(),
+    client_secret: GMAIL_CLIENT_SECRET.value(),
+    refresh_token: GMAIL_REFRESH_TOKEN.value(),
+    grant_type: "refresh_token"
+  });
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: params,
+    signal: AbortSignal.timeout(20000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.access_token) {
+    logger.error("Gmail OAuth token refresh failed", { status: response.status, error: result.error });
+    throw new Error("Gmail authorisation is incomplete or expired. Reconnect the official ESI Gmail account.");
+  }
+  return result.access_token;
+}
+
+function renderEsiEmail(data, user) {
   const displayName = String(user.displayName || user.email || "ESI Scholar").trim();
   const title = escapeEmailHtml(data.title);
   const message = escapeEmailHtml(data.message).replace(/\r?\n/g, "<br>");
-  const link = data.link;
   const image = data.imageUrl
     ? '<img src="' + escapeEmailHtml(data.imageUrl) + '" alt="ESI announcement image" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:12px;margin:20px auto">'
     : "";
@@ -364,37 +394,107 @@ function renderEsiAnnouncement(data, user) {
     '<tr><td style="padding:28px 26px"><p style="font-size:14px">Hello ' + escapeEmailHtml(displayName) + ',</p>' +
     '<h1 style="font-size:22px;line-height:1.35;color:#04142f">' + title + '</h1>' +
     '<p style="font-size:15px;line-height:1.75;color:#334155">' + message + '</p>' + image +
-    '<p style="text-align:center;margin:28px 0"><a href="' + escapeEmailHtml(link) + '" style="display:inline-block;background:#d4af37;color:#04142f;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:10px">OPEN IN ESI</a></p>' +
+    '<p style="text-align:center;margin:28px 0"><a href="' + escapeEmailHtml(data.link) + '" style="display:inline-block;background:#d4af37;color:#04142f;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:10px">OPEN IN ESI</a></p>' +
     '<p style="font-size:12px;color:#64748b">This official message was sent to ' + escapeEmailHtml(user.email) + ' because this address is registered with ESI.</p></td></tr>' +
     '<tr><td style="background:#f8fafc;padding:16px;text-align:center;font-size:11px;color:#64748b">Elite Scholar Institute · Learn. Compete. Excel.</td></tr>' +
     '</table></td></tr></table></body></html>';
 }
 
-async function sendResendEmail(apiKey, from, user, subject, html) {
-  const response = await fetch("https://api.resend.com/emails", {
+function buildRawEmail({ to, subject, html, attachments = [] }) {
+  const boundary = "esi_" + require("crypto").randomBytes(18).toString("hex");
+  const headers = [
+    "From: " + ESI_SENDER_NAME + " <" + ESI_SENDER_EMAIL + ">",
+    "To: " + safeHeader(to),
+    "Subject: =?UTF-8?B?" + Buffer.from(safeHeader(subject)).toString("base64") + "?=",
+    "MIME-Version: 1.0"
+  ];
+  if (!attachments.length) {
+    headers.push('Content-Type: text/html; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", Buffer.from(html, "utf8").toString("base64"));
+    return base64Url(headers.join("\r\n"));
+  }
+  headers.push('Content-Type: multipart/mixed; boundary="' + boundary + '"', "");
+  let body = "--" + boundary + '\r\nContent-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n' +
+    Buffer.from(html, "utf8").toString("base64") + "\r\n";
+  for (const file of attachments) {
+    const name = safeHeader(file.filename || "ESI-attachment");
+    const mime = /^[\w.+-]+\/[\w.+-]+$/.test(file.mimeType || "") ? file.mimeType : "application/octet-stream";
+    body += "--" + boundary + '\r\nContent-Type: ' + mime + '; name="' + name.replace(/["\\]/g, "_") + '"\r\n' +
+      'Content-Disposition: attachment; filename="' + name.replace(/["\\]/g, "_") + '"\r\n' +
+      "Content-Transfer-Encoding: base64\r\n\r\n" + file.contentBase64.replace(/\s/g, "") + "\r\n";
+  }
+  body += "--" + boundary + "--";
+  return base64Url(headers.join("\r\n") + "\r\n" + body);
+}
+
+async function sendGmailMessage(accessToken, user, subject, html, attachments = []) {
+  const raw = buildRawEmail({ to: user.email, subject, html, attachments });
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",
-    headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [user.email], subject, html }),
-    signal: AbortSignal.timeout(15000)
+    headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw }),
+    signal: AbortSignal.timeout(25000)
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error("Resend rejected " + user.email + ": " +
-      (result.message || result.error || ("HTTP " + response.status)));
+    throw new Error("Gmail rejected message (" + response.status + "): " +
+      String(result.error && result.error.message || "delivery failed").slice(0, 220));
   }
   return result.id || null;
 }
 
-// Admin-only broadcast. Each recipient receives an individually addressed
-// email (no exposed recipient list), with a personalised greeting and link.
+function validateEmailAttachments(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 5) throw new Error("Attach up to five files per email.");
+  let total = 0;
+  return value.map(file => {
+    const filename = safeHeader(file && file.filename);
+    const mimeType = String(file && file.mimeType || "application/octet-stream");
+    const contentBase64 = String(file && file.contentBase64 || "");
+    if (!filename || filename.length > 120 || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType) ||
+        !/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64) || contentBase64.length % 4 !== 0) {
+      throw new Error("One of the attachments is invalid.");
+    }
+    const bytes = Buffer.from(contentBase64, "base64");
+    total += bytes.length;
+    if (!bytes.length) throw new Error("An attachment is empty.");
+    return { filename, mimeType, contentBase64 };
+  }).filter(file => {
+    if (total > MAX_EMAIL_ATTACHMENT_BYTES) throw new Error("Email attachments exceed the 12 MB safety limit.");
+    return true;
+  });
+}
+
+async function verifyEsiAdmin(request, response) {
+  const authorization = String(request.get("authorization") || "");
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    response.status(401).json({ error: "Sign in as the ESI administrator first." });
+    return false;
+  }
+  let caller;
+  try {
+    caller = await notificationAuth.verifyIdToken(match[1], true);
+  } catch (_) {
+    response.status(401).json({ error: "Your admin session is invalid or expired. Sign in again." });
+    return false;
+  }
+  if (String(caller.email || "").toLowerCase() !== ESI_ADMIN_EMAIL) {
+    response.status(403).json({ error: "Only the verified ESI administrator can send announcements." });
+    return false;
+  }
+  return true;
+}
+
+// Admin broadcast: one individually addressed Gmail message per registered
+// account. Daily cap leaves room for automatic transactional messages.
 exports.sendEsiAnnouncement = onRequest(
   {
     region: "us-central1",
     timeoutSeconds: 540,
     memory: "512MiB",
     maxInstances: 1,
-    secrets: [RESEND_API_KEY, ESI_FROM_EMAIL],
-    cors: Array.from(ESI_ALLOWED_ORIGINS)
+    secrets: [GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN],
+    cors: ESI_ALLOWED_ORIGINS
   },
   async (request, response) => {
     if (request.method !== "POST") {
@@ -402,34 +502,13 @@ exports.sendEsiAnnouncement = onRequest(
       response.status(405).json({ error: "Method not allowed." });
       return;
     }
-
     try {
-      const authorization = String(request.get("authorization") || "");
-      const match = authorization.match(/^Bearer\s+(.+)$/i);
-      if (!match) {
-        response.status(401).json({ error: "Sign in as the ESI administrator first." });
-        return;
-      }
-
-      let caller;
-      try {
-        caller = await notificationAuth.verifyIdToken(match[1], true);
-      } catch (_) {
-        response.status(401).json({ error: "Your admin session is invalid or expired. Sign in again." });
-        return;
-      }
-
-      if (String(caller.email || "").toLowerCase() !== ESI_ADMIN_EMAIL) {
-        response.status(403).json({ error: "Only the verified ESI administrator can send announcements." });
-        return;
-      }
-
+      if (!await verifyEsiAdmin(request, response)) return;
       const data = request.body || {};
       const title = String(data.title || "").trim();
       const message = String(data.message || "").trim();
       const imageUrl = String(data.imageUrl || "").trim();
       const rawLink = String(data.link || "/notification.html").trim();
-
       if (!title || !message) {
         response.status(400).json({ error: "A title and message are required." });
         return;
@@ -438,64 +517,93 @@ exports.sendEsiAnnouncement = onRequest(
         response.status(400).json({ error: "The announcement is too long." });
         return;
       }
-      if (imageUrl && !/^https:\/\/\//i.test(imageUrl)) {
+      if (imageUrl && !/^https:\/\//i.test(imageUrl)) {
         response.status(400).json({ error: "The image must use a public HTTPS URL." });
         return;
       }
       const link = rawLink.startsWith("/") && !rawLink.startsWith("//")
-        ? ESI_PUBLIC_ORIGIN + rawLink
-        : rawLink;
-      if (!/^https:\/\/elitescholarinstitute\.pages\.dev\//i.test(link)) {
+        ? ESI_PUBLIC_ORIGIN + rawLink : rawLink;
+      if (!/^https:\/\/elitescholarinstitute\.pages\.dev(?:\/|$)/i.test(link)) {
         response.status(400).json({ error: "The announcement link must point to the official ESI website." });
         return;
       }
-
-      const apiKey = RESEND_API_KEY.value();
-      const from = ESI_FROM_EMAIL.value();
-      if (!apiKey || !from) {
-        response.status(503).json({ error: "Email delivery is not configured yet. Firebase secrets and deployment are still required." });
-        return;
-      }
-      if (!/^[^<>]+<[^<>@\s]+@[^<>]+>$/.test(from)) {
-        response.status(503).json({ error: "ESI_FROM_EMAIL must use the verified sender format: Elite Scholar Institute <updates@your-domain.com>." });
-        return;
-      }
-
+      const attachments = validateEmailAttachments(data.attachments);
+      const accessToken = await getGmailAccessToken();
       let pageToken;
       let scanned = 0;
       let sent = 0;
       let skipped = 0;
       const failures = [];
+      let capped = false;
       do {
         const page = await getAuth().listUsers(1000, pageToken);
         scanned += page.users.length;
         const recipients = page.users.filter(user => user.email && user.disabled !== true);
         skipped += page.users.length - recipients.length;
-
-        for (let i = 0; i < recipients.length; i += 5) {
-          const group = recipients.slice(i, i + 5);
-          const results = await Promise.allSettled(group.map(user =>
-            sendResendEmail(apiKey, from, user, title, renderEsiAnnouncement({
+        for (const user of recipients) {
+          if (sent >= GMAIL_DAILY_BROADCAST_CAP) { capped = true; break; }
+          try {
+            await sendGmailMessage(accessToken, user, title, renderEsiEmail({
               title, message, imageUrl, link
-            }, user))
-          ));
-          results.forEach((result, index) => {
-            if (result.status === "fulfilled") sent++;
-            else if (failures.length < 25) failures.push({
-              email: group[index].email,
-              error: String(result.reason && result.reason.message || result.reason).slice(0, 300)
+            }, user), attachments);
+            sent++;
+          } catch (error) {
+            if (failures.length < 30) failures.push({
+              email: user.email,
+              error: String(error && error.message || error).slice(0, 260)
             });
-          });
+            // Stop on provider quota/rate-limit responses instead of hammering Gmail.
+            if (/429|quota|rate.?limit|daily limit|user.?rate.?limit/i.test(String(error && error.message || error))) {
+              capped = true;
+              break;
+            }
+          }
         }
+        if (capped) break;
         pageToken = page.pageToken;
       } while (pageToken);
-
-      const failed = scanned - skipped - sent;
-      logger.info("ESI admin email announcement completed", { scanned, sent, skipped, failed });
-      response.status(200).json({ ok: failed === 0, scanned, sent, skipped, failed, failures });
+      const responseBody = {
+        ok: !capped && failures.length === 0,
+        sender: ESI_SENDER_EMAIL,
+        scanned, sent, skipped,
+        failed: Math.max(0, scanned - skipped - sent),
+        capped,
+        remainingRequiresAnotherRun: capped
+      };
+      logger.info("ESI Gmail broadcast completed", responseBody);
+      response.status(200).json(responseBody);
     } catch (error) {
-      logger.error("ESI announcement delivery failed", error);
-      response.status(500).json({ error: "Email delivery failed. Check the Firebase function logs." });
+      logger.error("ESI Gmail announcement failed", error);
+      response.status(503).json({
+        error: String(error && error.message || "Gmail delivery is not configured.").slice(0, 300)
+      });
+    }
+  }
+);
+
+// Authenticated health check used during the one-time Gmail setup.
+exports.checkEsiGmailConnection = onRequest(
+  {
+    region: "us-central1",
+    timeoutSeconds: 60,
+    memory: "256MiB",
+    maxInstances: 1,
+    secrets: [GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN],
+    cors: ESI_ALLOWED_ORIGINS
+  },
+  async (request, response) => {
+    if (request.method !== "GET") {
+      response.set("Allow", "GET");
+      response.status(405).json({ error: "Method not allowed." });
+      return;
+    }
+    try {
+      if (!await verifyEsiAdmin(request, response)) return;
+      await getGmailAccessToken();
+      response.status(200).json({ ok: true, sender: ESI_SENDER_EMAIL, provider: "Gmail API" });
+    } catch (error) {
+      logger.error("ESI Gmail connection check failed", error);
+      response.status(503).json({ ok: false, error: String(error && error.message || error).slice(0, 250) });
     }
   }
 );
