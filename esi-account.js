@@ -365,11 +365,28 @@
         return;
       }
       await activateCentralIdentity(credential, centralAuth);
+
+      // Final access gate: only dismiss the sign-in screen after Firebase has
+      // refreshed and confirmed the same email identity and verified status.
+      const confirmedAuth = getCentralAuth();
+      const activeUser = confirmedAuth && confirmedAuth.currentUser;
+      if (!activeUser) {
+        throw new Error('Firebase signed you in, but your session could not be confirmed. Please try again.');
+      }
+      await activeUser.reload();
+      const confirmedUser = confirmedAuth.currentUser;
+      if (!confirmedUser || !confirmedUser.uid ||
+          !confirmedUser.email ||
+          confirmedUser.email.toLowerCase() !== email ||
+          !confirmedUser.emailVerified) {
+        throw new Error('Firebase has not yet confirmed this verified ESI account. Please verify your email and sign in again.');
+      }
+
       dismissedThisPage = true;
       try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
-      refreshUI(centralAuth.currentUser);
+      refreshUI(confirmedUser);
       lockPageScroll(false);
-      setStatus('Your ESI account is connected. Your account data is being synchronized.');
+      setStatus('Firebase confirmed your ESI account. You are now signed in.');
     } catch (error) {
       const code = error && error.code || 'unknown';
       const projectId = centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.projectId || CENTRAL_CONFIG.projectId;
@@ -1374,11 +1391,23 @@
         }
       }
       if (credential) await activateCentralIdentity(credential, auth);
+      // Verify the final central ESI session before granting access.
+      const confirmedAuth = getCentralAuth();
+      let confirmedUser = confirmedAuth && confirmedAuth.currentUser;
+      if (!confirmedUser || confirmedUser.isAnonymous) {
+        throw new Error('Firebase could not confirm your ESI account session. Please try again.');
+      }
+      await confirmedUser.reload();
+      confirmedUser = confirmedAuth.currentUser;
+      if (!confirmedUser || confirmedUser.isAnonymous || !confirmedUser.uid ||
+          !confirmedUser.email || !confirmedUser.emailVerified) {
+        throw new Error('Firebase has not confirmed a verified ESI account. Please try signing in again.');
+      }
       // index.html resets this visit flag on every homepage load, so a refresh
       // always presents the sign-in gate even when Firebase remembers the user.
       dismissedThisPage = true;
       try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
-      refreshUI(auth.currentUser);
+      refreshUI(confirmedUser);
       lockPageScroll(false);
       setStatus(window.ESIAccount.syncWarning
         ? 'Google account connected, but single-player cloud sync was blocked. Your local records have not been deleted.'
