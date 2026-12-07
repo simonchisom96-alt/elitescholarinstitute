@@ -138,48 +138,211 @@
     if (document.getElementById('esiGoogleAccount')) return;
     const style = document.createElement('style');
     style.textContent = `
-      #esiGoogleAccount{position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,9,22,.82);backdrop-filter:blur(7px);font:500 14px/1.5 Poppins,Arial,sans-serif;color:#fff;overscroll-behavior:none;touch-action:none}
+      #esiGoogleAccount{position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,9,22,.86);backdrop-filter:blur(8px);font:500 14px/1.5 Poppins,Arial,sans-serif;color:#fff;overscroll-behavior:none;touch-action:none}
       #esiGoogleAccount[hidden]{display:none!important}
-      #esiGoogleAccount .esi-account-panel{display:block;width:min(430px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:30px 24px 24px;border:1px solid #c9a43a;border-radius:22px;background:linear-gradient(155deg,#10284a,#04142f 72%);box-shadow:0 22px 80px #000a;text-align:center}
-      #esiGoogleAccount .esi-account-mark{display:block;width:104px;height:104px;object-fit:cover;object-position:center;margin:0 auto 18px;border-radius:50%;background:transparent;padding:0;border:2px solid #c9a43a;box-shadow:0 5px 20px #0006;overflow:hidden}
-      #esiGoogleAccount .esi-account-title{font-weight:800;color:#fff;font-size:19.05px;line-height:1.2;margin:0 0 9px;text-transform:uppercase}
-      #esiGoogleAccount .esi-account-copy{font-weight:400;color:#c5d2e8;font-size:13px;line-height:1.6;margin:0 auto 20px;max-width:330px}
-      #esiGoogleAccount .esi-account-action{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;padding:13px 16px;border:0;border-radius:10px;background:#fff;color:#172033;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 3px 12px #0003}
-      #esiGoogleAccount .esi-account-action:disabled{opacity:.7;cursor:wait}
-      #esiGoogleAccount .esi-google-g{display:block;flex:0 0 22px;width:22px;height:22px;min-width:22px;min-height:22px;overflow:visible;position:relative;z-index:1} #esiGoogleAccount .esi-account-action:not(.secondary){display:flex;flex-direction:row;align-items:center;justify-content:center;gap:11px;overflow:visible;white-space:nowrap} #esiGoogleAccount .esi-account-action:not(.secondary) span:last-child{display:inline-block;line-height:1.25}
-      #esiGoogleAccount .esi-account-action.secondary{margin-top:12px;min-height:42px;background:transparent;color:#c5d2e8;border:1px solid #526681;box-shadow:none;font-size:12px}
-      #esiGoogleAccount .esi-account-status{font-size:12px;color:#c5d2e8;overflow-wrap:anywhere;margin:14px 0 0}
-      @media(max-width:520px){#esiGoogleAccount{padding:16px}#esiGoogleAccount .esi-account-panel{padding:26px 19px 20px}#esiGoogleAccount .esi-account-title{font-size:17.39px}}
+      #esiGoogleAccount .esi-account-panel{display:block;width:min(440px,100%);max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:26px 22px 22px;border:1px solid #c9a43a;border-radius:22px;background:linear-gradient(155deg,#10284a,#04142f 72%);box-shadow:0 22px 80px #000a;text-align:center}
+      #esiGoogleAccount .esi-account-mark{display:block;width:82px;height:82px;object-fit:cover;margin:0 auto 13px;border-radius:50%;border:2px solid #c9a43a;box-shadow:0 5px 20px #0006}
+      #esiGoogleAccount .esi-account-title{font-weight:800;color:#fff;font-size:18px;line-height:1.2;margin:0 0 7px;text-transform:uppercase}
+      #esiGoogleAccount .esi-account-copy{font-weight:400;color:#c5d2e8;font-size:12px;line-height:1.55;margin:0 auto 15px;max-width:340px}
+      #esiGoogleAccount .esi-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 14px;padding:4px;border:1px solid #526681;border-radius:11px;background:#06152b}
+      #esiGoogleAccount .esi-tab{border:0;border-radius:8px;padding:10px 6px;background:transparent;color:#c5d2e8;font:700 12px Poppins,Arial;cursor:pointer}
+      #esiGoogleAccount .esi-tab.active{background:#d2ad54;color:#07162e}
+      #esiGoogleAccount .esi-field{text-align:left;margin:0 0 11px}
+      #esiGoogleAccount .esi-field label{display:block;margin:0 0 5px;color:#dce7f8;font-size:11px;font-weight:600}
+      #esiGoogleAccount .esi-input-wrap{display:flex;align-items:center;gap:7px;width:100%;border:1px solid #526681;border-radius:10px;background:#071a34;padding:0 10px}
+      #esiGoogleAccount .esi-input-wrap:focus-within{border-color:#d2ad54;box-shadow:0 0 0 2px #d2ad5425}
+      #esiGoogleAccount .esi-input-wrap input{min-width:0;flex:1;width:100%;height:46px;border:0;outline:0;background:transparent;color:#fff;font:500 14px Poppins,Arial;letter-spacing:.3px}
+      #esiGoogleAccount .esi-input-wrap input::placeholder{color:#8193ad}
+      #esiGoogleAccount .esi-eye{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#d2ad54;cursor:pointer}
+      #esiGoogleAccount .esi-eye svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      #esiGoogleAccount .esi-account-action{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:47px;padding:12px 15px;border:0;border-radius:10px;background:linear-gradient(135deg,#e4c36e,#bd9137);color:#07162e;font-weight:800;font-size:13px;cursor:pointer}
+      #esiGoogleAccount .esi-account-action:disabled{opacity:.65;cursor:wait}
+      #esiGoogleAccount .esi-account-action.secondary{margin-top:10px;min-height:42px;background:transparent;color:#c5d2e8;border:1px solid #526681;box-shadow:none;font-size:12px}
+      #esiGoogleAccount .esi-text-link{display:inline-block;margin:2px 0 12px;padding:0;border:0;background:none;color:#e5c46e;font:600 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
+      #esiGoogleAccount .esi-account-status{font-size:11px;color:#c5d2e8;overflow-wrap:anywhere;margin:12px 0 0;min-height:17px}
+      #esiGoogleAccount .esi-google-g{width:19px;height:19px;flex:0 0 19px}
+      @media(max-width:520px){#esiGoogleAccount{padding:10px}#esiGoogleAccount .esi-account-panel{padding:22px 17px 18px}}
     `;
     document.head.appendChild(style);
     const root = document.createElement('div');
     root.id = 'esiGoogleAccount';
     root.innerHTML = `
       <div class="esi-account-panel" role="dialog" aria-modal="true" aria-labelledby="esiAccountTitle">
-        <img class="esi-account-mark" src="./logo.jpg" alt="Elite Scholar Institute logo" width="104" height="104">
-        <h2 class="esi-account-title" id="esiAccountTitle">SIGN INTO ELITE SCHOLAR INSTITUTE</h2>
-        <p class="esi-account-copy">Sign in with Google to keep your progress and profile safely synced, so you can restore them anytime—even if you lose or change your device or its stored data.</p>
-        <button class="esi-account-action" type="button"><svg class="esi-google-g" viewBox="0 0 48 48" role="img" aria-label="Google" xmlns="http://www.w3.org/2000/svg">
-          <path fill="#4285F4" d="M43.6 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11c-.5 2.7-2 5-4.3 6.5l7 5.4c4.1-3.8 6.5-9.4 6.5-15.9z"/>
-          <path fill="#34A853" d="M24 44c5.9 0 10.9-2 14.5-5.4l-7-5.4c-2 1.3-4.5 2.1-7.5 2.1-5.8 0-10.7-3.9-12.5-9.1l-7.2 5.6C8.2 39 15.5 44 24 44z"/>
-          <path fill="#FBBC05" d="M11.5 26.2c-.5-1.3-.8-2.7-.8-4.2s.3-2.9.8-4.2l-7.2-5.6C2.8 15.3 2 18.5 2 22s.8 6.7 2.3 9.8l7.2-5.6z"/>
-          <path fill="#EA4335" d="M24 8.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 2.2 29.9 0 24 0 15.5 0 8.2 5 4.3 12.2l7.2 5.6C13.3 12.6 18.2 8.7 24 8.7z"/>
-        </svg> <span class="esi-google-label">Continue with Google</span></button>
-        <div class="esi-account-status" aria-live="polite">Preparing secure sign-in…</div>
-        <button class="esi-account-action secondary" type="button">Continue without signing in</button>
-        <button class="esi-account-action secondary esi-signout" type="button" style="display:none">Sign out</button>
+        <img class="esi-account-mark" src="./logo.jpg" alt="Elite Scholar Institute logo" width="82" height="82">
+        <h2 class="esi-account-title" id="esiAccountTitle">ELITE SCHOLAR INSTITUTE</h2>
+        <p class="esi-account-copy">Create one secure ESI account to keep your learning progress, scores and profile synced across the website and app.</p>
+        <div class="esi-tabs" role="tablist">
+          <button type="button" class="esi-tab active" data-mode="register">CREATE ACCOUNT</button>
+          <button type="button" class="esi-tab" data-mode="login">SIGN IN</button>
+        </div>
+        <form class="esi-email-form" novalidate>
+          <div class="esi-field">
+            <label for="esiEmail">Gmail / Email address</label>
+            <div class="esi-input-wrap"><input id="esiEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="Enter your email address" required></div>
+          </div>
+          <div class="esi-field">
+            <label for="esiPassword">Six-digit password</label>
+            <div class="esi-input-wrap"><input id="esiPassword" name="password" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" placeholder="Enter 6 digits" required><button type="button" class="esi-eye" data-eye="esiPassword" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          </div>
+          <div class="esi-field esi-confirm-field">
+            <label for="esiConfirmPassword">Confirm six-digit password</label>
+            <div class="esi-input-wrap"><input id="esiConfirmPassword" name="confirmPassword" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" placeholder="Re-enter your 6 digits"><button type="button" class="esi-eye" data-eye="esiConfirmPassword" aria-label="Show confirm password"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          </div>
+          <button type="button" class="esi-text-link esi-forgot" hidden>Forgot password?</button>
+          <button type="submit" class="esi-account-action esi-email-submit">CREATE MY ESI ACCOUNT</button>
+        </form>
+        <button type="button" class="esi-account-action secondary esi-google-signin"><svg class="esi-google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11c-.5 2.7-2 5-4.3 6.5l7 5.4c4.1-3.8 6.5-9.4 6.5-15.9z"/><path fill="#34A853" d="M24 44c5.9 0 10.9-2 14.5-5.4l-7-5.4c-2 1.3-4.5 2.1-7.5 2.1-5.8 0-10.7-3.9-12.5-9.1l-7.2 5.6C8.2 39 15.5 44 24 44z"/><path fill="#FBBC05" d="M11.5 26.2c-.5-1.3-.8-2.7-.8-4.2s.3-2.9.8-4.2l-7.2-5.6C2.8 15.3 2 18.5 2 22s.8 6.7 2.3 9.8l7.2-5.6z"/><path fill="#EA4335" d="M24 8.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 2.2 29.9 0 24 0 15.5 0 8.2 5 4.3 12.2l7.2 5.6C13.3 12.6 18.2 8.7 24 8.7z"/></svg>Continue with Google</button>
+        <button type="button" class="esi-account-action secondary esi-verify-check" hidden>I've verified my email</button>
+        <div class="esi-account-status" aria-live="polite">Preparing secure ESI account service…</div>
+        <button class="esi-account-action secondary esi-continue" type="button">Continue without signing in</button>
       </div>`;
     document.body.appendChild(root);
-    root.querySelector('.esi-account-action:not(.secondary)').disabled = true;
     installPageScrollGuards();
     lockPageScroll(true);
-    root.querySelector('.esi-account-action:not(.secondary)').addEventListener('click', signIn);
-    root.querySelector('.esi-signout').addEventListener('click', signOut);
-    root.querySelector('.secondary:not(.esi-signout)').addEventListener('click', () => {
+    root.querySelectorAll('.esi-tab').forEach(tab => tab.addEventListener('click', () => setAccountMode(tab.dataset.mode)));
+    root.querySelector('.esi-email-form').addEventListener('submit', event => { event.preventDefault(); submitEmailForm(); });
+    root.querySelector('.esi-forgot').addEventListener('click', forgotPassword);
+    root.querySelector('.esi-google-signin').addEventListener('click', signIn);
+    root.querySelector('.esi-verify-check').addEventListener('click', confirmEmailVerified);
+    root.querySelector('.esi-continue').addEventListener('click', () => {
       dismissedThisPage = true;
       root.hidden = true;
       lockPageScroll(false);
     });
+    root.querySelectorAll('.esi-eye').forEach(button => button.addEventListener('click', () => {
+      const field = root.querySelector('#' + button.dataset.eye);
+      if (!field) return;
+      field.type = field.type === 'password' ? 'text' : 'password';
+      button.setAttribute('aria-label', field.type === 'password' ? 'Show password' : 'Hide password');
+    }));
+    root.querySelector('#esiPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\\D/g,'').slice(0,6); });
+    root.querySelector('#esiConfirmPassword').addEventListener('input', event => { event.target.value = event.target.value.replace(/\\D/g,'').slice(0,6); });
+  }
+
+  let accountMode = 'register';
+  function setAccountMode(mode) {
+    accountMode = mode === 'login' ? 'login' : 'register';
+    const root = document.getElementById('esiGoogleAccount');
+    if (!root) return;
+    root.querySelectorAll('.esi-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.mode === accountMode));
+    root.querySelector('.esi-confirm-field').hidden = accountMode !== 'register';
+    root.querySelector('.esi-forgot').hidden = accountMode !== 'login';
+    root.querySelector('.esi-email-submit').textContent = accountMode === 'login' ? 'SIGN IN TO ESI' : 'CREATE MY ESI ACCOUNT';
+    root.querySelector('#esiPassword').autocomplete = accountMode === 'login' ? 'current-password' : 'new-password';
+    root.querySelector('#esiConfirmPassword').required = accountMode === 'register';
+  }
+
+  function emailErrorMessage(error) {
+    const code = error && error.code || '';
+    const messages = {
+      'auth/email-already-in-use':'An account already exists with this email. Please sign in instead.',
+      'auth/invalid-email':'Enter a valid email address.',
+      'auth/weak-password':'Firebase rejected this password. Use exactly six digits as requested; a longer password is safer.',
+      'auth/wrong-password':'The email or password is incorrect.',
+      'auth/invalid-credential':'The email or password is incorrect.',
+      'auth/user-not-found':'The email or password is incorrect.',
+      'auth/user-disabled':'This account has been disabled. Contact ESI support.',
+      'auth/too-many-requests':'Too many attempts. Please wait a while and try again.',
+      'auth/network-request-failed':'Network error. Check your internet connection and try again.',
+      'auth/operation-not-allowed':'Email/password sign-in is not enabled in Firebase Authentication yet.'
+    };
+    return messages[code] || (error && error.message) || 'The account request could not be completed. Please try again.';
+  }
+
+  async function submitEmailForm() {
+    const root = document.getElementById('esiGoogleAccount');
+    const email = String(root.querySelector('#esiEmail').value || '').trim().toLowerCase();
+    const password = String(root.querySelector('#esiPassword').value || '');
+    const confirm = String(root.querySelector('#esiConfirmPassword').value || '');
+    const submit = root.querySelector('.esi-email-submit');
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return setStatus('Enter a valid email address.');
+    if (!/^\\d{6}$/.test(password)) return setStatus('Your password must contain exactly six digits.');
+    if (accountMode === 'register' && password !== confirm) return setStatus('The two passwords do not match.');
+    if (accountMode === 'register' && password === email) return setStatus('Choose a password that is different from your email.');
+    submit.disabled = true;
+    submit.textContent = accountMode === 'login' ? 'SIGNING IN…' : 'CREATING ACCOUNT…';
+    try {
+      await ensureFirebaseSDK();
+      const centralAuth = getCentralAuth();
+      if (!centralAuth) throw new Error('The central ESI account service is unavailable.');
+      await centralAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const credential = firebase.auth.EmailAuthProvider.credential(email, password);
+      let user;
+      if (accountMode === 'register') {
+        const current = centralAuth.currentUser;
+        if (current && current.isAnonymous) {
+          try { user = (await current.linkWithCredential(credential)).user; }
+          catch (error) {
+            if (error.code !== 'auth/credential-already-in-use') throw error;
+            const legacy = await captureLegacyProfile(centralAuth);
+            user = (await centralAuth.signInWithCredential(credential)).user;
+            if (legacy) await restoreLegacyProfile(centralAuth, legacy);
+          }
+        } else {
+          user = (await centralAuth.createUserWithEmailAndPassword(email, password)).user;
+        }
+      } else {
+        user = (await centralAuth.signInWithEmailAndPassword(email, password)).user;
+      }
+      if (!user.emailVerified) {
+        if (accountMode === 'register') await user.sendEmailVerification();
+        setStatus('Verify your email using the link Firebase sent you, then return here and tap “I’ve verified my email”. Check Spam/Junk too.');
+        root.querySelector('.esi-verify-check').hidden = false;
+        root.querySelector('.esi-email-submit').disabled = false;
+        root.querySelector('.esi-email-submit').textContent = 'RESEND VERIFICATION EMAIL';
+        root.querySelector('.esi-email-submit').onclick = async event => {
+          event.preventDefault();
+          try { await centralAuth.currentUser.sendEmailVerification(); setStatus('A new verification email has been sent.'); }
+          catch (error) { setStatus(emailErrorMessage(error)); }
+        };
+        return;
+      }
+      await activateCentralIdentity(credential, centralAuth);
+      dismissedThisPage = true;
+      try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
+      refreshUI(centralAuth.currentUser);
+      lockPageScroll(false);
+      setStatus('Your ESI account is connected. Your account data is being synchronized.');
+    } catch (error) {
+      console.error('[ESI Account] email/password authentication failed', error);
+      setStatus(emailErrorMessage(error));
+    } finally {
+      submit.disabled = false;
+      if (!submit.onclick) submit.textContent = accountMode === 'login' ? 'SIGN IN TO ESI' : 'CREATE MY ESI ACCOUNT';
+    }
+  }
+
+  async function confirmEmailVerified() {
+    const auth = getCentralAuth();
+    try {
+      if (!auth || !auth.currentUser) throw new Error('Sign in again to verify your email.');
+      await auth.currentUser.reload();
+      const user = auth.currentUser;
+      if (!user.emailVerified) return setStatus('Email verification has not been detected yet. Open the link in your inbox, then try again.');
+      const credential = firebase.auth.EmailAuthProvider.credential(user.email, document.querySelector('#esiGoogleAccount #esiPassword').value);
+      // Do not require the password to remain in the form after verification; the authenticated
+      // central session is already valid. Synchronize its identity to the other ESI projects.
+      await activateCentralIdentity(credential, auth);
+      dismissedThisPage = true;
+      refreshUI(user);
+      lockPageScroll(false);
+      setStatus('Email verified. Your ESI account is ready.');
+    } catch (error) {
+      setStatus(emailErrorMessage(error));
+    }
+  }
+
+  async function forgotPassword() {
+    const root = document.getElementById('esiGoogleAccount');
+    const email = String(root.querySelector('#esiEmail').value || '').trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return setStatus('Enter your email address first, then tap Forgot password.');
+    try {
+      const auth = getCentralAuth();
+      await auth.sendPasswordResetEmail(email);
+      setStatus('If an ESI account exists for this address, Firebase has sent a password-reset link. Check Inbox and Spam/Junk. The email sender is configured in Firebase Authentication.');
+    } catch (error) {
+      setStatus(emailErrorMessage(error));
+    }
   }
 
 
@@ -944,14 +1107,14 @@
   function refreshUI(user) {
     const root = document.getElementById('esiGoogleAccount');
     if (!root) return;
-    const signInButton = root.querySelector('.esi-account-action:not(.secondary)');
+    const signInButton = root.querySelector('.esi-google-signin');
     const signOutButton = root.querySelector('.esi-signout');
     if ((!user || user.isAnonymous) && dismissedThisPage) {
       root.hidden = true;
       lockPageScroll(false);
       return;
     }
-    if (user && !user.isAnonymous) {
+    if (user && !user.isAnonymous && user.emailVerified) {
       const profileNameField = document.getElementById('lbName') || document.getElementById('mpNameInput');
       if (profileNameField && !profileNameField.value && user.displayName) {
         profileNameField.value = user.displayName.replace(/[^A-Za-z0-9_ ]/g, '').replace(/\s+/g, ' ').trim().slice(0, profileNameField.maxLength || 10);
@@ -981,7 +1144,7 @@
     } else {
       root.hidden = false;
       lockPageScroll(true);
-      setStatus('Sign in with Google to connect this ESI section to your account.');
+      setStatus(user && !user.isAnonymous ? 'Please verify your email address to finish securing your ESI account.' : 'Create an ESI account or sign in with your email and password.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
       signOutButton.style.display = 'none';
@@ -1019,7 +1182,7 @@
   }
 
   async function signIn() {
-    const button = document.querySelector('#esiGoogleAccount .esi-account-action');
+    const button = document.querySelector('#esiGoogleAccount .esi-google-signin');
     if (!button || button.disabled) return;
     const auth = readyAuth;
     if (!auth) {
@@ -1166,7 +1329,7 @@
         if (redirectCredential) await activateCentralIdentity(redirectCredential, auth);
         dismissedThisPage = true;
         try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
-        setStatus('Google account connected.');
+        setStatus('Your ESI account is connected.');
       } else if (auth.currentUser && !auth.currentUser.isAnonymous) {
         const centralAuth = getCentralAuth();
         if (centralAuth && centralAuth.currentUser && centralAuth.currentUser.email === auth.currentUser.email) {
@@ -1187,11 +1350,11 @@
         (!!auth.currentUser && !auth.currentUser.isAnonymous &&
           !!centralUser && !!centralUser.email &&
           auth.currentUser.email === centralUser.email);
-      if (centralUser && !centralUser.isAnonymous && soloIdentityMatches && !isHomePage()) {
+      if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && soloIdentityMatches && !isHomePage()) {
         dismissedThisPage = true;
         try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
         refreshUI(centralUser);
-      } else if (centralUser && !centralUser.isAnonymous && isSeparateSoloProject) {
+      } else if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && isSeparateSoloProject) {
         // The site-wide Google identity may already exist while this browser's
         // Single Player Firebase project is still anonymous or signed into another
         // Gmail. Keep the section gate visible until this project uses that same Gmail.
@@ -1204,7 +1367,7 @@
         refreshUI(auth.currentUser);
       }
       if (window.ESIAccount.syncWarning) {
-        setStatus('Google account connected, but single-player cloud backup needs the private database rule from FIREBASE_ACCOUNT_DATA_RULES.md.');
+        setStatus('Your ESI account is connected, but single-player cloud backup needs the private database rule from FIREBASE_ACCOUNT_DATA_RULES.md.');
       }
       auth.onAuthStateChanged(refreshUI);
     } catch (error) {
