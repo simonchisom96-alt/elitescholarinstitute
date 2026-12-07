@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2451';
+const CACHE_VERSION = 'esi-cache-36.2452';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/downloader.js', '/onesignal.js',
