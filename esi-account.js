@@ -161,6 +161,10 @@
       #esiGoogleAccount .esi-text-link{display:inline-block;margin:2px 0 12px;padding:0;border:0;background:none;color:#e5c46e;font:600 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
       #esiGoogleAccount .esi-account-status{font-size:11px;color:#c5d2e8;overflow-wrap:anywhere;margin:12px 0 0;min-height:17px}
       #esiGoogleAccount .esi-google-g{width:19px;height:19px;flex:0 0 19px}
+      #esiGoogleAccount .esi-google-signin{margin-top:10px;min-height:45px;background:#fff;color:#202124;border:1px solid #d8deea;font-weight:700}
+      #esiGoogleAccount .esi-google-signin:disabled{opacity:.65}
+      #esiGoogleAccount .esi-auth-divider{display:flex;align-items:center;gap:10px;margin:13px 0 2px;color:#aebdd2;font-size:10px;font-weight:600}
+      #esiGoogleAccount .esi-auth-divider:before,#esiGoogleAccount .esi-auth-divider:after{content:"";height:1px;flex:1;background:#526681}
       @media(max-width:520px){#esiGoogleAccount{padding:10px}#esiGoogleAccount .esi-account-panel{padding:22px 17px 18px}}
     `;
     document.head.appendChild(style);
@@ -192,7 +196,12 @@
           <button type="submit" class="esi-account-action esi-email-submit">CREATE MY ESI ACCOUNT</button>
         </form>
         <button type="button" class="esi-account-action secondary esi-verify-check" hidden>I've verified my email</button>
-        <div class="esi-account-status" aria-live="polite">Preparing secure ESI account service…</div>
+        <div class="esi-account-status" aria-live="polite">Preparing your ESI account…</div>
+        <div class="esi-auth-divider">OR</div>
+        <button class="esi-account-action esi-google-signin" type="button">
+          <svg class="esi-google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.26 5.48-4.73 7.18l7.66 5.94c4.47-4.13 7.14-10.2 7.14-17.59Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.55 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.86l-7.66-5.94c-2.13 1.43-4.86 2.28-8.25 2.28-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 43.62 14.62 48 24 48Z"/></svg>
+          <span class="esi-google-label">Continue with Google</span>
+        </button>
         <button class="esi-account-action secondary esi-continue" type="button">Continue without signing in</button>
       </div>`;
     document.body.appendChild(root);
@@ -202,7 +211,7 @@
     root.querySelector('.esi-email-form').addEventListener('submit', event => { event.preventDefault(); submitEmailForm(); });
     root.querySelector('.esi-forgot').addEventListener('click', forgotPassword);
     const googleButton = root.querySelector('.esi-google-signin');
-    if (googleButton) googleButton.remove();
+    if (googleButton) googleButton.addEventListener('click', signIn);
     root.querySelector('.esi-verify-check').addEventListener('click', confirmEmailVerified);
     root.querySelector('.esi-continue').addEventListener('click', () => {
       dismissedThisPage = true;
