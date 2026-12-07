@@ -248,7 +248,7 @@
       'auth/network-request-failed':'Network error. Check your internet connection and try again.',
       'auth/operation-not-allowed':'Account sign-in is temporarily unavailable. Please try again later.'
     };
-    return messages[code] || (error && error.message) || 'We couldn't complete that request. Please try again.';
+    return messages[code] || (error && error.message) || "We couldn't complete that request. Please try again.";
   }
 
   async function submitEmailForm() {
