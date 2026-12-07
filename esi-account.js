@@ -423,7 +423,7 @@
     const button = panel.querySelector('#esiResetSend');
     const status = panel.querySelector('#esiResetStatus');
     const email = String(emailInput.value || '').trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       status.textContent = 'Enter a valid email address.';
       status.className = 'esi-reset-status error';
       emailInput.focus();
