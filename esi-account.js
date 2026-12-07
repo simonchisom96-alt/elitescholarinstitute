@@ -239,6 +239,10 @@
     if (!root) return;
     root.querySelectorAll('.esi-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.mode === accountMode));
     root.querySelector('.esi-confirm-field').hidden = accountMode !== 'register';
+    const googleButton = root.querySelector('.esi-google-signin');
+    const googleDivider = root.querySelector('.esi-auth-divider');
+    if (googleButton) googleButton.hidden = accountMode !== 'login';
+    if (googleDivider) googleDivider.hidden = accountMode !== 'login';
     root.querySelector('.esi-forgot').hidden = accountMode !== 'login';
     root.querySelector('.esi-email-submit').textContent = accountMode === 'login' ? 'SIGN IN TO ESI' : 'CREATE MY ESI ACCOUNT';
     root.querySelector('#esiPassword').autocomplete = accountMode === 'login' ? 'current-password' : 'new-password';
