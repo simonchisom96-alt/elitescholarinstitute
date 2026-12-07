@@ -159,6 +159,7 @@
       #esiGoogleAccount .esi-account-action:disabled{opacity:.65;cursor:wait}
       #esiGoogleAccount .esi-account-action.secondary{margin-top:10px;min-height:42px;background:transparent;color:#c5d2e8;border:1px solid #526681;box-shadow:none;font-size:12px}
       #esiGoogleAccount .esi-text-link{display:inline-block;margin:2px 0 12px;padding:0;border:0;background:none;color:#e5c46e;font:600 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
+      #esiGoogleAccount .esi-forgot[hidden]{display:none!important}
       #esiGoogleAccount .esi-mode-switch{margin:12px 0 2px;text-align:center;color:#c5d2e8;font-size:11px;line-height:1.6}
       #esiGoogleAccount .esi-mode-switch-link{border:0;padding:0 2px;background:transparent;color:#e5c46e;font:700 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
       #esiGoogleAccount .esi-account-status{font-size:11px;color:#c5d2e8;overflow-wrap:anywhere;margin:12px 0 0;min-height:17px}
