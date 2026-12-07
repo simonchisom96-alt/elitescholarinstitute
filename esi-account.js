@@ -298,7 +298,7 @@
       }
       if (!user.emailVerified) {
         await user.sendEmailVerification();
-        setStatus('We've sent a verification link to your email. Open it, then return here and tap “I've verified my email”. Check Spam/Junk too.');
+        setStatus("We've sent a verification link to your email. Open it, then return here and tap ‘I've verified my email’. Check Spam/Junk too.");
         root.querySelector('.esi-verify-check').hidden = false;
         root.querySelector('.esi-email-submit').disabled = false;
         root.querySelector('.esi-email-submit').textContent = 'RESEND VERIFICATION EMAIL';
