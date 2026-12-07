@@ -405,7 +405,7 @@ exports.sendEsiAnnouncement = onRequest(
 
     try {
       const authorization = String(request.get("authorization") || "");
-      const match = authorization.match(/^Bearer\\s+(.+)$/i);
+      const match = authorization.match(/^Bearer\s+(.+)$/i);
       if (!match) {
         response.status(401).json({ error: "Sign in as the ESI administrator first." });
         return;
@@ -456,7 +456,7 @@ exports.sendEsiAnnouncement = onRequest(
         response.status(503).json({ error: "Email delivery is not configured yet. Firebase secrets and deployment are still required." });
         return;
       }
-      if (!/^[^<>]+<[^<>@\\s]+@[^<>]+>$/.test(from)) {
+      if (!/^[^<>]+<[^<>@\s]+@[^<>]+>$/.test(from)) {
         response.status(503).json({ error: "ESI_FROM_EMAIL must use the verified sender format: Elite Scholar Institute <updates@your-domain.com>." });
         return;
       }
