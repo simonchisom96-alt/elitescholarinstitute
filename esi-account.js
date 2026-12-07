@@ -159,6 +159,8 @@
       #esiGoogleAccount .esi-account-action:disabled{opacity:.65;cursor:wait}
       #esiGoogleAccount .esi-account-action.secondary{margin-top:10px;min-height:42px;background:transparent;color:#c5d2e8;border:1px solid #526681;box-shadow:none;font-size:12px}
       #esiGoogleAccount .esi-text-link{display:inline-block;margin:2px 0 12px;padding:0;border:0;background:none;color:#e5c46e;font:600 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
+      #esiGoogleAccount .esi-mode-switch{margin:12px 0 2px;text-align:center;color:#c5d2e8;font-size:11px;line-height:1.6}
+      #esiGoogleAccount .esi-mode-switch-link{border:0;padding:0 2px;background:transparent;color:#e5c46e;font:700 11px Poppins,Arial;text-decoration:underline;cursor:pointer}
       #esiGoogleAccount .esi-account-status{font-size:11px;color:#c5d2e8;overflow-wrap:anywhere;margin:12px 0 0;min-height:17px}
       #esiGoogleAccount .esi-google-g{width:19px;height:19px;flex:0 0 19px}
       #esiGoogleAccount .esi-google-signin{margin-top:10px;min-height:45px;background:#fff;color:#202124;border:1px solid #d8deea;font-weight:700}
@@ -196,6 +198,7 @@
           <button type="button" class="esi-text-link esi-forgot" hidden>Forgot password?</button>
           <button type="submit" class="esi-account-action esi-email-submit">CREATE MY ESI ACCOUNT</button>
         </form>
+        <p class="esi-mode-switch"><span class="esi-mode-switch-copy">Already have an account?</span> <button type="button" class="esi-mode-switch-link">Sign in</button></p>
         
         <div class="esi-account-status" aria-live="polite">Preparing your ESI account…</div>
         <div class="esi-auth-divider">OR</div>
@@ -210,6 +213,7 @@
     lockPageScroll(true);
     root.querySelectorAll('.esi-tab').forEach(tab => tab.addEventListener('click', () => setAccountMode(tab.dataset.mode)));
     root.querySelector('.esi-email-form').addEventListener('submit', event => { event.preventDefault(); submitEmailForm(); });
+    root.querySelector('.esi-mode-switch-link').addEventListener('click', () => setAccountMode(accountMode === 'register' ? 'login' : 'register'));
     root.querySelector('.esi-forgot').addEventListener('click', forgotPassword);
     const googleButton = root.querySelector('.esi-google-signin');
     if (googleButton) googleButton.addEventListener('click', signIn);
@@ -240,6 +244,8 @@
     if (!root) return;
     root.querySelectorAll('.esi-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.mode === accountMode));
     root.querySelector('.esi-confirm-field').hidden = accountMode !== 'register';
+    root.querySelector('.esi-mode-switch-copy').textContent = accountMode === 'register' ? 'Already have an account?' : 'New to ESI?';
+    root.querySelector('.esi-mode-switch-link').textContent = accountMode === 'register' ? 'Sign in' : 'Create account';
     const googleButton = root.querySelector('.esi-google-signin');
     const googleDivider = root.querySelector('.esi-auth-divider');
     if (googleButton) googleButton.hidden = accountMode !== 'login';
