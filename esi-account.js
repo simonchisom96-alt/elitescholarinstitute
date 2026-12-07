@@ -376,7 +376,9 @@
     try {
       const auth = getCentralAuth();
       if (!auth) throw new Error('Please check your connection and try again.');
-      await auth.sendPasswordResetEmail(email, { url: 'https://elitescholarinstitute.pages.dev/reset-password.html', handleCodeInApp: false });
+      // Match the proven Snake and Ladder flow: use Firebase's built-in
+      // password-reset handler. Do not pass a custom action/continue URL here.
+      await auth.sendPasswordResetEmail(email);
       setStatus('If this email is registered, a password-reset link has been sent. Check Inbox and Spam/Junk.');
     } catch (error) {
       setStatus(emailErrorMessage(error));
