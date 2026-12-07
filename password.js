@@ -1223,6 +1223,44 @@ async function getPushImageUrl(imageUrl){
   }
 }
 
+
+async function sendEsiEmailBroadcast(data, notificationId){
+  if(!isAdmin || !auth.currentUser || typeof firebase.functions !== 'function') return;
+  const type = data.type || 'message';
+  let title = data.priority === 'urgent' ? 'ESI Urgent Announcement' : 'Elite Scholar Institute';
+  let message = String(data.text || 'A new announcement has been published on ESI.');
+  let imageUrl = '';
+  if(type === 'image'){
+    title = '🖼️ New ESI Image';
+    message = String(data.text || 'A new image has been shared by Elite Scholar Institute.');
+    imageUrl = data.imageUrl || '';
+  }else if(type === 'poll' && data.poll){
+    title = '📊 New ESI Poll';
+    message = String(data.poll.question || 'A new poll is available.');
+    if(Array.isArray(data.poll.options)) message += '\n\n' + data.poll.options.map((v,i)=>String.fromCharCode(65+i)+'. '+v).join('\n');
+    imageUrl = data.poll.imageUrl || '';
+  }else if(type === 'quiz' && data.quiz){
+    title = '💡 New ESI Quiz';
+    message = String(data.quiz.question || 'A new quiz is available.');
+    if(Array.isArray(data.quiz.options)) message += '\n\n' + data.quiz.options.map((v,i)=>String.fromCharCode(65+i)+'. '+v).join('\n');
+    imageUrl = data.quiz.imageUrl || '';
+  }
+  if(imageUrl && !/^https:\/\//i.test(imageUrl)) imageUrl = '';
+  try{
+    const send = firebase.functions('us-central1').httpsCallable('sendEsiAnnouncement');
+    const result = await send({
+      title, message, imageUrl,
+      link: '/notification.html?open=' + encodeURIComponent(notificationId)
+    });
+    const dataOut = result && result.data || {};
+    toast('Gmail announcement sent: '+(dataOut.sent || 0)+' recipients.', 'blue');
+    if(dataOut.failed) console.warn('[ESI email broadcast failures]', dataOut.failures);
+  }catch(error){
+    console.error('[ESI email broadcast]', error);
+    toast('Feed and push saved; Gmail delivery needs configuration: '+(error.message || 'email service unavailable'), 'orange');
+  }
+}
+
 async function pushNotif(data){
   try{
     // Firebase is the source of truth. Save and render first; OneSignal is a
@@ -1239,6 +1277,10 @@ async function pushNotif(data){
     renderFeed();
     updateUnreadBadge();
     toast('Broadcast saved successfully ✓', 'blue');
+
+    // Email announcements are sent server-side to every registered account.
+    // The callable checks the signed-in admin identity and keeps the provider key secret.
+    void sendEsiEmailBroadcast(data, ref.key);
 
     if(window.sendESIPush){
       const type = data.type || 'message';
