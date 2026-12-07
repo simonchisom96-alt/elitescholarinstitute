@@ -316,3 +316,136 @@ exports.cleanupInactiveRooms = onSchedule(
     });
   }
 );
+
+
+// ---------------------------------------------------------------------------
+// ESI official email announcements
+// Uses Resend from a server-side Firebase Function. Never expose the API key
+// to browser code. Configure RESEND_API_KEY and ESI_FROM_EMAIL as Firebase
+// Functions secrets before enabling delivery.
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { defineSecret } = require("firebase-functions/params");
+const { getAuth } = require("firebase-admin/auth");
+
+const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
+const ESI_FROM_EMAIL = defineSecret("ESI_FROM_EMAIL");
+const ESI_ADMIN_EMAIL = "admin@elitescholarinstitute.app";
+const ESI_PUBLIC_ORIGIN = "https://elitescholarinstitute.pages.dev";
+
+function escapeEmailHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+function renderEsiAnnouncement(data, user) {
+  const displayName = String(user.displayName || user.email || "ESI Scholar").trim();
+  const title = escapeEmailHtml(data.title);
+  const message = escapeEmailHtml(data.message).replace(/\r?\n/g, "<br>");
+  const link = data.link;
+  const image = data.imageUrl
+    ? '<img src="' + escapeEmailHtml(data.imageUrl) + '" alt="ESI announcement image" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:12px;margin:20px auto">'
+    : "";
+  return '<!doctype html><html><body style="margin:0;padding:24px;background:#f3f5f9;font-family:Arial,sans-serif;color:#14213d">' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#fff;border-radius:18px;overflow:hidden">' +
+    '<tr><td style="background:#04142f;padding:24px;text-align:center;color:#fff"><div style="font-size:12px;letter-spacing:2px;color:#d4af37;font-weight:bold">ELITE SCHOLAR INSTITUTE</div><div style="font-size:22px;font-weight:bold;margin-top:8px">Official ESI Update</div></td></tr>' +
+    '<tr><td style="padding:28px 26px"><p style="font-size:14px">Hello ' + escapeEmailHtml(displayName) + ',</p>' +
+    '<h1 style="font-size:22px;line-height:1.35;color:#04142f">' + title + '</h1>' +
+    '<p style="font-size:15px;line-height:1.75;color:#334155">' + message + '</p>' + image +
+    '<p style="text-align:center;margin:28px 0"><a href="' + escapeEmailHtml(link) + '" style="display:inline-block;background:#d4af37;color:#04142f;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:10px">OPEN IN ESI</a></p>' +
+    '<p style="font-size:12px;color:#64748b">This official message was sent to ' + escapeEmailHtml(user.email) + ' because this address is registered with ESI.</p></td></tr>' +
+    '<tr><td style="background:#f8fafc;padding:16px;text-align:center;font-size:11px;color:#64748b">Elite Scholar Institute · Learn. Compete. Excel.</td></tr>' +
+    '</table></td></tr></table></body></html>';
+}
+
+async function sendResendEmail(apiKey, from, user, subject, html) {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [user.email], subject, html }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error("Resend rejected " + user.email + ": " +
+      (result.message || result.error || ("HTTP " + response.status)));
+  }
+  return result.id || null;
+}
+
+// Admin-only broadcast. Each recipient receives an individually addressed
+// email (no exposed recipient list), with a personalised greeting and link.
+exports.sendEsiAnnouncement = onCall(
+  {
+    region: "us-central1",
+    timeoutSeconds: 540,
+    memory: "512MiB",
+    maxInstances: 1,
+    secrets: [RESEND_API_KEY, ESI_FROM_EMAIL]
+  },
+  async request => {
+    const caller = request.auth;
+    if (!caller || !(caller.token.admin === true ||
+        String(caller.token.email || "").toLowerCase() === ESI_ADMIN_EMAIL)) {
+      throw new HttpsError("permission-denied", "Only an authorised ESI administrator can send announcements.");
+    }
+
+    const data = request.data || {};
+    const title = String(data.title || "").trim();
+    const message = String(data.message || "").trim();
+    const imageUrl = String(data.imageUrl || "").trim();
+    const rawLink = String(data.link || "/notification.html").trim();
+
+    if (!title || !message) throw new HttpsError("invalid-argument", "A title and message are required.");
+    if (title.length > 140 || message.length > 10000) throw new HttpsError("invalid-argument", "The announcement is too long.");
+    if (imageUrl && !/^https:\/\//i.test(imageUrl)) throw new HttpsError("invalid-argument", "The image must use a public HTTPS URL.");
+    const link = rawLink.startsWith("/") && !rawLink.startsWith("//")
+      ? ESI_PUBLIC_ORIGIN + rawLink
+      : rawLink;
+    if (!/^https:\/\/elitescholarinstitute\.pages\.dev\//i.test(link)) {
+      throw new HttpsError("invalid-argument", "The announcement link must point to the official ESI website.");
+    }
+
+    const apiKey = RESEND_API_KEY.value();
+    const from = ESI_FROM_EMAIL.value();
+    if (!apiKey || !from) throw new HttpsError("failed-precondition", "Email delivery is not configured. Add RESEND_API_KEY and ESI_FROM_EMAIL Firebase secrets.");
+    if (!/^[^<>]+<[^<>@\s]+@[^<>@\s]+>$/.test(from)) {
+      throw new HttpsError("failed-precondition", "ESI_FROM_EMAIL must look like Elite Scholar Institute <updates@your-verified-domain.com>.");
+    }
+
+    let pageToken;
+    let scanned = 0;
+    let sent = 0;
+    let skipped = 0;
+    const failures = [];
+    do {
+      const page = await getAuth().listUsers(1000, pageToken);
+      scanned += page.users.length;
+      const recipients = page.users.filter(user => user.email && user.disabled !== true);
+      skipped += page.users.length - recipients.length;
+
+      // Bounded concurrency protects the provider and keeps the function
+      // within its execution budget for large account directories.
+      for (let i = 0; i < recipients.length; i += 5) {
+        const group = recipients.slice(i, i + 5);
+        const results = await Promise.allSettled(group.map(user =>
+          sendResendEmail(apiKey, from, user, title, renderEsiAnnouncement({
+            title, message, imageUrl, link
+          }, user))
+        ));
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") sent++;
+          else if (failures.length < 25) failures.push({
+            email: group[index].email,
+            error: String(result.reason && result.reason.message || result.reason).slice(0, 300)
+          });
+        });
+      }
+      pageToken = page.pageToken;
+    } while (pageToken);
+
+    logger.info("ESI admin email announcement completed", { scanned, sent, skipped, failed: scanned - skipped - sent });
+    return { ok: failures.length === 0, scanned, sent, skipped, failed: scanned - skipped - sent, failures };
+  }
+);
