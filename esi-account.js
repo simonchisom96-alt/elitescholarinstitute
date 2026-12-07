@@ -279,8 +279,8 @@
     root.querySelector('.esi-mode-switch-link').textContent = accountMode === 'register' ? 'Sign in' : 'Create account';
     const googleButton = root.querySelector('.esi-google-signin');
     const googleDivider = root.querySelector('.esi-auth-divider');
-    if (googleButton) googleButton.hidden = accountMode !== 'login';
-    if (googleDivider) googleDivider.hidden = accountMode !== 'login';
+    if (googleButton) googleButton.hidden = false;
+    if (googleDivider) googleDivider.hidden = false;
     root.querySelector('.esi-forgot').hidden = accountMode !== 'login';
     root.querySelector('.esi-email-submit').textContent = accountMode === 'login' ? 'SIGN IN TO ESI' : 'CREATE MY ESI ACCOUNT';
     root.querySelector('#esiPassword').autocomplete = accountMode === 'login' ? 'current-password' : 'new-password';
