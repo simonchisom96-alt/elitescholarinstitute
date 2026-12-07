@@ -187,7 +187,7 @@
     "singleplay.js": "b270b03d9c3d2be40f7566cbddda139d49b859e4",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
     "esi-account.js": "0bd0e3e058fff57515151525572a91a5a3620350",
-    "sw.js": "f2eca8a7483b7c37b0d8750b6b6fa8dde30ad367",
+    "sw.js": "ac751fa1c40d08b837944eda576d272eef039043",
     "onesignal.js": "b07e7eff63d5876894e4951102e78c3083eb7872",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da"
   }
