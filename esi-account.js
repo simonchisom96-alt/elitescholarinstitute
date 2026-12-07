@@ -354,7 +354,20 @@
       let user;
       if (accountMode === 'register') {
         const current = centralAuth.currentUser;
-        if (current && current.isAnonymous) {
+        if (current && !current.isAnonymous) {
+          const currentEmail = String(current.email || '').toLowerCase();
+          if (currentEmail !== email) {
+            throw new Error('You are already signed in with a different email. Sign out first, then create or connect the intended account.');
+          }
+          const hasPasswordProvider = Array.isArray(current.providerData) &&
+            current.providerData.some(item => item && item.providerId === 'password');
+          if (hasPasswordProvider) {
+            const alreadyLinked = Object.assign(new Error('This ESI account already has an email password. Choose Sign In instead.'), { code: 'auth/email-already-in-use' });
+            throw alreadyLinked;
+          }
+          // Add an email/password login to the existing Google UID; never create a second account.
+          user = (await current.linkWithCredential(credential)).user;
+        } else if (current && current.isAnonymous) {
           try { user = (await current.linkWithCredential(credential)).user; }
           catch (error) {
             if (error.code !== 'auth/credential-already-in-use') throw error;
@@ -432,7 +445,7 @@
         authDomain: centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.authDomain
       });
       const detail = code === 'auth/operation-not-allowed'
-        ? 'Email/password authentication is not enabled for Firebase project ' + projectId + '. In that exact project, enable Email/Password (not Email link) under Authentication → Sign-in method, then save.'
+        ? 'Firebase rejected this sign-in method for project ' + projectId + '. ESI is calling Firebase email/password authentication; this response needs a Firebase provider/configuration check.'
         : emailErrorMessage(error) + ' (Error: ' + code + '; project: ' + projectId + ')';
       setStatus(detail);
     } finally {
@@ -1389,7 +1402,9 @@
   async function signIn() {
     const button = document.querySelector('#esiGoogleAccount .esi-google-signin');
     if (!button || button.disabled) return;
-    const auth = readyAuth;
+    // Google always authenticates against the central ESI account project.
+    // Single Player and Multiplayer are connected to this identity afterwards.
+    const auth = getCentralAuth();
     if (!auth) {
       setStatus('Secure sign-in is still loading. Please wait a moment and try again.');
       return;
@@ -1405,7 +1420,13 @@
     try {
       // Start the popup operation immediately in the click handler. Awaiting
       // auth initialization first loses the browser's user-gesture permission.
-      const operation = current && current.isAnonymous
+      const currentHasPassword = !!(current && Array.isArray(current.providerData) &&
+        current.providerData.some(item => item && item.providerId === 'password'));
+      const currentHasGoogle = !!(current && Array.isArray(current.providerData) &&
+        current.providerData.some(item => item && item.providerId === 'google.com'));
+      const shouldLinkGoogle = !!(current && !current.isAnonymous &&
+        current.email && currentHasPassword && !currentHasGoogle);
+      const operation = current && (current.isAnonymous || shouldLinkGoogle)
         ? current.linkWithPopup(provider)
         : auth.signInWithPopup(provider);
       let credential = null;
