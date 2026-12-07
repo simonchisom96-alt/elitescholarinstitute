@@ -380,6 +380,18 @@ async function getGmailAccessToken() {
   return result.access_token;
 }
 
+async function assertOfficialGmailAccount(accessToken) {
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+    headers: { Authorization: "Bearer " + accessToken },
+    signal: AbortSignal.timeout(15000)
+  });
+  const profile = await response.json().catch(() => ({}));
+  if (!response.ok || String(profile.emailAddress || "").toLowerCase() !== ESI_SENDER_EMAIL) {
+    throw new Error("Please authorise the exact Gmail account " + ESI_SENDER_EMAIL + " before sending ESI emails.");
+  }
+  return profile;
+}
+
 function renderEsiEmail(data, user) {
   const displayName = String(user.displayName || user.email || "ESI Scholar").trim();
   const title = escapeEmailHtml(data.title);
@@ -529,6 +541,7 @@ exports.sendEsiAnnouncement = onRequest(
       }
       const attachments = validateEmailAttachments(data.attachments);
       const accessToken = await getGmailAccessToken();
+      await assertOfficialGmailAccount(accessToken);
       let pageToken;
       let scanned = 0;
       let sent = 0;
@@ -599,8 +612,9 @@ exports.checkEsiGmailConnection = onRequest(
     }
     try {
       if (!await verifyEsiAdmin(request, response)) return;
-      await getGmailAccessToken();
-      response.status(200).json({ ok: true, sender: ESI_SENDER_EMAIL, provider: "Gmail API" });
+      const accessToken = await getGmailAccessToken();
+      const profile = await assertOfficialGmailAccount(accessToken);
+      response.status(200).json({ ok: true, sender: profile.emailAddress, provider: "Gmail API" });
     } catch (error) {
       logger.error("ESI Gmail connection check failed", error);
       response.status(503).json({ ok: false, error: String(error && error.message || error).slice(0, 250) });
