@@ -3580,19 +3580,35 @@ async function end(){
     // still describe THIS session — Retake/New Quiz can change them a moment later.
     lastSoloResult={subjects:[...sel], topics:packedSelTopics(), mode, diff:curDiff, perc, correct, total, avgSec, totalSec, confIdx, when:Date.now()};
 
-    $('res').innerHTML=`<h2>Session Telemetry Results - ${perc}%</h2>
-<div style="font-size:32px;font-weight:900;color:${perc>=70?'var(--success)':perc>=50?'var(--accent)':'var(--error)'};text-align:center;margin:12px 0">${perc}%</div>
-<div style="display:flex;gap:8px;text-align:center">
-  <div style="flex:1;background:var(--card2);padding:10px;border-radius:8px;border:1px solid var(--border)">Correct<br><b style="color:var(--success);font-size:16px">${correct}</b></div>
-  <div style="flex:1;background:var(--card2);padding:10px;border-radius:8px;border:1px solid var(--border)">Wrong<br><b style="color:var(--error);font-size:16px">${total-correct}</b></div>
-  <div style="flex:1;background:var(--card2);padding:10px;border-radius:8px;border:1px solid var(--border)">Operations<br><b style="font-size:16px">${total}</b></div>
+    const subjectTotals = {};
+    Q.forEach((question, index) => {
+        const subject = question.subject || 'General';
+        if (!subjectTotals[subject]) subjectTotals[subject] = {correct:0,total:0};
+        subjectTotals[subject].total++;
+        if (ans[index] === question.answer) subjectTotals[subject].correct++;
+    });
+    const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
+        `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
+    ).join('');
+    $('res').innerHTML=`<h2>Your Result</h2>
+<div class="esi-result-score">
+  <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#4f7762">Your score</div>
+  <div style="display:flex;align-items:baseline;gap:9px;margin-top:8px"><strong>${correct} / ${total}</strong><span style="font-size:18px;font-weight:800;color:#268b56">${perc}%</span></div>
+  <div style="height:7px;background:#dcebe1;border-radius:99px;overflow:hidden;margin-top:13px"><i style="display:block;width:${perc}%;height:100%;background:#20b968;border-radius:99px"></i></div>
+  <div style="font-size:12px;color:#52705e;margin-top:8px">${correct} correct out of ${total} questions</div>
 </div>
-<div style="text-align:center;margin-top:8px;font-size:11px;color:var(--muted)">Avg Time: ${avgSec}s • Total: ${totalSec}s • Confidence Index: ${confIdx}</div>
-<div class="row" style="margin-top:12px;display:flex;gap:8px">
-<button class="btn btn-g" style="flex:1" onclick="review()">Quiz Review</button>
-<button class="btn btn-p" style="flex:1" onclick="location.reload()">Back</button>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">
+  <div class="esi-result-stat">Correct<b>${correct}</b></div>
+  <div class="esi-result-stat">Incorrect / skipped<b>${total-correct}</b></div>
+  <div class="esi-result-stat">Attempted<b>${ans.filter(a=>a!==null&&a!==undefined).length}</b></div>
+  <div class="esi-result-stat">Time spent<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
 </div>
-<button class="btn btn-p" style="width:100%;margin-top:8px;background:linear-gradient(135deg,#ffd700,#ffb300);color:#000;border:0" onclick="openShareFormatChoice()">📤 Share Result</button>`;
+<div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Subject breakdown</h3>${subjectRows}</div>
+<div class="row" style="margin-top:18px;display:flex;gap:8px">
+<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review explanations →</button>
+<button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
+</div>
+<button class="btn btn-p" style="width:100%;margin-top:9px" onclick="openShareFormatChoice()">📤 Share Result</button>`
     renderHistory();renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
