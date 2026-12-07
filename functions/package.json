@@ -1,5 +1,5 @@
 {
-  "name": "esi-room-cleanup-functions",
+  "name": "esi-cloud-functions",
   "private": true,
   "main": "index.js",
   "engines": {
