@@ -178,8 +178,8 @@
     "password.js": "a6f30b14a6fc809e4dc8609a7ae0785a5f89dfd4",
     "credit.html": "cbdc0260852482ecc2960aa9d3753af583729c32",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "6c86b717322a8112f499085cc9c7fa6e3125c67a",
-    "quiz.html": "c3d317a5d817b03a0616657655717864a658f337",
+    "quiz1.html": "ae1579cb60aecb8aab5a4671328ef74b78c5b32d",
+    "quiz.html": "545793fe2cd912b98a72d64fc406f55960523631",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
     "multiplayer.js": "ba42ed6389dd4e24e91b8c50939c5b8982b40d5e",
@@ -187,7 +187,7 @@
     "singleplay.js": "b270b03d9c3d2be40f7566cbddda139d49b859e4",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
     "esi-account.js": "26c83e9484694a520c1e7f770895b838d6066136",
-    "sw.js": "34e5e4e9a5725352cf263787a9f6caddb507e373",
+    "sw.js": "4eafbcb75f7b4f90d7fbf8e0bcf51b2391fa33c8",
     "onesignal.js": "b07e7eff63d5876894e4951102e78c3083eb7872",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da"
   }
