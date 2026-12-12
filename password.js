@@ -1270,8 +1270,7 @@ async function sendEsiEmailBroadcast(data, notificationId){
 
 async function pushNotif(data){
   try{
-    // Firebase is the source of truth. Save and render first; OneSignal is a
-    // separate delivery channel and must never make the feed wait on a gateway.
+    // Firebase is the source of truth. Save and render first; Gmail delivery runs server-side.
     const ref = db.ref('notifications').push();
     await ref.set(data);
 
@@ -1289,63 +1288,7 @@ async function pushNotif(data){
     // The callable checks the signed-in admin identity and keeps the provider key secret.
     void sendEsiEmailBroadcast(data, ref.key);
 
-    if(window.sendESIPush){
-      const type = data.type || 'message';
-      let title = data.priority === 'urgent' ? '🟠 ESI Urgent Announcement' : 'Elite Scholar Institute';
-      let message = data.text || 'New announcement';
-      let imageUrl = '';
-
-      if(type === 'image'){
-        title = '🖼️ ESI Image';
-        message = data.text || 'New image from Elite Scholar Institute';
-        imageUrl = data.imageUrl || '';
-      }else if(type === 'poll' && data.poll){
-        title = '📊 ESI Poll';
-        message = String(data.poll.question || 'New poll');
-        if(Array.isArray(data.poll.options) && data.poll.options.length){
-          message += '\n' + data.poll.options.slice(0,4).map((x,i)=>String.fromCharCode(65+i)+'. '+String(x)).join('  ');
-        }
-        imageUrl = data.poll.imageUrl || '';
-      }else if(type === 'quiz' && data.quiz){
-        title = '💡 ESI Quiz';
-        message = String(data.quiz.question || 'New quiz');
-        if(Array.isArray(data.quiz.options) && data.quiz.options.length){
-          message += '\n' + data.quiz.options.slice(0,4).map((x,i)=>String.fromCharCode(65+i)+'. '+String(x)).join('  ');
-        }
-        imageUrl = data.quiz.imageUrl || '';
-      }
-
-      const pushPayload = { title, message, url:'/notification.html', deliveryId:'esi-'+ref.key };
-      // Uploaded images are data URLs for the in-page feed. Convert them to
-      // a stable HTTPS Firebase Storage URL so OneSignal can attach the image
-      // to the OS notification when Chrome is backgrounded or closed.
-      // Image hosting is best-effort: a stalled Firebase Storage upload must
-      // never block the actual text push for a message, poll, quiz, or image post.
-      let nativeImageUrl = '';
-      if (imageUrl) {
-        let imageTimer;
-        try {
-          nativeImageUrl = await Promise.race([
-            getPushImageUrl(imageUrl),
-            new Promise(resolve => { imageTimer = setTimeout(() => resolve(''), 10000); })
-          ]);
-        } finally {
-          if (imageTimer) clearTimeout(imageTimer);
-        }
-      }
-      if(nativeImageUrl) pushPayload.imageUrl = nativeImageUrl;
-      else if(imageUrl) toast('Feed saved. Image could not be prepared for the system notification, so the text push will still be sent.', 'orange');
-
-      // Deliberately do not await delivery: a push outage never rolls back the feed.
-      window.sendESIPush(pushPayload).then(result=>{
-        console.log('[ESI push] accepted', result);
-        const count = result && result.recipients != null ? result.recipients : '?';
-        toast('Web push accepted by OneSignal for '+count+' subscription(s). ID '+(result && result.id ? result.id : 'missing')+'.', 'blue');
-      }).catch(pushErr=>{
-        console.error('[ESI push]', pushErr);
-        toast('Feed saved; web push was not delivered: '+(pushErr && pushErr.message ? pushErr.message : 'unknown error'), 'orange');
-      });
-    }
+    // ESI broadcasts are delivered through the official Gmail backend only.
   }catch(e){
     console.error('[ESI broadcast save]', e);
     toast('Send failed: ' + e.message, 'orange');
