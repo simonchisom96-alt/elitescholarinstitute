@@ -540,20 +540,45 @@ function closeYourCustomModal() {
 </script>
 
 
-<style id="esi-google-light-notifications">
-:root{color-scheme:light!important;--bg:#f8fafd;--card:#fff;--card2:#f1f3f4;--card-solid:#fff;--border:#dadce0;--border2:#c6cbd1;--text:#202124;--muted:#5f6368;--muted2:#80868b;--blue:#1a73e8;--blue-deep:#174ea6}
-html,body{background:#f8fafd!important;color:#202124!important}
-body{background-image:none!important}
-header,.header,.header-row{background:#fff!important;color:#202124!important;border-bottom:1px solid #dadce0!important;box-shadow:0 2px 10px rgba(60,64,67,.07)!important}
-.header-title,.header-title h1,.header-title h2{color:#202124!important}
-.notif-card,.modal-box,.admin-panel,.skeleton-card{background:#fff!important;color:#202124!important;border:1px solid #dadce0!important;box-shadow:0 2px 10px rgba(60,64,67,.07)!important}
-.card-author,.author-name,.card-body,.modal-head h2{color:#202124!important}
-.card-meta,.card-views-counter,.vv-time{color:#5f6368!important}
-.field input,.field textarea,.field select,input,textarea,select{background:#fff!important;color:#202124!important;border:1px solid #dadce0!important}
-.btn-send,.admin-btn{background:#1a73e8!important;color:#fff!important;border-radius:999px!important}
-.small-btn,.icon-btn,.tool-btn{background:#fff!important;color:#1a73e8!important;border:1px solid #dadce0!important}
-.modal-overlay{background:rgba(32,33,36,.38)!important}
-.settings-row{border-color:#edf0f2!important}
+<style id="esi-notification-theme">
+html[data-theme="dark"]{
+ color-scheme:dark!important;
+ --bg:#071426;--card:#10233d;--card2:#142b49;--card-solid:#0b1b30;
+ --border:#29415f;--border2:#38516f;--text:#f4f7fb;--muted:#b3c0d2;--muted2:#91a4bd;
+ --blue:#5b9bff;--blue-deep:#174ea6;--blue-light:#8bb8ff;--blue-dim:#19365b;
+ --orange-dim:#4a3218;
+}
+html[data-theme="light"]{
+ color-scheme:light!important;
+ --bg:#f8fafd;--card:#fff;--card2:#f1f3f4;--card-solid:#fff;
+ --border:#dadce0;--border2:#c6cbd1;--text:#202124;--muted:#5f6368;--muted2:#80868b;
+ --blue:#1a73e8;--blue-deep:#174ea6;--blue-light:#1a73e8;--blue-dim:#e8f0fe;
+ --orange-dim:#fff0d9;
+}
+html[data-theme="dark"] body{background:#071426!important;color:#f4f7fb!important;background-image:none!important}
+html[data-theme="light"] body{background:#f8fafd!important;color:#202124!important;background-image:none!important}
+html[data-theme="dark"] #appHeader{background:#0b1b30!important;color:#f4f7fb!important}
+html[data-theme="light"] #appHeader{background:#fff!important;color:#202124!important}
+html[data-theme] .notif-card,html[data-theme] .modal-box,html[data-theme] .admin-panel{background:var(--card-solid)!important;color:var(--text)!important;border-color:var(--border)!important}
+html[data-theme] .card-body,html[data-theme] .author-name,html[data-theme] .poll-q,html[data-theme] .vv-name,html[data-theme] .vv-opt-head,html[data-theme] .response-text,html[data-theme] .modal-head h2{color:var(--text)!important}
+html[data-theme] .poll-opt,html[data-theme] .quiz-opt,html[data-theme] .response-item,html[data-theme] .response-input,html[data-theme] .field input,html[data-theme] .field textarea,html[data-theme] .field select,html[data-theme] input,html[data-theme] textarea,html[data-theme] select{background:var(--card2)!important;color:var(--text)!important;border-color:var(--border)!important}
+html[data-theme] .poll-opt-label,html[data-theme] .quiz-opt,html[data-theme] .response-author{color:var(--text)!important}
+html[data-theme] .card-meta,html[data-theme] .card-views-counter,html[data-theme] .vv-time,html[data-theme] .poll-total,html[data-theme] .vv-empty{color:var(--muted)!important}
+html[data-theme] .small-btn,html[data-theme] .icon-btn,html[data-theme] .tool-btn{background:var(--card2)!important;color:var(--blue-light)!important;border-color:var(--border)!important}
+html[data-theme] .modal-overlay{background:rgba(2,8,20,.76)!important;backdrop-filter:blur(2px)}
+html[data-theme] .modal-box{max-height:min(86dvh,760px)!important;overflow-y:auto;overscroll-behavior:contain}
+html[data-theme] #voteViewerModal,html[data-theme] #viewsViewerModal{z-index:1100!important}
+html[data-theme] #voteViewerModal .modal-box,html[data-theme] #viewsViewerModal .modal-box{width:min(400px,calc(100vw - 24px));max-height:80dvh!important}
+html[data-theme] #fab{z-index:180!important;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
+html[data-theme] .notification-attachments{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+html[data-theme] .notification-file-link{display:block;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--card2);color:var(--blue-light)!important;font-size:11px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+html[data-theme] .notification-file-caption{color:var(--muted)!important;font-size:10px;line-height:1.45;margin:3px 2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+html[data-theme] #messageUploadProgressWrap{display:none;margin:10px 0 14px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2)}
+#messageUploadProgressTrack{height:9px;border-radius:99px;background:var(--bg);overflow:hidden;border:1px solid var(--border)}
+#messageUploadProgressBar{height:100%;width:0%;background:linear-gradient(90deg,#1a73e8,#ff9800);transition:width .12s linear}
+#messageUploadProgressLabel{font-size:10px;color:var(--muted);margin-top:6px;font-weight:700}
+html[data-theme="dark"] .chip-admin{color:#a9c8ff!important}
+html[data-theme="light"] .chip-admin{color:#174ea6!important}
 </style>
 
 </head>
@@ -641,13 +666,13 @@ header,.header,.header-row{background:#fff!important;color:#202124!important;bor
         <textarea id="composeText" placeholder="Write your announcement..."></textarea>
       </div>
       <div class="field">
-        <label>Attach one PDF (maximum 1.5 MB)</label>
-        <input type="file" id="composePdfFiles" accept="application/pdf,.pdf" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%">
+        <label>Attach one PDF (maximum 2 MB)</label>
+        <input type="file" id="composePdfFiles" accept="application/pdf,.pdf" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composePdfCaption" placeholder="Add a description for this PDF (optional)..." rows="2" style="width:100%;margin-top:7px"></textarea>
       </div>
       <div class="field">
-        <label>Attach one video (maximum 1.5 MB)</label>
-        <input type="file" id="composeVideoFile" accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/ogg,.mp4,.webm,.mov,.3gp,.ogv" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%">
-        <small style="display:block;color:var(--muted2);font-size:10px;margin-top:5px">PDF and video are shown in the feed and included in Gmail as downloadable attachments.</small>
+        <label>Attach one video (maximum 2 MB)</label>
+        <input type="file" id="composeVideoFile" accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/ogg,.mp4,.webm,.mov,.3gp,.ogv" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composeVideoCaption" placeholder="Add a description for this video (optional)..." rows="2" style="width:100%;margin-top:7px"></textarea>
+        <small style="display:block;color:var(--muted2);font-size:10px;margin-top:5px">Each PDF and video must be 2 MB or smaller. Files are rejected before transfer if they exceed the limit. Each file can have its own description.</small><div id="messageUploadProgressWrap" aria-live="polite"><div id="messageUploadProgressTrack"><div id="messageUploadProgressBar"></div></div><div id="messageUploadProgressLabel">Ready to upload.</div></div>
       </div>
       <div class="field">
         <label>Priority Level</label>
@@ -876,7 +901,7 @@ header,.header,.header-row{background:#fff!important;color:#202124!important;bor
 
 <div id="toastContainer"></div>
 
-<script src="./password.js?v=20261212-pdf-video-2" defer></script>
+<script src="./password.js?v=20261212-pdf-video-3" defer></script>
 
 
 
