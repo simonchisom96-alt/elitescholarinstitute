@@ -3194,12 +3194,16 @@ function pickBotIdentity(){
 // Newcomers (fewer than 5 recorded matches) get a friendly ~70% bot. Beyond that the bot
 // scales with the player's own ELO so it stays a fair, relevant practice opponent instead of
 // always being trivially easy or impossibly hard.
-function computeBotAccuracy(){
-    let matches=((ME&&ME.wins)||0)+((ME&&ME.losses)||0)+((ME&&ME.draws)||0);
-    if(!ME || !ME.elo || matches<5) return 0.70;
-    let acc=0.45 + ((ME.elo-800)/1200)*0.45;
-    return Math.max(0.35, Math.min(0.92, acc));
+function computeBotAccuracy(settings){
+    const matches=((ME&&ME.wins)||0)+((ME&&ME.losses)||0)+((ME&&ME.draws)||0);
+    let accuracy=(!ME||!ME.elo||matches<5)?0.70:0.45+((ME.elo-800)/1200)*0.45;
+    const difficulty=String(settings&&settings.difficulty||'').toLowerCase();
+    const adjustment={easy:-0.12,medium:-0.04,hard:0.05,olympian:0.10};
+    accuracy+=adjustment[difficulty]||0;
+    if(settings&&settings.mode==='free')accuracy-=0.03;
+    return Math.max(0.30,Math.min(0.94,accuracy));
 }
+
 
 function setupPresence(uid){
     let myPresRef=mdb.ref('mp_presence/'+uid);
@@ -3737,13 +3741,17 @@ function closeModal(id){$(id).classList.remove('active');}
 function openModal(id){$(id).classList.add('active');}
 
 function toggleTheme(){
-    let cur=document.documentElement.getAttribute('data-theme');
-    let next=cur==='light'?'':'light';
-    if(next)document.documentElement.setAttribute('data-theme','light');else document.documentElement.removeAttribute('data-theme');
-    $('themeMeta').setAttribute('content', next?'#d7e2f0':'#04142f');
-    try{localStorage.setItem('esi_mp_theme', next);}catch(e){}
+    const current=window.ESITheme?window.ESITheme.get():(document.documentElement.getAttribute('data-theme')||'dark');
+    const next=current==='light'?'dark':'light';
+    if(window.ESITheme&&typeof window.ESITheme.set==='function')window.ESITheme.set(next);
+    else{
+        document.documentElement.setAttribute('data-theme',next);
+        const meta=$('themeMeta');if(meta)meta.setAttribute('content',next==='light'?'#f8fafd':'#04142f');
+    }
 }
-(function(){try{let t=localStorage.getItem('esi_mp_theme');if(t==='light'){document.documentElement.setAttribute('data-theme','light');$('themeMeta') && $('themeMeta').setAttribute('content','#d7e2f0');}}catch(e){}})();
+// Multiplayer must never restore a separate theme preference over the homepage's global choice.
+(function(){const t=window.ESITheme?window.ESITheme.get():(document.documentElement.getAttribute('data-theme')||'dark');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');})();
+
 
 function toggleCalc(){let c=$('calc');c.style.display=c.style.display==='none'?'block':'none';}
 (function(){
@@ -5191,30 +5199,62 @@ async function toggleReady(){
     await mdb.ref('mp_rooms/'+currentRoomId+'/players/'+MY_UID+'/ready').set(!snap.val());
 }
 async function joinTeam(team){
-    if(!currentRoomId)return;
-    touchRoomActivity(currentRoomId);
-    await mdb.ref('mp_rooms/'+currentRoomId+'/players/'+MY_UID+'/team').set(team);
+    if(!currentRoomId || !['A','B'].includes(team))return;
+    try{
+        const roomRef=mdb.ref('mp_rooms/'+currentRoomId);
+        const result=await roomRef.transaction(room=>{
+            if(!room || room.status!=='waiting' || !room.teamMode)return;
+            const players=Object.assign({},room.players||{});
+            if(!players[MY_UID])return;
+            const capacity=Math.max(1,Number(room.teamSize)||1);
+            if(players[MY_UID].team===team)return room;
+            const occupied=Object.values(players).filter(p=>p&&p.team===team).length;
+            if(occupied>=capacity)return;
+            players[MY_UID]=Object.assign({},players[MY_UID],{team,ready:false});
+            return Object.assign({},room,{players,lastActivityAt:firebase.database.ServerValue.TIMESTAMP});
+        });
+        if(!result.committed){toast('That team is full or the room is no longer accepting team changes.');return;}
+        touchRoomActivity(currentRoomId,true);
+        toast('You joined Team '+team+'.');
+    }catch(error){
+        console.warn('[Team Battle] team change failed:',error);
+        toast('Could not change teams. Please try again.');
+    }
 }
 async function hostStartMatch(){
     if(!currentRoomId)return;
     touchRoomActivity(currentRoomId);
-    let snap=await mdb.ref('mp_rooms/'+currentRoomId).get();
-    let room=snap.val();if(!room)return;
+    const roomRef=mdb.ref('mp_rooms/'+currentRoomId);
+    const snap=await roomRef.get();
+    const room=snap.val();if(!room)return;
     if(room.hostUid!==MY_UID){toast('Only the host can start the match.');return;}
-    let plist=Object.values(room.players||{});
+    if(room.status!=='waiting'){toast('This room is already starting or has started.');return;}
+    const plist=Object.values(room.players||{});
     if(plist.length<2){toast('Need at least 2 players to start.');return;}
-    let notReady=plist.filter(p=>!p.ready);
+    const notReady=plist.filter(p=>!p.ready);
     if(notReady.length){toast('Waiting on: '+notReady.map(p=>p.name).join(', '));return;}
     if(room.teamMode){
-        let a=plist.filter(p=>p.team==='A').length, b=plist.filter(p=>p.team==='B').length;
+        const capacity=Math.max(1,Number(room.teamSize)||1);
+        const a=plist.filter(p=>p.team==='A').length,b=plist.filter(p=>p.team==='B').length;
         if(a===0||b===0){toast('Both teams need at least one player.');return;}
+        if(a>capacity||b>capacity){toast('A team has exceeded its player limit.');return;}
     }
-    $('hostStartBtn').disabled=true;$('hostStartBtn').textContent='Generating questions…';
-    await mdb.ref('mp_rooms/'+currentRoomId).update({status:'starting'});
-    let matchId=await beginMatchForRoom(currentRoomId, room.settings, plist, room.teamNames);
-    await mdb.ref('mp_rooms/'+currentRoomId).update({status:'in_progress', matchId});
-    $('hostStartBtn').disabled=false;$('hostStartBtn').textContent='🚀 Start Match (Host)';
+    const claim=await roomRef.child('status').transaction(value=>value==='waiting'?'starting':undefined);
+    if(!claim.committed){toast('Another action has already started this room.');return;}
+    const button=$('hostStartBtn');
+    if(button){button.disabled=true;button.textContent='Generating questions…';}
+    try{
+        const matchId=await beginMatchForRoom(currentRoomId,room.settings,plist,room.teamNames);
+        await roomRef.update({status:'in_progress',matchId});
+        if(button){button.disabled=false;button.textContent='🚀 Start Match (Host)';}
+    }catch(error){
+        console.error('[Room] match start failed:',error);
+        await roomRef.update({status:'waiting'}).catch(()=>{});
+        if(button){button.disabled=false;button.textContent='🚀 Start Match (Host)';}
+        toast('Could not start the match. Your room is ready to retry.');
+    }
 }
+
 
 function getESIInviteDetails(record, kind){
     const settings=record && record.settings ? record.settings : {};
@@ -6446,7 +6486,7 @@ function renderTeamWaitingRoom(matchId, m){
 async function spawnBotMatch(settings){
     let bot=pickBotIdentity();
     let botUid='bot_'+Math.random().toString(36).slice(2,11);
-    let botAccuracy=computeBotAccuracy();
+    let botAccuracy=computeBotAccuracy(settings);
     $('qmSearchStatus').innerHTML='🔎 Found an opponent, Questions loading pls wait!';
     let roomId=mdb.ref('mp_rooms').push().key;
     let players={};
@@ -8190,7 +8230,7 @@ async function requestBotRematch(){
     setTimeout(async ()=>{
         try{
             let botUid='bot_'+Math.random().toString(36).slice(2,11);
-            let botAccuracy=computeBotAccuracy();
+            let botAccuracy=computeBotAccuracy(settings);
             let roomId=mdb.ref('mp_rooms').push().key;
             if(!(await ensureNoOtherActiveRoom(roomId)))return;
             let roomPlayers={};
@@ -8636,45 +8676,57 @@ function toggleGapInfo(){
 }
 async function createTournament(){
     if(!ME){toast('Please wait for sign-in to finish.');return;}
-    let name=$('ctName').value.trim() || (ME.username+"'s Championship");
+    const name=String($('ctName').value||'').trim() || (ME.username+"'s Championship");
     let format=$('ctFormat').value;
-    let teamMode=$('ctTeamMode').checked;
+    const teamMode=$('ctTeamMode').checked;
     if(teamMode)format='team_battle';
-    let teamSize=teamMode?(parseInt($('ctTeamSize').value)||3):1;
-    let visibility=$('ctVisibility').value;
-    let startAtRaw=$('ctStartAt').value;
-    let scheduledStart = startAtRaw ? new Date(startAtRaw).getTime() : (Date.now()+15*60000);
-    if(scheduledStart < Date.now()+60000){ toast('Pick a start time at least a minute from now.'); return; }
-    if(!selSubjects.ct.size){toast('Pick at least one subject.');return;}
-    let gapMinutes=parseInt($('ctGapMinutes').value)||180;
-    gapMinutes=Math.max(30, Math.min(1440, gapMinutes));
-    let roundGapSeconds=gapMinutes*60;
-    let settings={
-        subjects:[...selSubjects.ct], topics:packTopicsForKey('ct'), difficulty:$('ctDiff').value, subMode:'standard',
-        mode:ctMode, qcount:parseInt($('ctCount').value)||8,
-        perQ: ctMode==='spak' ? (parseInt($('ctTime').value)||20) : null,
-        totalMinutes: ctMode==='speed' ? (parseInt($('ctTime').value)||10) : null,
-        raceMode: ctMode==='spak' ? !!$('ctRaceMode').checked : false,
+    const teamSize=teamMode?(parseInt($('ctTeamSize').value,10)||3):1;
+    const visibility=$('ctVisibility').value;
+    const startAtRaw=$('ctStartAt').value;
+    const scheduledStart=startAtRaw?new Date(startAtRaw).getTime():Date.now()+15*60000;
+    const questionCount=parseInt($('ctCount').value,10);
+    const timeValue=parseInt($('ctTime').value,10);
+    const gapInput=parseInt($('ctGapMinutes').value,10);
+    if(!selSubjects.ct.size){toast('Select at least one subject before creating the tournament.');return;}
+    if(!Number.isFinite(scheduledStart)||scheduledStart<Date.now()+60000){toast('Choose a valid start time at least one minute from now.');return;}
+    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>30){toast('Questions per match must be between 3 and 30.');return;}
+    if(ctMode!=='free'&&(!Number.isFinite(timeValue)||timeValue<(ctMode==='spak'?5:1)||timeValue>(ctMode==='spak'?120:200))){toast('Enter a valid match time within the displayed limits.');return;}
+    if(!Number.isFinite(gapInput)||gapInput<30||gapInput>1440){toast('The match time limit must be between 30 minutes and 24 hours.');return;}
+    if(teamMode&&(!Number.isFinite(teamSize)||teamSize<2||teamSize>5)){toast('Choose a valid team size (2v2 to 5v5).');return;}
+    const roundGapSeconds=gapInput*60;
+    const settings={
+        subjects:[...selSubjects.ct],topics:packTopicsForKey('ct'),difficulty:$('ctDiff').value,subMode:'standard',
+        mode:ctMode,qcount:questionCount,
+        perQ:ctMode==='spak'?timeValue:null,
+        totalMinutes:ctMode==='speed'?timeValue:null,
+        raceMode:ctMode==='spak'?!!$('ctRaceMode').checked:false,
         teamMode
     };
-    let maxPlayers=teamMode?teamSize*2:(parseInt($('ctMax').value)||8);
-    let code = visibility==='private' ? genRoomCode() : null;
-    let tRef=mdb.ref('mp_tournaments').push();
-    let players={}; players[MY_UID]={name:ME.username, uid:MY_UID, avatarEmoji:ME.avatarEmoji||'🎓', team: teamMode?'A':null, elo:ME.elo||0};
-    let tData={
-        name, hostUid:MY_UID, hostName:ME.username, format, settings, maxPlayers, teamMode, teamSize,
-        visibility, code, scheduledStart, lastReminderAt:Date.now(), roundGapSeconds,
-        status:'registration', graceUsed:false, graceAppliedAt:null, finalGraceStartedAt:null, finalDeleteAt:null,
-        players, bracket:null, rrMatches:null, nextMatchInfo:null,
+    const maxPlayers=teamMode?teamSize*2:(parseInt($('ctMax').value,10)||8);
+    const code=visibility==='private'?genRoomCode():null;
+    const tRef=mdb.ref('mp_tournaments').push();
+    const players={};
+    players[MY_UID]={name:ME.username,uid:MY_UID,avatarEmoji:ME.avatarEmoji||'🎓',team:teamMode?'A':null,elo:ME.elo||0};
+    const tData={
+        name,hostUid:MY_UID,hostName:ME.username,format,settings,maxPlayers,teamMode,teamSize,
+        visibility,code,scheduledStart,lastReminderAt:Date.now(),roundGapSeconds,
+        status:'registration',graceUsed:false,graceAppliedAt:null,finalGraceStartedAt:null,finalDeleteAt:null,
+        players,bracket:null,rrMatches:null,nextMatchInfo:null,
         createdAt:firebase.database.ServerValue.TIMESTAMP
     };
-    if(teamMode) tData.teamNames={A:'Team A', B:'Team B'};
-    await tRef.set(tData);
-    pushTournamentActivity(tRef.key, `🏅 ${ME.username} created "${name}" — starts ${new Date(scheduledStart).toLocaleString()}`);
-    closeModal('ctModal');
-    toast('Tournament scheduled!');
-    openTournamentDetail(tRef.key);
+    if(teamMode)tData.teamNames={A:'Team A',B:'Team B'};
+    try{
+        await tRef.set(tData);
+        pushTournamentActivity(tRef.key,`🏅 ${ME.username} created "${name}" — starts ${new Date(scheduledStart).toLocaleString()}`);
+        closeModal('ctModal');
+        toast('Tournament scheduled!');
+        openTournamentDetail(tRef.key);
+    }catch(error){
+        console.error('[Tournament] create failed:',error);
+        toast('Could not create the tournament. Check your connection and try again.');
+    }
 }
+
 
 function refreshTournamentsList(){
     mdb.ref('mp_tournaments').limitToLast(30).get().then(snap=>{
