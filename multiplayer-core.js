@@ -4848,6 +4848,13 @@ function touchRoomActivity(roomId, force){
 }
 async function createRoom(){
     if(!ME){toast('Please wait for sign-in to finish.');return;}
+    const questionCount=parseInt($('crCount').value,10);
+    const timeValue=parseInt($('crTime').value,10);
+    const teamSize=parseInt($('crTeamSize').value,10)||2;
+    if(!selSubjects.cr.size){toast('Choose at least one subject before creating a room.');return;}
+    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>50){toast('Questions must be between 3 and 50.');return;}
+    if(crMode!=='free'&&(!Number.isFinite(timeValue)||timeValue<5||timeValue>120)){toast('Enter a timer between 5 and 120.');return;}
+    if(crContext==='team'&&(teamSize<2||teamSize>5)){toast('Choose a valid team size from 2v2 to 5v5.');return;}
     const roomRef=mdb.ref('mp_rooms').push();
     const roomId=roomRef.key;
     if(!(await ensureNoOtherActiveRoom(roomId)))return;
@@ -6014,6 +6021,11 @@ function startQuickMatchSearch(){
 
 async function runQuickMatchSearch(){
     if(!ME)return;
+    const questionCount=parseInt($('qmCount').value,10);
+    const timeValue=parseInt($('qmTime').value,10);
+    if(!selSubjects.qm.size){toast('Choose at least one subject for Quick Match.');$('qmSearchStatus').textContent='Select one or more subjects to continue.';return;}
+    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>30){toast('Choose between 3 and 30 questions.');return;}
+    if(!Number.isFinite(timeValue)||timeValue<5||timeValue>120){toast('Enter a timer between 5 and 120.');return;}
     // Start the visible search state synchronously on the tap. Network cleanup,
     // identity history and the room guard run concurrently instead of serially.
     const startSequence=++qmStartSequence;
@@ -6084,7 +6096,7 @@ async function runQuickMatchSearch(){
     };
     qmSearching=true;
     const searchStartedAt=Date.now();
-    $('qmSearchStatus').innerHTML='🔎 Searching for an opponent with matching settings… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
+    $('qmSearchStatus').innerHTML='🔎 Searching in '+settings.region+' first; nearby regions will be considered if needed… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
     try{
         await myTicketRef.set({name:ME.username,uid:MY_UID,elo:ME.elo,settings,searchId,
             answeredQuestionIds:ownAnsweredQuestionIds,
