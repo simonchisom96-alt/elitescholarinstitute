@@ -400,13 +400,17 @@ function renderEsiEmail(data, user) {
   const image = safeImageUrl
     ? '<div style="margin:20px auto;text-align:center"><a href="' + safeImageUrl + '" target="_blank" rel="noopener" style="display:block;text-decoration:none"><img src="' + safeImageUrl + '" alt="Image shared by Elite Scholar Institute. Open the image if it is not displayed automatically." style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:12px;margin:0 auto"></a><p style="margin:10px 0 0;font-size:13px"><a href="' + safeImageUrl + '" target="_blank" rel="noopener" style="color:#174ea6;text-decoration:underline;font-weight:bold">View or download the original image</a></p><p style="margin:5px 0 0;font-size:11px;color:#64748b">Image hosted securely by ESI storage or the supplied HTTPS image source.</p></div>'
     : "";
+  const mediaLinks = Array.isArray(data.mediaFiles) ? data.mediaFiles.filter(file=>file && /^https:\/\//i.test(file.url||'')).map(file=>{
+    const video=String(file.mimeType||'').startsWith('video/');
+    return '<p style="margin:10px 0;padding:12px;background:#f1f5f9;border-radius:8px"><a href="'+escapeEmailHtml(file.url)+'" target="_blank" rel="noopener" style="color:#174ea6;font-weight:bold;text-decoration:underline">'+(video?'▶ Watch or download video: ':'📄 Download PDF: ')+escapeEmailHtml(file.filename||'ESI attachment')+'</a></p>';
+  }).join('') : "";
   return '<!doctype html><html><body style="margin:0;padding:24px;background:#f3f5f9;font-family:Arial,sans-serif;color:#14213d">' +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">' +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#fff;border-radius:18px;overflow:hidden">' +
     '<tr><td style="background:#04142f;padding:24px;text-align:center;color:#fff"><div style="font-size:12px;letter-spacing:2px;color:#d4af37;font-weight:bold">ELITE SCHOLAR INSTITUTE</div><div style="font-size:22px;font-weight:bold;margin-top:8px">Official ESI Update</div></td></tr>' +
     '<tr><td style="padding:28px 26px"><p style="font-size:14px">Hello ' + escapeEmailHtml(displayName) + ',</p>' +
     '<h1 style="font-size:22px;line-height:1.35;color:#04142f">' + title + '</h1>' +
-    '<p style="font-size:15px;line-height:1.75;color:#334155">' + message + '</p>' + image +
+    '<p style="font-size:15px;line-height:1.75;color:#334155">' + message + '</p>' + image + mediaLinks +
     '<p style="text-align:center;margin:28px 0"><a href="' + escapeEmailHtml(data.link) + '" style="display:inline-block;background:#d4af37;color:#04142f;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:10px">OPEN IN ESI</a></p>' +
     '<p style="font-size:12px;color:#64748b">This official message was sent to ' + escapeEmailHtml(user.email) + ' because this address is registered with ESI.</p></td></tr>' +
     '<tr><td style="background:#f8fafc;padding:16px;text-align:center;font-size:11px;color:#64748b">Elite Scholar Institute · Learn. Compete. Excel.</td></tr>' +
@@ -456,24 +460,19 @@ async function sendGmailMessage(accessToken, user, subject, html, attachments = 
 }
 
 function validateEmailAttachments(value) {
-  if (value == null) return [];
-  if (!Array.isArray(value) || value.length > 5) throw new Error("Attach up to five files per email.");
-  let total = 0;
-  return value.map(file => {
-    const filename = safeHeader(file && file.filename);
-    const mimeType = String(file && file.mimeType || "application/octet-stream");
-    const contentBase64 = String(file && file.contentBase64 || "");
-    if (!filename || filename.length > 120 || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType) ||
-        !/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64) || contentBase64.length % 4 !== 0) {
-      throw new Error("One of the attachments is invalid.");
-    }
-    const bytes = Buffer.from(contentBase64, "base64");
-    total += bytes.length;
-    if (!bytes.length) throw new Error("An attachment is empty.");
-    return { filename, mimeType, contentBase64 };
-  }).filter(file => {
-    if (total > MAX_EMAIL_ATTACHMENT_BYTES) throw new Error("Email attachments exceed the 12 MB safety limit.");
-    return true;
+  if(value==null)return [];
+  if(!Array.isArray(value)||value.length>2)throw new Error("Attach at most one PDF and one video.");
+  let pdfCount=0,videoCount=0;
+  return value.map(file=>{
+    const filename=safeHeader(file&&file.filename),mimeType=String(file&&file.mimeType||"application/octet-stream"),contentBase64=String(file&&file.contentBase64||"");
+    if(!filename||filename.length>120||!/^[\\w.+-]+\\/[\\w.+-]+$/.test(mimeType)||!/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64)||contentBase64.length%4!==0)throw new Error("One of the attachments is invalid.");
+    const bytes=Buffer.from(contentBase64,"base64");
+    if(!bytes.length||bytes.length>1.5*1024*1024)throw new Error("Each PDF or video must be no larger than 1.5 MB.");
+    if(mimeType==="application/pdf")pdfCount++;
+    else if(/^video\\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(mimeType))videoCount++;
+    else throw new Error("Only PDF and supported video files are accepted.");
+    if(pdfCount>1||videoCount>1)throw new Error("Attach at most one PDF and one video.");
+    return {filename,mimeType,contentBase64};
   });
 }
 
@@ -546,6 +545,11 @@ exports.sendEsiAnnouncement = onRequest(
         return;
       }
       const attachments = validateEmailAttachments(data.attachments);
+      const mediaFiles = Array.isArray(data.mediaFiles) ? data.mediaFiles : [];
+      if(mediaFiles.length>2 || mediaFiles.some(file=>!file || !/^https:\/\//i.test(String(file.url||'')) || !/^(application\/pdf|video\/(mp4|webm|quicktime|3gpp|ogg))$/i.test(String(file.mimeType||''))) ||
+         mediaFiles.filter(file=>file.mimeType==='application/pdf').length>1 || mediaFiles.filter(file=>String(file.mimeType||'').startsWith('video/')).length>1){
+        response.status(400).json({error:"Attach at most one PDF and one supported video, using secure HTTPS links."});return;
+      }
       const accessToken = await getGmailAccessToken();
       await assertOfficialGmailAccount(accessToken);
       let pageToken;
