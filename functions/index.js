@@ -589,7 +589,7 @@ exports.sendEsiAnnouncement = onRequest(
           }
           try {
             await sendGmailMessage(accessToken, user, title, renderEsiEmail({
-              title, message, imageUrl, link
+              title, message, imageUrl, link, mediaFiles
             }, user), attachments);
             await recipientRef.update({
               status: "sent",
