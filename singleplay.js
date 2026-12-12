@@ -2828,6 +2828,7 @@ function renderTopicButtons(){
 }
 let sessionSpeedLogs=[];
 let IS_REDO=false;
+let IS_ENDING=false;
 let curDiff='Hard';         // difficulty picked for the CURRENT session — set in gen(), read by end()/Share Result
 let lastSoloResult=null;    // snapshot taken by end() for the Share Result card
 const LB_PATH='leaderboard';         // leaderboard/{month}/{uid} — one entry per verified uid, see firebase-rules-leaderboard.json
@@ -3033,8 +3034,9 @@ function tryResumeSession(){
             updateGlobalLB(perc,avgSec,total,true);clearActiveSession();toast('Previous session auto-submitted');return false;
         }
         if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
-        mode=s.mode;Q=s.Q;ans=s.ans;flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||[];i=s.i||0;left=s.left;window.quizStart=s.quizStart||Date.now();
-        $('setup').style.display='none';$('quiz').style.display='block';$('per').value=s.perVal;$('tot').value=s.totVal;
+        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
+        let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
+        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=s.perVal;$('tot').value=s.totVal;
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
     }catch(e){clearActiveSession();return false;}
 }
@@ -3384,7 +3386,7 @@ async function gen(autoRetryAttempt=0){
 
 // ===== QUIZ START =====
 function start(){
-    IS_REDO=false;
+    IS_REDO=false;IS_ENDING=false;
     window.quizStart=Date.now();
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
@@ -3545,6 +3547,8 @@ function startTimer(){
 }
 
 async function end(){
+    if(IS_ENDING)return;
+    IS_ENDING=true;
     let hw=$('historyWrap');if(hw)hw.style.display='block';
     clearInterval(t);clearActiveSession();
     $('quiz').style.display='none';$('res').style.display='block';
@@ -4229,7 +4233,7 @@ if (window.__esiSinglePlayerRestorePending) {
 }
 
 function replayQuiz(modeName,id){
-    IS_REDO=true;
+    IS_REDO=true;IS_ENDING=false;
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     let key=QS_KEY_PREFIX+modeName;
     let hist=JSON.parse(localStorage.getItem(key)||'[]');
