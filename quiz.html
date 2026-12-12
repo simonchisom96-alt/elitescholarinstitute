@@ -878,6 +878,23 @@ html[data-theme="light"] .logo-t{color:var(--esi-navy)!important}
 #gateScreen .faq{max-width:560px;margin:30px auto 0}
 @media(max-width:600px){#gateScreen{padding-left:14px;padding-right:14px}#gateScreen .hero{margin:22px 0 22px!important;padding:22px 16px!important}#gateScreen .mode-btn{min-height:100px!important;padding:17px 15px!important;gap:13px!important}#gateScreen .mode-btn .icon{width:48px!important;height:48px!important}#gateScreen .mode-btn .txt small{font-size:11px!important}}
 </style>
+<style id="esi-multiplayer-layout-fix">
+/* Clear, spacious Multiplayer hub: every action reads as a distinct destination. */
+.hub-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;margin-top:16px!important}
+.hub-card{min-width:0;min-height:112px;padding:17px 12px!important;border-radius:16px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}
+.hub-card .ic{font-size:27px!important;margin:0 0 3px!important;line-height:1.2}
+.hub-card b{font-size:12px!important;line-height:1.4}
+.hub-card span{font-size:10px!important;line-height:1.45;overflow-wrap:anywhere}
+.hub-card .badge-dot{position:absolute!important;top:7px!important;right:7px!important}
+@media(min-width:600px){.hub-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important}.hub-card{min-height:124px}}
+@media(min-width:900px){.hub-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+html[data-theme="light"] .hub-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important;box-shadow:0 2px 9px rgba(60,64,67,.07)!important}
+html[data-theme="light"] .hub-card b{color:#202124!important}
+html[data-theme="light"] .hub-card span{color:#5f6368!important}
+html[data-theme="dark"] .hub-card{background:#142b49!important;color:#f4f7fb!important;border-color:#38516f!important}
+html[data-theme="dark"] .hub-card b{color:#f4f7fb!important}
+html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
+</style>
 </head>
 <body>
     <div id="gateScreen">
@@ -1672,7 +1689,7 @@ html[data-theme="light"] .logo-t{color:var(--esi-navy)!important}
                 <div><label>Max Players</label><select id="ctMax"><option value="4">4</option><option value="8" selected>8</option><option value="16">16</option><option value="32">32</option></select></div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:var(--card2);border:1px solid var(--border);border-radius:9px">
-                <input type="checkbox" id="ctTeamMode" style="width:16px;height:16px" onchange="$('ctTeamSizeBox').style.display=this.checked?'block':'none'">
+                <input type="checkbox" id="ctTeamMode" style="width:16px;height:16px" onchange="toggleTournamentTeamOptions()">
                 <label for="ctTeamMode" style="margin:0;text-transform:none;font-size:10.5px;color:var(--text);cursor:pointer">👥 Team tournament? — players register into Team A / Team B</label>
             </div>
             <div id="ctTeamSizeBox" style="display:none;margin-top:8px">
