@@ -3187,8 +3187,10 @@ const BOT_AVATARS=['🧑‍🎓','☣️','🔱','🌠','🐯','🔥','⚜️','
     '🧚','🧛','🧒','🤵','🕴️','🧔','💃','🐐','🧟','👼','🧓','👳','🦇','🕺','🧑‍💼',
     '👹','👺','☠️','👻','🤖','⛄','🧑‍🎄','😈','👽','🎃','🥷','🧙','🧛','🦸','🦹','🧞','🧌','🧑‍🎓'];
 function pickBotIdentity(){
-    // Never present a generated practice opponent as a real ESI student.
-    return {name:'ESI AI',avatarEmoji:'🤖'};
+    // Restore the varied opponent-name pool while keeping practice matches transparent.
+    const name=BOT_NAMES[Math.floor(Math.random()*BOT_NAMES.length)]||'Practice Player';
+    const avatarEmoji=BOT_AVATARS[Math.floor(Math.random()*BOT_AVATARS.length)]||'🎓';
+    return {name,avatarEmoji};
 }
 // Newcomers (fewer than 5 recorded matches) get a friendly ~70% bot. Beyond that the bot
 // scales with the player's own ELO so it stays a fair, relevant practice opponent instead of
@@ -5130,8 +5132,25 @@ function renderPredictionsPool(room){
 }
 async function predictWinner(pick){
     if(!currentRoomId||!MY_UID)return;
-    touchRoomActivity(currentRoomId);
-    await mdb.ref('mp_room_predictions/'+currentRoomId+'/'+MY_UID).set({pick, name:ME.username, avatarEmoji:ME.avatarEmoji||'🎓', ts:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{});
+    try{
+        const roomSnap=await mdb.ref('mp_rooms/'+currentRoomId).get();
+        const room=roomSnap.val();
+        if(!room || (room.status!=='waiting' && room.status!=='starting')){
+            toast('Predictions close when the match starts.');
+            return;
+        }
+        const validPicks=room.teamMode?['A','B']:Object.keys(room.players||{});
+        if(!validPicks.includes(pick)){toast('That prediction option is no longer available.');return;}
+        touchRoomActivity(currentRoomId);
+        await mdb.ref('mp_room_predictions/'+currentRoomId+'/'+MY_UID).set({
+            pick, name:ME.username, avatarEmoji:ME.avatarEmoji||'🎓',
+            ts:firebase.database.ServerValue.TIMESTAMP
+        });
+        toast('Prediction saved.');
+    }catch(error){
+        console.warn('[Predictions] vote failed:',error);
+        toast('Your vote could not be saved. Check your connection and try again.');
+    }
 }
 // Called once a match ends — pays out a small coin bonus to everyone (players or spectators)
 // who correctly predicted the winner, and reports how many got it right.
@@ -5144,15 +5163,29 @@ async function resolvePredictionsPool(roomId, winnerKey){
         ]);
         const preds={...(legacySnap.val()||{}),...(snap.val()||{})};
         if(!Object.keys(preds).length)return;
-        let correctUids=Object.keys(preds).filter(uid=>preds[uid].pick===winnerKey);
+        const correctUids=Object.keys(preds).filter(uid=>preds[uid] && preds[uid].pick===winnerKey);
+        if(winnerKey==='draw'){
+            await pushRoomOrMatchNote(roomId,'🤝 The match ended in a draw. The prediction pool is now closed.');
+            return;
+        }
         if(correctUids.includes(MY_UID)){
-            let coinSnap=await mdb.ref('mp_users/'+MY_UID+'/coins').get();
-            await mdb.ref('mp_users/'+MY_UID+'/coins').set((coinSnap.val()||0)+15);
-            if(ME){ ME.coins=(ME.coins||0)+15; renderProfileScreen(); }
-            toast('🔮 Your prediction was correct! +15 coins');
+            // Claim this reward once per account and room before adding coins.
+            const rewardRef=mdb.ref('mp_room_prediction_rewards/'+roomId+'/'+MY_UID);
+            const claim=await rewardRef.transaction(value=>value?undefined:{claimed:true,claimedAt:firebase.database.ServerValue.TIMESTAMP});
+            if(claim.committed){
+                const coinsRef=mdb.ref('mp_users/'+MY_UID+'/coins');
+                const coinTxn=await coinsRef.transaction(value=>(Number(value)||0)+15);
+                if(coinTxn.committed){
+                    if(ME){ME.coins=Number(coinTxn.snapshot.val())||0;renderProfileScreen();}
+                    toast('🔮 Your prediction was correct! +15 coins');
+                }else{
+                    await rewardRef.remove().catch(()=>{});
+                    toast('Your prediction reward could not be added. Please try again.');
+                }
+            }
         }
         if(correctUids.length) await pushRoomOrMatchNote(roomId, `🔮 ${correctUids.length} prediction${correctUids.length===1?'':'s'} called it right!`);
-    }catch(e){}
+    }catch(error){console.warn('[Predictions] settlement failed:',error);}
 }
 async function pushRoomOrMatchNote(roomId, text){
     try{ await mdb.ref('mp_rooms/'+roomId+'/chat').push({from:'system', fromName:'System', text, sentAt:firebase.database.ServerValue.TIMESTAMP}); }catch(e){}
@@ -6525,7 +6558,7 @@ async function spawnBotMatch(settings){
     let bot=pickBotIdentity();
     let botUid='bot_'+Math.random().toString(36).slice(2,11);
     let botAccuracy=computeBotAccuracy(settings);
-    $('qmSearchStatus').innerHTML='🤖 No human opponent was found — ESI AI is preparing your practice match. Questions loading…';
+    $('qmSearchStatus').innerHTML='🎓 Automated practice opponent <b>'+esc(bot.name)+'</b> is ready. Preparing your match…';
     let roomId=mdb.ref('mp_rooms').push().key;
     let players={};
     players[botUid]={name:bot.name, ready:true, team:'A', uid:botUid};
@@ -6575,7 +6608,7 @@ function joinExistingMatch(matchId, roomId, asSpectator){
             detachMatchChat();
             clearInterval(matchLocalState.timerHandle);
             clearInterval(matchLocalState.claimWinInterval);
-            if(roomId && m.winner && m.winner!=='draw') resolvePredictionsPool(roomId, m.winner);
+            if(roomId && m.winner) resolvePredictionsPool(roomId, m.winner);
             showResultsScreen(matchId, m);
             return;
         }
