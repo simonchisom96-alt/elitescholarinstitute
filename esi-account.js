@@ -1371,17 +1371,13 @@
         profileNameField.value = user.displayName.replace(/[^A-Za-z0-9_ ]/g, '').replace(/\s+/g, ' ').trim().slice(0, profileNameField.maxLength || 10);
       }
       const label = user.displayName || user.email || 'Google account';
-      // A persisted Google session must still show the prompt on a fresh visit.
-      // Once the user completes sign-in on this visit, dismiss the overlay and
-      // restore page scrolling instead of trapping them on the sign-in screen.
-      if (dismissedThisPage) {
-        root.hidden = true;
-        lockPageScroll(false);
-      } else {
-        root.hidden = false;
-        lockPageScroll(true);
-        setStatus((user.email || label) + ' is securely connected to your ESI account.');
-      }
+      // A verified Firebase session is already the user's secure sign-in.
+      // Restore it silently on later visits/pages; never force a repeat login.
+      dismissedThisPage = true;
+      try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
+      root.hidden = true;
+      lockPageScroll(false);
+      setStatus((user.email || label) + ' is securely connected to your ESI account.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else if (user && user.isAnonymous) {
