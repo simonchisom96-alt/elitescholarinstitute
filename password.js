@@ -1300,6 +1300,7 @@ async function sendEsiEmailBroadcast(data, notificationId){
       cache: 'no-store',
       body: JSON.stringify({
         title, message, imageUrl,
+        broadcastId: notificationId,
         attachments: Array.isArray(data.attachments) ? data.attachments : [],
         link: '/notification.html?open=' + encodeURIComponent(notificationId)
       })
