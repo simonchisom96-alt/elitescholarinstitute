@@ -405,6 +405,39 @@ document.addEventListener('keydown', function(e) {
 <style>.admin-panel{margin-top:12px;padding-top:12px;border-top:1px solid var(--border2)}.admin-panel-title{font-size:11px;font-weight:800;color:var(--orange-light);margin-bottom:9px}.admin-status{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2);margin-bottom:8px}.admin-dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(16,185,129,.6);flex-shrink:0}.admin-dot.off{background:var(--red);box-shadow:none}.admin-status-text{font-size:10.5px;color:var(--muted);line-height:1.4}.admin-status-text strong{display:block;color:var(--text);font-size:11px}.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.admin-control{padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2);color:var(--text);text-align:left}.admin-control strong{display:block;font-size:10.5px}.admin-control span{display:block;font-size:8.5px;color:var(--muted2);margin-top:3px;line-height:1.3}.admin-control:active{background:var(--blue-dim)}.admin-full{grid-column:1/-1}.admin-danger{border-color:rgba(255,138,0,.4)}@media(max-width:380px){.admin-grid{grid-template-columns:1fr}}
 /* Small footer attribution */
 
+
+/* High-contrast notification content: keep every feed control readable in both themes. */
+html[data-theme="dark"] .notif-card,
+html[data-theme="dark"] .modal-box,
+html[data-theme="dark"] .modal-box *{text-shadow:none}
+html[data-theme="dark"] .poll-opt-label,
+html[data-theme="dark"] .quiz-opt,
+html[data-theme="dark"] .vv-name,
+html[data-theme="dark"] .vv-opt-head,
+html[data-theme="dark"] .response-text,
+html[data-theme="dark"] .card-body,
+html[data-theme="dark"] .author-name,
+html[data-theme="dark"] .modal-head h2{color:#f4f7fb!important}
+html[data-theme="dark"] .poll-opt{background:#142b49!important;border-color:#456487!important}
+html[data-theme="dark"] .poll-fill{background:#28558a!important;opacity:.9}
+html[data-theme="dark"] .poll-fill.mine{background:#a96b24!important}
+html[data-theme="dark"] .poll-opt-label span:last-child{color:#f4f7fb!important}
+html[data-theme="dark"] .vv-avatar{background:#1b3d68!important;color:#c5dcff!important}
+html[data-theme="dark"] .vv-time,html[data-theme="dark"] .vv-empty{color:#b9c9dc!important}
+html[data-theme="dark"] .vv-opt-head{border-color:#38516f!important}
+html[data-theme="light"] .poll-opt-label,
+html[data-theme="light"] .quiz-opt,
+html[data-theme="light"] .vv-name,
+html[data-theme="light"] .vv-opt-head,
+html[data-theme="light"] .response-text{color:#202124!important}
+html[data-theme] #voteViewerModal .modal-box,
+html[data-theme] #viewsViewerModal .modal-box{background:var(--card-solid)!important;color:var(--text)!important;box-shadow:0 18px 55px rgba(0,0,0,.42)!important}
+html[data-theme] #voteViewerTitle,html[data-theme] #voteViewerModal .modal-head h2,
+html[data-theme] #viewsViewerModal .modal-head h2{color:var(--text)!important;opacity:1!important}
+html[data-theme] #voteViewerBody,html[data-theme] #viewsViewerBody{color:var(--text)!important;min-height:0;overscroll-behavior:contain}
+html[data-theme] .vv-meta{flex:1;min-width:0}
+html[data-theme] .modal-overlay{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-theme] .admin-btn,html[data-theme] .response-send-btn,html[data-theme] .btn-send{filter:none;opacity:1}
 </style><style>
 /* ===== FORCE SMOOTH PAGE SCROLL FIX ===== */
 html, body {
