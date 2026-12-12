@@ -397,8 +397,9 @@ function renderEsiEmail(data, user) {
   const displayName = String(user.displayName || user.email || "ESI Scholar").trim();
   const title = escapeEmailHtml(data.title);
   const message = escapeEmailHtml(data.message).replace(/\r?\n/g, "<br>");
-  const image = data.imageUrl
-    ? '<img src="' + escapeEmailHtml(data.imageUrl) + '" alt="ESI announcement image" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:12px;margin:20px auto">'
+  const safeImageUrl = data.imageUrl ? escapeEmailHtml(data.imageUrl) : "";
+  const image = safeImageUrl
+    ? '<div style="margin:20px auto;text-align:center"><a href="' + safeImageUrl + '" target="_blank" rel="noopener" style="display:block;text-decoration:none"><img src="' + safeImageUrl + '" alt="Image shared by Elite Scholar Institute. Open the image if it is not displayed automatically." style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:12px;margin:0 auto"></a><p style="margin:10px 0 0;font-size:13px"><a href="' + safeImageUrl + '" target="_blank" rel="noopener" style="color:#174ea6;text-decoration:underline;font-weight:bold">View or download the original image</a></p><p style="margin:5px 0 0;font-size:11px;color:#64748b">Image hosted securely by ESI storage or the supplied HTTPS image source.</p></div>'
     : "";
   return '<!doctype html><html><body style="margin:0;padding:24px;background:#f3f5f9;font-family:Arial,sans-serif;color:#14213d">' +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">' +
@@ -670,8 +671,11 @@ exports.emailNewEsiActivity = onValueCreated(
       const profile = await assertOfficialGmailAccount(accessToken);
       const title = String(item.title || item.fromName || "ESI Account Activity").slice(0, 140);
       const message = String(item.text || item.message || "There is a new update in your ESI account.").slice(0, 5000);
-      const link = ESI_PUBLIC_ORIGIN + "/quiz.html";
-      const html = renderEsiEmail({ title, message, link, imageUrl: "" }, user);
+      const rawLink = String(item.link || "").trim();
+      const link = /^https:\/\/elitescholarinstitute\.pages\.dev(?:\/|$)/i.test(rawLink)
+        ? rawLink : ESI_PUBLIC_ORIGIN + "/quiz.html";
+      const imageUrl = String(item.imageUrl || item.mediaUrl || "").trim();
+      const html = renderEsiEmail({ title, message, link, imageUrl: /^https:\/\//i.test(imageUrl) ? imageUrl : "" }, user);
       const gmailMessageId = await sendGmailMessage(accessToken, user, "ESI: " + title, html);
       await deliveryRef.update({
         status: "sent",
