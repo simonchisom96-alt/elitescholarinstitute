@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2441';
+  const BUILD = '36.2442';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -50,6 +50,8 @@
         html[data-theme="light"]{--bg:#f8fafd;--card:#fff;--card2:#f1f3f4;--border:#dadce0;--border2:#c6cbd1;--text:#202124;--muted:#5f6368;--esi-page:#f8fafd;--esi-surface:#fff;--esi-ink:#202124;--esi-muted:#5f6368;--esi-line:#dadce0}
         html[data-theme="dark"] body{background:#071426!important;color:#f4f7fb!important;background-image:none}
         html[data-theme="light"] body{background:#f8fafd!important;color:#202124!important;background-image:none}
+        /* Keep every character crisp in both themes; remove decorative text shadows site-wide. */
+        html[data-theme] body,html[data-theme] body *{text-shadow:none!important}
         html[data-theme="dark"] .card,html[data-theme="dark"] .mode-card,html[data-theme="dark"] .metric-box,html[data-theme="dark"] .modal-box,html[data-theme="dark"] .history-card,html[data-theme="dark"] .result-card,html[data-theme="dark"] .graph-wrap,html[data-theme="dark"] .esi-resource-card,html[data-theme="dark"] .about-box,html[data-theme="dark"] .book-card,html[data-theme="dark"] .topic-card,html[data-theme="dark"] .question-card,html[data-theme="dark"] .content-card,html[data-theme="dark"] .panel,html[data-theme="dark"] .notification-card,html[data-theme="dark"] .announcement-card,html[data-theme="dark"] .post-card,html[data-theme="dark"] .syllabus-card,html[data-theme="dark"] .university-card{background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important}
         html[data-theme="light"] .card,html[data-theme="light"] .mode-card,html[data-theme="light"] .metric-box,html[data-theme="light"] .modal-box,html[data-theme="light"] .history-card,html[data-theme="light"] .result-card,html[data-theme="light"] .graph-wrap,html[data-theme="light"] .esi-resource-card,html[data-theme="light"] .about-box,html[data-theme="light"] .book-card,html[data-theme="light"] .topic-card,html[data-theme="light"] .question-card,html[data-theme="light"] .content-card,html[data-theme="light"] .panel,html[data-theme="light"] .notification-card,html[data-theme="light"] .announcement-card,html[data-theme="light"] .post-card,html[data-theme="light"] .syllabus-card,html[data-theme="light"] .university-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#0b1b30!important;color:#f4f7fb!important;border-color:#38516f!important}
