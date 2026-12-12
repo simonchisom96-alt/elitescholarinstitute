@@ -1309,7 +1309,10 @@ async function sendEsiEmailBroadcast(data, notificationId){
     if (!response.ok) throw new Error(dataOut.error || ('Email service returned HTTP ' + response.status));
     if(dataOut.ok === false || Number(dataOut.failed||0)>0 || dataOut.capped){
       console.warn('[ESI email broadcast partial delivery]', dataOut);
-      toast('Announcement saved, but Gmail delivery was incomplete ('+(dataOut.sent||0)+' sent, '+(dataOut.failed||0)+' failed). Check the admin delivery report.', 'orange');
+      const firstFailure = Array.isArray(dataOut.failures) && dataOut.failures.length
+        ? ' First failure: '+String(dataOut.failures[0].email||'recipient')+' — '+String(dataOut.failures[0].error||'delivery rejected').slice(0,110)
+        : (dataOut.capped ? ' Gmail reached a sending quota; remaining recipients were not confirmed.' : '');
+      toast('Announcement saved; Gmail delivery incomplete ('+(dataOut.sent||0)+' sent, '+(dataOut.failed||0)+' not delivered/confirmed).'+firstFailure, 'orange');
       return false;
     }
     toast('Gmail delivery confirmed by Google: '+(dataOut.sent || 0)+' recipients.', 'blue');
