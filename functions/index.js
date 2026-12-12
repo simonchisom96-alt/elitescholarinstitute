@@ -402,7 +402,7 @@ function renderEsiEmail(data, user) {
     : "";
   const mediaLinks = Array.isArray(data.mediaFiles) ? data.mediaFiles.filter(file=>file && /^https:\/\//i.test(file.url||'')).map(file=>{
     const video=String(file.mimeType||'').startsWith('video/');
-    return '<p style="margin:10px 0;padding:12px;background:#f1f5f9;border-radius:8px"><a href="'+escapeEmailHtml(file.url)+'" target="_blank" rel="noopener" style="color:#174ea6;font-weight:bold;text-decoration:underline">'+(video?'▶ Watch or download video: ':'📄 Download PDF: ')+escapeEmailHtml(file.filename||'ESI attachment')+'</a></p>';
+    return '<div style="margin:10px 0;padding:12px;background:#f1f5f9;border-radius:8px"><a href="'+escapeEmailHtml(file.url)+'" target="_blank" rel="noopener" style="color:#174ea6;font-weight:bold;text-decoration:underline">'+(video?'▶ Watch or download video: ':'📄 Download PDF: ')+escapeEmailHtml(file.filename||'ESI attachment')+'</a>'+(file.caption?'<p style="margin:7px 0 0;color:#475569;font-size:13px;line-height:1.5">'+escapeEmailHtml(String(file.caption).slice(0,1200))+'</p>':'')+'</div>';
   }).join('') : "";
   return '<!doctype html><html><body style="margin:0;padding:24px;background:#f3f5f9;font-family:Arial,sans-serif;color:#14213d">' +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">' +
@@ -467,7 +467,7 @@ function validateEmailAttachments(value) {
     const filename=safeHeader(file&&file.filename),mimeType=String(file&&file.mimeType||"application/octet-stream"),contentBase64=String(file&&file.contentBase64||"");
     if(!filename||filename.length>120||!/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)||!/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64)||contentBase64.length%4!==0)throw new Error("One of the attachments is invalid.");
     const bytes=Buffer.from(contentBase64,"base64");
-    if(!bytes.length||bytes.length>1.5*1024*1024)throw new Error("Each PDF or video must be no larger than 1.5 MB.");
+    if(!bytes.length||bytes.length>2*1024*1024)throw new Error("Each PDF or video must be no larger than 2 MB.");
     if(mimeType==="application/pdf")pdfCount++;
     else if(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(mimeType))videoCount++;
     else throw new Error("Only PDF and supported video files are accepted.");
@@ -546,7 +546,7 @@ exports.sendEsiAnnouncement = onRequest(
       }
       const attachments = validateEmailAttachments(data.attachments);
       const mediaFiles = Array.isArray(data.mediaFiles) ? data.mediaFiles : [];
-      if(mediaFiles.length>2 || mediaFiles.some(file=>!file || !/^https:\/\//i.test(String(file.url||'')) || !/^(application\/pdf|video\/(mp4|webm|quicktime|3gpp|ogg))$/i.test(String(file.mimeType||''))) ||
+      if(mediaFiles.length>2 || mediaFiles.some(file=>!file || !/^https:\/\//i.test(String(file.url||'')) || String(file.caption||'').length>1200 || !/^(application\/pdf|video\/(mp4|webm|quicktime|3gpp|ogg))$/i.test(String(file.mimeType||''))) ||
          mediaFiles.filter(file=>file.mimeType==='application/pdf').length>1 || mediaFiles.filter(file=>String(file.mimeType||'').startsWith('video/')).length>1){
         response.status(400).json({error:"Attach at most one PDF and one supported video, using secure HTTPS links."});return;
       }
