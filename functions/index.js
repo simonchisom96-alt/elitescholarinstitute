@@ -546,7 +546,7 @@ exports.sendEsiAnnouncement = onRequest(
       }
       const attachments = validateEmailAttachments(data.attachments);
       const mediaFiles = Array.isArray(data.mediaFiles) ? data.mediaFiles : [];
-      if(mediaFiles.length>2 || mediaFiles.some(file=>!file || !/^https:\/\//i.test(String(file.url||'')) || String(file.caption||'').length>1200 || !/^(application\/pdf|video\/(mp4|webm|quicktime|3gpp|ogg))$/i.test(String(file.mimeType||''))) ||
+      if(mediaFiles.length>2 || mediaFiles.some(file=>!file || !/^https:\/\//i.test(String(file.url||'')) || !(Number(file.size)>0 && Number(file.size)<=2*1024*1024) || String(file.caption||'').length>1200 || !/^(application\/pdf|video\/(mp4|webm|quicktime|3gpp|ogg))$/i.test(String(file.mimeType||''))) ||
          mediaFiles.filter(file=>file.mimeType==='application/pdf').length>1 || mediaFiles.filter(file=>String(file.mimeType||'').startsWith('video/')).length>1){
         response.status(400).json({error:"Attach at most one PDF and one supported video, using secure HTTPS links."});return;
       }
