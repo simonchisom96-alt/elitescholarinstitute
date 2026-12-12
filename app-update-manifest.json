@@ -98,7 +98,7 @@
     "onesignal/OneSignalSDKWorker.js"
   ],
   "fileHashes": {
-    "index.html": "f5fac89c6ecfcfcafb1dd615209d851b50e515b3",
+    "index.html": "f2aac778e73fbdec3e25b4e55ceee2e264640294",
     "logo.jpg": "e86832c71320cdd975b97900615f90be0bf88d9f",
     "advert.png": "bfb5b98eaf5d49217b76d621efbe7de3faf6033f",
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
@@ -170,7 +170,7 @@
     "economicsp.html": "1745de2c8b556f618b15c60fedbe5339549cfa92",
     "accountingp.html": "6c1320fe7642401a18d7d2271220b7fa1e3d76ab",
     "oau.html": "bf39b72b29720405556ff15747a771fd99e7ce36",
-    "notification.html": "567d6cc235b3f250e82fe10c2137ec5a04660c8e",
+    "notification.html": "1cd20c1c422079d96a7372aec46ceab0ba9ba589",
     "abu.html": "b15970a7ad6683ca9e707de5bb4394c43f45df6a",
     "futa.html": "59b0dadae851e9cd9bd92840e5de1800fdb797af",
     "unilorin.html": "8ebc3ea5c292ec89a11265d0d7bc1214c3e56c3b",
@@ -178,7 +178,7 @@
     "password.js": "9de43da64681888b279462eed46b4533d9d4c751",
     "credit.html": "cbdc0260852482ecc2960aa9d3753af583729c32",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "6a526659fc73dd583472dfe38a8c468dc0c1f5df",
+    "quiz1.html": "9e221bcc24e390054a7cb850ea48d23223acaf91",
     "quiz.html": "c172254f30ffbf8300e55cf2770866910af064c8",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
