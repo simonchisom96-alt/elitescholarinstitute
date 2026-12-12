@@ -79,6 +79,11 @@
         html[data-theme="light"] #sideMenu a,html[data-theme="light"] .side-menu a{display:block!important;background:transparent!important;color:#202124!important;border-bottom:1px solid #edf0f2!important;opacity:1!important;visibility:visible!important;text-shadow:none!important}
         html[data-theme="light"] #sideMenu a:hover,html[data-theme="light"] .side-menu a:hover{background:#f1f6fe!important;color:#174ea6!important}
         html[data-theme] #sideMenu a,html[data-theme] .side-menu a{text-transform:uppercase!important;letter-spacing:.025em}
+        /* Keep dashboard card copy readable; legacy card classes set dark text directly. */
+        html[data-theme="dark"] .esi-resource-card h3,html[data-theme="dark"] .esi-resource-card p{color:#f4f7fb!important;opacity:1!important}
+        html[data-theme="dark"] .esi-resource-card p{color:#c5d2e3!important}
+        html[data-theme="light"] .esi-resource-card h3{color:#202124!important;opacity:1!important}
+        html[data-theme="light"] .esi-resource-card p{color:#5f6368!important;opacity:1!important}
       `;
       document.head.appendChild(style);
     }
