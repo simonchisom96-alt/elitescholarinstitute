@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2438';
+  const BUILD = '36.2439';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -18,24 +18,26 @@
     const control=document.getElementById('esiGlobalThemeToggle');
     if(control){
       control.setAttribute('aria-pressed',value==='light'?'true':'false');
-      control.innerHTML=value==='dark'
-        ?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><span>Light mode</span>'
-        :'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"/></svg><span>Dark mode</span>';
+      control.textContent='🌗';
+      control.title=value==='dark'?'Switch to light mode':'Switch to dark mode';
+      control.setAttribute('aria-label',control.title);
     }
     window.dispatchEvent(new CustomEvent('esi:theme-changed',{detail:{theme:value}}));
   }
   function installESIThemeControl(){
     const path=location.pathname.toLowerCase();
     if(!(path==='/'||path.endsWith('/index.html'))||document.getElementById('esiGlobalThemeToggle'))return;
-    const header=document.querySelector('header');if(!header)return;
+    const head=document.querySelector('.esi-app-head');if(!head)return;
+    const bell=head.querySelector('.esi-notification-btn');
     if(!document.getElementById('esiGlobalThemeCSS')){
       const style=document.createElement('style');style.id='esiGlobalThemeCSS';
       style.textContent=`
-        #esiGlobalThemeToggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 12px;border:1px solid rgba(148,163,184,.45);border-radius:999px;background:rgba(255,255,255,.1);color:inherit;font:700 11px/1.1 Poppins,Arial,sans-serif;cursor:pointer;white-space:nowrap;z-index:20}
-        #esiGlobalThemeToggle svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        .esi-app-head{display:flex;align-items:center;gap:10px}
+        #esiGlobalThemeToggle{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;padding:0;border:1px solid rgba(148,163,184,.4);border-radius:50%;background:#142b49;color:#fff;font:normal 25px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.2);z-index:5}
         html[data-theme="light"] #esiGlobalThemeToggle{background:#e8f0fe;color:#174ea6;border-color:#d2e3fc}
-        html[data-theme="dark"] #esiGlobalThemeToggle{background:#142b49;color:#f5d36a;border-color:#38516f}
-        @media(max-width:520px){#esiGlobalThemeToggle{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 10px);min-height:36px;padding:7px 10px;box-shadow:0 3px 14px #0002}}
+        html[data-theme="dark"] #esiGlobalThemeToggle{background:#142b49;color:#fff;border-color:#38516f}
+        @media(max-width:520px){#esiGlobalThemeToggle{flex-basis:44px;width:44px;height:44px;min-width:44px;font-size:24px}}
+        .esi-app-head .esi-notification-btn{flex:0 0 auto}
         html[data-theme="light"] body{background:#f8fafd!important;color:#202124!important}
         html[data-theme="light"] .esi-resource-card,html[data-theme="light"] .about-box,html[data-theme="light"] .card{background:#fff!important;color:#202124!important;border:1px solid #dadce0!important;box-shadow:0 2px 12px rgba(60,64,67,.07)!important}
         html[data-theme="light"] .esi-bottom-nav{background:rgba(255,255,255,.97)!important;border-top:1px solid #dadce0!important}
@@ -49,7 +51,8 @@
     }
     const button=document.createElement('button');button.id='esiGlobalThemeToggle';button.type='button';
     button.addEventListener('click',()=>applyESITheme(getESITheme()==='dark'?'light':'dark'));
-    header.appendChild(button);applyESITheme(getESITheme());
+    if(bell)head.insertBefore(button,bell);else head.appendChild(button);
+    applyESITheme(getESITheme());
   }
   applyESITheme(getESITheme());
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installESIThemeControl,{once:true});else installESIThemeControl();
