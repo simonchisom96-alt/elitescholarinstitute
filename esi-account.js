@@ -299,6 +299,8 @@
   }
 
   let accountMode = 'register';
+  // Hold a Google credential only during explicit account-linking recovery.
+  let pendingGoogleCredential = null;
   function setAccountMode(mode) {
     accountMode = mode === 'login' ? 'login' : 'register';
     const root = document.getElementById('esiGoogleAccount');
@@ -441,7 +443,20 @@
         root.querySelector('.esi-email-submit').textContent = 'RESEND VERIFICATION EMAIL';
         return;
       }
-      await activateCentralIdentity(credential, centralAuth);
+      let identityCredential = credential;
+      if (pendingGoogleCredential) {
+        try {
+          const linked = await user.linkWithCredential(pendingGoogleCredential);
+          user = linked.user;
+          identityCredential = pendingGoogleCredential;
+          pendingGoogleCredential = null;
+          setStatus('Google sign-in and email/password are now linked to the same ESI account.');
+        } catch (linkError) {
+          if (linkError && linkError.code === 'auth/provider-already-linked') pendingGoogleCredential = null;
+          else throw linkError;
+        }
+      }
+      await activateCentralIdentity(identityCredential, centralAuth);
 
       // Final access gate: only dismiss the sign-in screen after Firebase has
       // refreshed and confirmed the same email identity and verified status.
@@ -1483,6 +1498,17 @@
               window.ESIAccount.legacyMigrationWarning = true;
             }
           }
+        } else if (error && error.code === 'auth/account-exists-with-different-credential') {
+          // This Gmail already belongs to an ESI password account. Verify that
+          // account first, then attach Google sign-in to the same Firebase UID.
+          pendingGoogleCredential = firebase.auth.GoogleAuthProvider.credentialFromError(error);
+          if (!pendingGoogleCredential) throw error;
+          const existingEmail = String(error.email || '').trim().toLowerCase();
+          setAccountMode('login');
+          const emailField = document.querySelector('#esiGoogleAccount #esiEmail');
+          if (emailField && existingEmail) emailField.value = existingEmail;
+          setStatus('This Gmail already has an ESI password account. Sign in with that same email and password once to link Google sign-in securely. Your existing ESI data will remain on the same account.');
+          return;
         } else {
           throw error;
         }
