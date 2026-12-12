@@ -5165,7 +5165,8 @@ async function resolvePredictionsPool(roomId, winnerKey){
         if(!Object.keys(preds).length)return;
         const correctUids=Object.keys(preds).filter(uid=>preds[uid] && preds[uid].pick===winnerKey);
         if(winnerKey==='draw'){
-            await pushRoomOrMatchNote(roomId,'🤝 The match ended in a draw. The prediction pool is now closed.');
+            const noteClaim=await mdb.ref('mp_room_prediction_settlements/'+roomId+'/notePosted').transaction(v=>v?undefined:true);
+            if(noteClaim.committed) await pushRoomOrMatchNote(roomId,'🤝 The match ended in a draw. The prediction pool is now closed.');
             return;
         }
         if(correctUids.includes(MY_UID)){
@@ -5184,7 +5185,10 @@ async function resolvePredictionsPool(roomId, winnerKey){
                 }
             }
         }
-        if(correctUids.length) await pushRoomOrMatchNote(roomId, `🔮 ${correctUids.length} prediction${correctUids.length===1?'':'s'} called it right!`);
+        if(correctUids.length){
+            const noteClaim=await mdb.ref('mp_room_prediction_settlements/'+roomId+'/notePosted').transaction(v=>v?undefined:true);
+            if(noteClaim.committed) await pushRoomOrMatchNote(roomId, `🔮 ${correctUids.length} prediction${correctUids.length===1?'':'s'} called it right!`);
+        }
     }catch(error){console.warn('[Predictions] settlement failed:',error);}
 }
 async function pushRoomOrMatchNote(roomId, text){
