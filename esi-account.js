@@ -186,6 +186,34 @@
       #esiGoogleAccount .esi-auth-divider:before,#esiGoogleAccount .esi-auth-divider:after{content:"";height:1px;flex:1;background:#526681}
       @media(max-width:520px){#esiGoogleAccount{padding:10px}#esiGoogleAccount .esi-account-panel{padding:22px 17px 18px}}
     `;
+
+    style.textContent += `
+      #esiGoogleAccount{background:rgba(248,250,253,.94);backdrop-filter:blur(12px);color:#202124}
+      #esiGoogleAccount .esi-account-panel{background:#fff;border:1px solid #dadce0;border-radius:24px;box-shadow:0 12px 40px rgba(60,64,67,.18);color:#202124}
+      #esiGoogleAccount .esi-account-title{color:#202124}
+      #esiGoogleAccount .esi-account-copy,#esiGoogleAccount .esi-field label,#esiGoogleAccount .esi-account-status{color:#5f6368}
+      #esiGoogleAccount .esi-tabs{background:#f1f3f4;border:1px solid #dadce0}
+      #esiGoogleAccount .esi-tab{color:#5f6368}
+      #esiGoogleAccount .esi-tab.active{background:#e8f0fe;color:#174ea6}
+      #esiGoogleAccount .esi-input-wrap{background:#fff;border:1px solid #dadce0}
+      #esiGoogleAccount .esi-input-wrap:focus-within{border-color:#1a73e8;box-shadow:0 0 0 2px #1a73e822}
+      #esiGoogleAccount .esi-input-wrap input{color:#202124}
+      #esiGoogleAccount .esi-input-wrap input::placeholder{color:#80868b}
+      #esiGoogleAccount .esi-eye{color:#1a73e8}
+      #esiGoogleAccount .esi-account-action{background:#1a73e8;color:#fff;border-radius:999px}
+      #esiGoogleAccount .esi-account-action.secondary{background:#fff;color:#1a73e8;border-color:#dadce0}
+      #esiGoogleAccount .esi-text-link,#esiGoogleAccount .esi-mode-switch-link{color:#1a73e8}
+      #esiGoogleAccount .esi-mode-switch{color:#5f6368}
+      #esiGoogleAccount .esi-google-signin{background:#fff;color:#202124;border:1px solid #dadce0;border-radius:999px}
+      #esiGoogleAccount .esi-auth-divider{color:#80868b}
+      #esiGoogleAccount .esi-auth-divider:before,#esiGoogleAccount .esi-auth-divider:after{background:#dadce0}
+      #esiResetPanel{background:rgba(248,250,253,.94)}
+      #esiResetPanel .esi-reset-card{background:#fff;border:1px solid #dadce0;box-shadow:0 12px 40px rgba(60,64,67,.18)}
+      #esiResetPanel h3{color:#202124}#esiResetPanel p,#esiResetPanel .esi-reset-status{color:#5f6368}
+      #esiResetPanel input{background:#fff;color:#202124;border-color:#dadce0}
+      #esiResetPanel button{background:#1a73e8;color:#fff;border-radius:999px}
+      #esiResetPanel .esi-reset-close{background:#fff;color:#1a73e8;border-color:#dadce0}
+    `;
     document.head.appendChild(style);
     const root = document.createElement('div');
     root.id = 'esiGoogleAccount';
@@ -1534,12 +1562,8 @@
   async function init() {
     let promptAlreadyShown = false;
     try {
-      // The homepage is the entry point for a fresh website visit and every
-      // normal APK launch. Reset the per-visit prompt there; other page changes
-      // during the same visit do not repeatedly interrupt navigation.
-      if (isHomePage()) {
-        sessionStorage.removeItem(PROMPT_SESSION_KEY);
-      }
+      // Keep the sign-in prompt to one display per browser tab session.
+      // Refreshing the homepage or moving between ESI pages must not reopen it.
       promptAlreadyShown = sessionStorage.getItem(PROMPT_SESSION_KEY) === '1';
       if (!promptAlreadyShown) sessionStorage.setItem(PROMPT_SESSION_KEY, '1');
     } catch (_) {}
