@@ -8639,6 +8639,7 @@ async function createTournament(){
     let name=$('ctName').value.trim() || (ME.username+"'s Championship");
     let format=$('ctFormat').value;
     let teamMode=$('ctTeamMode').checked;
+    if(teamMode)format='team_battle';
     let teamSize=teamMode?(parseInt($('ctTeamSize').value)||3):1;
     let visibility=$('ctVisibility').value;
     let startAtRaw=$('ctStartAt').value;
@@ -8686,7 +8687,7 @@ function refreshTournamentsList(){
             let starts = t.scheduledStart ? new Date(t.scheduledStart).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
             return `<div class="room-card">
                 <div class="room-title">🏅 ${esc(t.name)} ${t.teamMode?'👥 Team':''}</div>
-                <div class="room-meta">Host: ${esc(t.hostName)} • ${esc(t.format==='single_elim'?'Single Elim':'Round Robin')} • ${subjectsWithIcons(t.settings.subjects)} • ${count}/${t.maxPlayers} • ${esc(t.status)}</div>
+                <div class="room-meta">Host: ${esc(t.hostName)} • ${esc(t.teamMode?'Team Battle':(t.format==='single_elim'?'Single Elim':'Round Robin'))} • ${subjectsWithIcons(t.settings.subjects)} • ${count}/${t.maxPlayers} • ${esc(t.status)}</div>
                 <div class="room-meta">🕐 Starts ${starts}</div>
                 <button class="btn btn-p btn-sm" style="margin-top:6px" onclick="openTournamentDetail('${id}')">View</button>
             </div>`;
@@ -8802,7 +8803,7 @@ function renderTournamentDetail(tid, t){
     $('tDetailTitle').textContent='🏅 '+t.name;
     let starts=t.scheduledStart?new Date(t.scheduledStart).toLocaleString():'—';
     $('tDetailMeta').innerHTML=`
-        <span class="chip-mini">${esc(t.format==='single_elim'?'Single Elimination':'Round Robin')}</span>
+        <span class="chip-mini">${esc(t.teamMode?'Team Battle':(t.format==='single_elim'?'Single Elimination':'Round Robin'))}</span>
         <span class="chip-mini">${subjectsWithIcons(t.settings.subjects)}</span>
         ${(()=>{ const shown=(window.ESITopics && t.settings && t.settings.topics)?ESITopics.displayable(t.settings.topics,5):[]; return shown.length?`<span class="chip-mini">📌 ${esc(shown.join(' · '))}</span>`:''; })()}
         <span class="chip-mini">${esc(t.settings.difficulty)}</span>
