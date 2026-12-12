@@ -540,6 +540,11 @@ exports.sendEsiAnnouncement = onRequest(
         response.status(400).json({ error: "The announcement link must point to the official ESI website." });
         return;
       }
+      const broadcastId = String(data.broadcastId || "").trim();
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(broadcastId)) {
+        response.status(400).json({ error: "A valid announcement ID is required for safe, duplicate-resistant delivery." });
+        return;
+      }
       const attachments = validateEmailAttachments(data.attachments);
       const accessToken = await getGmailAccessToken();
       await assertOfficialGmailAccount(accessToken);
@@ -547,42 +552,82 @@ exports.sendEsiAnnouncement = onRequest(
       let scanned = 0;
       let sent = 0;
       let skipped = 0;
+      let alreadySent = 0;
+      let inProgress = 0;
+      let failedCount = 0;
       const failures = [];
-      let capped = false;
+      let providerLimited = false;
+      const deliveryRoot = db.ref("esi_announcement_email_delivery/" + broadcastId);
       do {
         const page = await getAuth().listUsers(1000, pageToken);
         scanned += page.users.length;
         const recipients = page.users.filter(user => user.email && user.disabled !== true);
         skipped += page.users.length - recipients.length;
         for (const user of recipients) {
+          const recipientRef = deliveryRoot.child(user.uid);
+          const now = Date.now();
+          const claim = await recipientRef.transaction(current => {
+            if (current && current.status === "sent") return;
+            if (current && current.status === "sending" &&
+                now - Number(current.startedAt || now) < 10 * 60 * 1000) return;
+            return {
+              status: "sending",
+              startedAt: now,
+              email: user.email,
+              broadcastId
+            };
+          });
+          if (!claim.committed) {
+            const state = claim.snapshot.val();
+            if (state && state.status === "sent") alreadySent++;
+            else inProgress++;
+            continue;
+          }
           try {
             await sendGmailMessage(accessToken, user, title, renderEsiEmail({
               title, message, imageUrl, link
             }, user), attachments);
+            await recipientRef.update({
+              status: "sent",
+              sentAt: Date.now(),
+              email: user.email,
+              broadcastId
+            });
             sent++;
           } catch (error) {
-            if (failures.length < 30) failures.push({
+            failedCount++;
+            await recipientRef.update({
+              status: "failed",
+              failedAt: Date.now(),
+              email: user.email,
+              error: String(error && error.message || error).slice(0, 260),
+              broadcastId
+            }).catch(writeError => logger.error("Could not save ESI email failure state", writeError));
+            if (failures.length < 50) failures.push({
               email: user.email,
               error: String(error && error.message || error).slice(0, 260)
             });
-            // Stop on provider quota/rate-limit responses instead of hammering Gmail.
+            // Stop only when Gmail itself reports a quota/rate limit. Other
+            // recipient failures are recorded and the remaining accounts continue.
             if (/429|quota|rate.?limit|daily limit|user.?rate.?limit/i.test(String(error && error.message || error))) {
-              capped = true;
+              providerLimited = true;
               break;
             }
           }
         }
-        if (capped) break;
+        if (providerLimited) break;
         pageToken = page.pageToken;
       } while (pageToken);
+      const complete = !providerLimited && failedCount === 0 && inProgress === 0;
       const responseBody = {
-        ok: !capped && failures.length === 0,
+        ok: complete,
         sender: ESI_SENDER_EMAIL,
-        scanned, sent, skipped,
-        failed: Math.max(0, scanned - skipped - sent),
-        capped,
-        failures,
-        remainingRequiresAnotherRun: capped
+        broadcastId,
+        scanned, sent, skipped, alreadySent, inProgress,
+        failed: failedCount,
+        failureSamples: failures,
+        providerLimited,
+        complete
       };
       logger.info("ESI Gmail broadcast completed", responseBody);
       response.status(200).json(responseBody);
