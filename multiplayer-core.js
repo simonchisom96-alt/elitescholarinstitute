@@ -9050,30 +9050,56 @@ function renderTournamentResultsList(t, records){
         </div>`;
     }).join('');
 }
-async function registerForTournament(team){
-    if(!currentTournamentId||!ME)return;
-    let snap=await mdb.ref('mp_tournaments/'+currentTournamentId).get();
-    let t=snap.val();if(!t)return;
-    if(t.status!=='registration'){toast('Registration is closed.');return;}
-    const players=t.players||{};
-    if(players[MY_UID]){toast('You are already registered.');return;}
-    if(Object.keys(players).length>=Number(t.maxPlayers||0)){toast('Tournament is full.');return;}
+async function claimTournamentRegistration(team, fromSpectator){
+    if(!currentTournamentId||!ME||!MY_UID)return {ok:false,reason:'Sign in before registering.'};
     let assignedTeam=null;
-    if(t.teamMode){
-        const capacity=Math.max(1,Number(t.teamSize)||3);
-        const countA=Object.values(players).filter(p=>p&&p.team==='A').length;
-        const countB=Object.values(players).filter(p=>p&&p.team==='B').length;
-        assignedTeam=(team==='A'||team==='B')?team:(countA<=countB?'A':'B');
-        const chosenCount=assignedTeam==='A'?countA:countB;
-        if(chosenCount>=capacity){
-            const other=assignedTeam==='A'?'B':'A';
-            const otherCount=assignedTeam==='A'?countB:countA;
-            if(otherCount>=capacity){toast('Both teams are full.');return;}
-            assignedTeam=other;
-        }
+    try{
+        const result=await mdb.ref('mp_tournaments/'+currentTournamentId).transaction(current=>{
+            if(!current||current.status!=='registration')return;
+            const players=current.players||{};
+            const spectators=current.spectators||{};
+            if(players[MY_UID])return;
+            if(fromSpectator&&!spectators[MY_UID])return;
+            const maxPlayers=Math.max(1,Number(current.maxPlayers)||0);
+            if(Object.keys(players).length>=maxPlayers)return;
+            assignedTeam=null;
+            if(current.teamMode){
+                const capacity=Math.max(1,Number(current.teamSize)||3);
+                const countA=Object.values(players).filter(p=>p&&p.team==='A').length;
+                const countB=Object.values(players).filter(p=>p&&p.team==='B').length;
+                assignedTeam=(team==='A'||team==='B')?team:(countA<=countB?'A':'B');
+                const chosenCount=assignedTeam==='A'?countA:countB;
+                if(chosenCount>=capacity){
+                    const other=assignedTeam==='A'?'B':'A';
+                    const otherCount=assignedTeam==='A'?countB:countA;
+                    if(otherCount>=capacity)return;
+                    assignedTeam=other;
+                }
+            }
+            const nextPlayers=Object.assign({},players);
+            nextPlayers[MY_UID]={
+                name:ME.username,uid:MY_UID,avatarEmoji:ME.avatarEmoji||'🎓',
+                team:assignedTeam,joinedAt:Date.now(),elo:ME.elo||0
+            };
+            const next=Object.assign({},current,{players:nextPlayers});
+            if(fromSpectator){
+                const nextSpectators=Object.assign({},spectators);
+                delete nextSpectators[MY_UID];
+                next.spectators=nextSpectators;
+            }
+            return next;
+        },undefined,false);
+        if(!result.committed)return {ok:false,reason:'Registration could not be completed. The tournament may be full, closed, or your place may already be registered.'};
+        return {ok:true,team:assignedTeam};
+    }catch(error){
+        console.error('[Tournament] atomic registration failed:',error);
+        return {ok:false,reason:'Could not register right now. Check your connection and try again.'};
     }
-    await mdb.ref('mp_tournaments/'+currentTournamentId+'/players/'+MY_UID).set({name:ME.username,uid:MY_UID,avatarEmoji:ME.avatarEmoji||'🎓',team:assignedTeam,joinedAt:Date.now(),elo:ME.elo||0});
-    pushTournamentActivity(currentTournamentId, '✅ '+ME.username+' registered'+(assignedTeam?' for '+(t.teamNames?t.teamNames[assignedTeam]:'Team '+assignedTeam):'')+'.');
+}
+async function registerForTournament(team){
+    const result=await claimTournamentRegistration(team,false);
+    if(!result.ok){toast(result.reason);return;}
+    pushTournamentActivity(currentTournamentId,'✅ '+ME.username+' registered'+(result.team?' for '+(lastTournamentSnapshot&&lastTournamentSnapshot.teamNames?lastTournamentSnapshot.teamNames[result.team]:'Team '+result.team):'')+'.');
     toast('Registered! Waiting for the tournament to begin.');
 }
 async function leaveTournamentReg(){
@@ -9090,17 +9116,10 @@ async function joinTournamentAsSpectator(){
     toast('You\u2019re now spectating this tournament.');
 }
 async function switchSpecToPlayer(team){
-    if(!currentTournamentId)return;
-    let snap=await mdb.ref('mp_tournaments/'+currentTournamentId).get();
-    let t=snap.val();if(!t)return;
-    if(t.status!=='registration'){toast('Registration is closed.');return;}
-    if(Object.keys(t.players||{}).length>=t.maxPlayers){toast('Tournament is full.');return;}
-    let updates={};
-    updates['players/'+MY_UID]={name:ME.username, uid:MY_UID, avatarEmoji:ME.avatarEmoji||'🎓', team: team||null, joinedAt:Date.now(), elo:ME.elo||0};
-    updates['spectators/'+MY_UID]=null;
-    await mdb.ref('mp_tournaments/'+currentTournamentId).update(updates);
-    pushTournamentActivity(currentTournamentId, `🔁 ${ME.username} switched from spectating to playing.`);
-    toast('You\u2019re now registered to play!');
+    const result=await claimTournamentRegistration(team,true);
+    if(!result.ok){toast(result.reason);return;}
+    pushTournamentActivity(currentTournamentId,'🔁 '+ME.username+' switched from spectating to playing'+(result.team?' on Team '+result.team:'')+'.');
+    toast('You’re now registered to play!');
 }
 async function switchPlayerToSpec(){
     if(!currentTournamentId)return;
