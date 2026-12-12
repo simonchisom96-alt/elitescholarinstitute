@@ -1531,7 +1531,22 @@ html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
             <p class="subtext">Please remain in this page till the questions load, ensure you have a stable connection.</p>
             <div class="select-btn-wrap">
                 <div id="qmTopicPickWrap" class="esi-topic-stack"></div>
-                <label>Choose subject(s)</label>
+                <div class="row" style="margin-top:8px">
+                <div style="width:100%">
+                    <label for="qmRegion">Match region</label>
+                    <select id="qmRegion">
+                        <option value="Nigeria" selected>Nigeria — closest matches first</option>
+                        <option value="West Africa">West Africa</option>
+                        <option value="Africa">Africa</option>
+                        <option value="Europe">Europe</option>
+                        <option value="North America">North America</option>
+                        <option value="Asia">Asia</option>
+                        <option value="Global">Global — any region</option>
+                    </select>
+                    <small class="muted" style="display:block;margin-top:5px;line-height:1.5">We search your chosen region first, then expand to nearby regions if needed.</small>
+                </div>
+            </div>
+            <label>Choose subject(s)</label>
                 <div class="subj-dd" id="qmSubjectMini"></div>
             </div>
             <div class="row" style="margin-top:8px">
