@@ -63,6 +63,22 @@
         html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="dark"] header,html[data-theme="dark"] .bottom-nav,html[data-theme="dark"] .esi-bottom-nav,html[data-theme="dark"] footer{background:#0b1b30!important;color:#f4f7fb!important;border-color:#29415f!important}
         html[data-theme="light"] header,html[data-theme="light"] .bottom-nav,html[data-theme="light"] .esi-bottom-nav,html[data-theme="light"] footer{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
+        /* Theme-aware home drawer: override the legacy fixed-light menu rules. */
+        html[data-theme="dark"]{color-scheme:dark!important}
+        html[data-theme="light"]{color-scheme:light!important}
+        html[data-theme="dark"] #sideMenu,html[data-theme="dark"] .side-menu{background:#0b1b30!important;color:#f4f7fb!important;border-left:1px solid #38516f!important;box-shadow:-8px 0 28px rgba(0,0,0,.38)!important}
+        html[data-theme="dark"] #sideMenu .menu-top,html[data-theme="dark"] .side-menu .menu-top{background:#10233d!important;color:#f4f7fb!important;border-bottom:1px solid #38516f!important}
+        html[data-theme="dark"] #sideMenu .menu-top h2,html[data-theme="dark"] .side-menu .menu-top h2{color:#ffd75e!important}
+        html[data-theme="dark"] #sideMenu .close-btn,html[data-theme="dark"] .side-menu .close-btn{color:#f4f7fb!important}
+        html[data-theme="dark"] #sideMenu a,html[data-theme="dark"] .side-menu a{display:block!important;background:transparent!important;color:#f4f7fb!important;border-bottom:1px solid #29415f!important;opacity:1!important;visibility:visible!important;text-shadow:none!important}
+        html[data-theme="dark"] #sideMenu a:hover,html[data-theme="dark"] .side-menu a:hover{background:#193653!important;color:#ffd75e!important}
+        html[data-theme="light"] #sideMenu,html[data-theme="light"] .side-menu{background:#fff!important;color:#202124!important;border-left:1px solid #dadce0!important;box-shadow:-8px 0 28px rgba(60,64,67,.12)!important}
+        html[data-theme="light"] #sideMenu .menu-top,html[data-theme="light"] .side-menu .menu-top{background:#fff!important;color:#202124!important;border-bottom:1px solid #dadce0!important}
+        html[data-theme="light"] #sideMenu .menu-top h2,html[data-theme="light"] .side-menu .menu-top h2{color:#202124!important}
+        html[data-theme="light"] #sideMenu .close-btn,html[data-theme="light"] .side-menu .close-btn{color:#202124!important}
+        html[data-theme="light"] #sideMenu a,html[data-theme="light"] .side-menu a{display:block!important;background:transparent!important;color:#202124!important;border-bottom:1px solid #edf0f2!important;opacity:1!important;visibility:visible!important;text-shadow:none!important}
+        html[data-theme="light"] #sideMenu a:hover,html[data-theme="light"] .side-menu a:hover{background:#f1f6fe!important;color:#174ea6!important}
+        html[data-theme] #sideMenu a,html[data-theme] .side-menu a{text-transform:uppercase!important;letter-spacing:.025em}
       `;
       document.head.appendChild(style);
     }
