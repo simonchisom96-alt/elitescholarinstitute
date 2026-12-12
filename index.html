@@ -3203,6 +3203,11 @@ footer{color:#5f6368!important}
 </style>
 
 <style id="esi-theme-contrast-menu-fix">
+.esi-app-head{grid-template-columns:minmax(0,1fr) auto auto!important;align-items:center!important;gap:10px!important}
+#esiGlobalThemeToggle{display:grid!important;place-items:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important;min-width:48px!important;padding:0!important;border:1px solid #38516f!important;border-radius:50%!important;background:#142b49!important;color:#fff!important;font:normal 25px/1 system-ui,sans-serif!important;cursor:pointer!important;box-shadow:0 4px 12px rgba(0,0,0,.2)!important;z-index:5!important}
+html[data-theme="light"] #esiGlobalThemeToggle{background:#e8f0fe!important;color:#174ea6!important;border-color:#d2e3fc!important}
+@media(max-width:520px){#esiGlobalThemeToggle{flex-basis:44px!important;width:44px!important;height:44px!important;min-width:44px!important;font-size:24px!important}}
+
 /* Explicit contrast rules: the legacy light palette must never leak into dark mode. */
 html[data-theme="dark"]{
   color-scheme:dark!important;
@@ -3393,6 +3398,7 @@ onclick="closeMenu()">
       <p>Online Tutorial Platform For JAMB, WAEC, NECO &amp; Post UTME Students In Nigeria</p>
     </div>
   </div>
+  <button id="esiGlobalThemeToggle" type="button" aria-label="Switch to light mode" aria-pressed="false" title="Switch to light mode" style="display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;padding:0;border:1px solid #38516f;border-radius:50%;background:#142b49;color:#fff;font:normal 25px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.2);z-index:5">🌗</button>
   <a class="esi-notification-btn" href="notification.html" aria-label="Notifications">
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7Z"/>
@@ -5084,7 +5090,7 @@ function drawWatermark(imgElement, callback){
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="./esi-account.js?v=20261212-authrestore-light-4"></script>
-<script src="/app.js?v=36.2447"></script>
+<script src="/app.js?v=36.2448"></script>
 
 <style id="esi-last-float-timetable-fix">
 /* Timetable: React injects this image after the original image scan, so use
