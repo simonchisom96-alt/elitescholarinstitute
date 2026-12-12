@@ -1371,13 +1371,11 @@
         profileNameField.value = user.displayName.replace(/[^A-Za-z0-9_ ]/g, '').replace(/\s+/g, ' ').trim().slice(0, profileNameField.maxLength || 10);
       }
       const label = user.displayName || user.email || 'Google account';
-      // A verified Firebase session is already the user's secure sign-in.
-      // Restore it silently on later visits/pages; never force a repeat login.
-      dismissedThisPage = true;
-      try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
-      root.hidden = true;
-      lockPageScroll(false);
-      setStatus((user.email || label) + ' is securely connected to your ESI account.');
+      // Existing Firebase sessions stay active, but the entry gate remains
+      // visible until the user continues or chooses a different account.
+      if (dismissedThisPage) { root.hidden=true; lockPageScroll(false); }
+      else { root.hidden=false; lockPageScroll(true); }
+      setStatus((user.email || label) + ' is securely connected. Continue with this account or choose another.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else if (user && user.isAnonymous) {
@@ -1556,20 +1554,12 @@
   }
 
   async function init() {
-    let promptAlreadyShown = false;
-    try {
-      // Keep the sign-in prompt to one display per browser tab session.
-      // Refreshing the homepage or moving between ESI pages must not reopen it.
-      promptAlreadyShown = sessionStorage.getItem(PROMPT_SESSION_KEY) === '1';
-      if (!promptAlreadyShown) sessionStorage.setItem(PROMPT_SESSION_KEY, '1');
-    } catch (_) {}
-    dismissedThisPage = promptAlreadyShown;
+    // Present the account gate on every page entry and refresh.
+    dismissedThisPage = false;
     ensureUI();
-    if (promptAlreadyShown) {
-      const existingRoot = document.getElementById('esiGoogleAccount');
-      if (existingRoot) existingRoot.hidden = true;
-      lockPageScroll(false);
-    }
+    const entryRoot = document.getElementById('esiGoogleAccount');
+    if (entryRoot) entryRoot.hidden = false;
+    lockPageScroll(true);
     try {
       const auth = await waitForAuth();
       readyAuth = auth;
@@ -1610,9 +1600,7 @@
         (!!auth.currentUser && !auth.currentUser.isAnonymous &&
           !!centralUser && !!centralUser.email &&
           auth.currentUser.email === centralUser.email);
-      if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && soloIdentityMatches && !isHomePage()) {
-        dismissedThisPage = true;
-        try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
+      if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && soloIdentityMatches) {
         refreshUI(centralUser);
       } else if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && isSeparateSoloProject) {
         // The site-wide Google identity may already exist while this browser's
