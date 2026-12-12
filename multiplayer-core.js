@@ -3187,9 +3187,8 @@ const BOT_AVATARS=['🧑‍🎓','☣️','🔱','🌠','🐯','🔥','⚜️','
     '🧚','🧛','🧒','🤵','🕴️','🧔','💃','🐐','🧟','👼','🧓','👳','🦇','🕺','🧑‍💼',
     '👹','👺','☠️','👻','🤖','⛄','🧑‍🎄','😈','👽','🎃','🥷','🧙','🧛','🦸','🦹','🧞','🧌','🧑‍🎓'];
 function pickBotIdentity(){
-    let name=BOT_NAMES[Math.floor(Math.random()*BOT_NAMES.length)];
-    let avatarEmoji=BOT_AVATARS[Math.floor(Math.random()*BOT_AVATARS.length)];
-    return {name, avatarEmoji};
+    // Never present a generated practice opponent as a real ESI student.
+    return {name:'ESI AI',avatarEmoji:'🤖'};
 }
 // Newcomers (fewer than 5 recorded matches) get a friendly ~70% bot. Beyond that the bot
 // scales with the player's own ELO so it stays a fair, relevant practice opponent instead of
@@ -6514,7 +6513,7 @@ async function spawnBotMatch(settings){
     let bot=pickBotIdentity();
     let botUid='bot_'+Math.random().toString(36).slice(2,11);
     let botAccuracy=computeBotAccuracy(settings);
-    $('qmSearchStatus').innerHTML='🔎 Found an opponent, Questions loading pls wait!';
+    $('qmSearchStatus').innerHTML='🤖 No human opponent was found — ESI AI is preparing your practice match. Questions loading…';
     let roomId=mdb.ref('mp_rooms').push().key;
     let players={};
     players[botUid]={name:bot.name, ready:true, team:'A', uid:botUid};
