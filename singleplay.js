@@ -3021,6 +3021,15 @@ function saveActiveSession(){
     }catch(e){}
 }
 function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
+// History and performance are a separate review area, never part of the live CBT screen.
+function toggleHistoryPanel(){
+    if($('quiz') && $('quiz').style.display!=='none'){toast('History is available after you leave the examination screen.');return;}
+    const panel=$('historyWrap');if(!panel)return;
+    const opening=panel.style.display==='none'||getComputedStyle(panel).display==='none';
+    panel.style.display=opening?'block':'none';
+    ['historyToggleSetup','historyToggleResult'].forEach(id=>{const button=$(id);if(button)button.textContent=opening?'✕ CLOSE HISTORY & PERFORMANCE':'📊 VIEW HISTORY & PERFORMANCE';});
+    if(opening)panel.scrollIntoView({behavior:'smooth',block:'start'});
+}
 function tryResumeSession(){
     try{
         let raw=localStorage.getItem(ACTIVE_KEY);if(!raw)return false;
@@ -3549,7 +3558,7 @@ function startTimer(){
 async function end(){
     if(IS_ENDING)return;
     IS_ENDING=true;
-    let hw=$('historyWrap');if(hw)hw.style.display='block';
+    let hw=$('historyWrap');if(hw)hw.style.display='none';
     clearInterval(t);clearActiveSession();
     $('quiz').style.display='none';$('res').style.display='block';
     let total=Q.length;
@@ -3617,7 +3626,8 @@ async function end(){
 <button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review explanations →</button>
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
-<button class="btn btn-p" style="width:100%;margin-top:9px" onclick="openShareFormatChoice()">📤 Share Result</button>`
+<button class="btn btn-p" style="width:100%;margin-top:9px" onclick="openShareFormatChoice()">📤 Share Result</button>
+<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
     renderHistory();renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -3628,7 +3638,7 @@ function review(){
     clearInterval(t);
 }
 function backToRes(){
-    let hw=$('historyWrap');if(hw)hw.style.display='block';
+    let hw=$('historyWrap');if(hw)hw.style.display='none';
     $('quiz').style.display='none';$('res').style.display='block';
     window.scrollTo({top:0,behavior:'smooth'});
 }
