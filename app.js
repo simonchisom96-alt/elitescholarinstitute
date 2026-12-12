@@ -3,18 +3,21 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2444';
+  const BUILD = '36.2445';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
-  function getESITheme(){ try{return localStorage.getItem(ESI_THEME_KEY)==='light'?'light':'dark';}catch(_){return 'dark';} }
+  // Every full page load starts in dark mode. A manual light-mode choice is
+  // temporary for the current page only; refreshing or opening another page
+  // returns to the readable dark default.
+  function getESITheme(){ return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'; }
   function applyESITheme(theme){
     const value=theme==='light'?'light':'dark';
     document.documentElement.setAttribute('data-theme',value);
     document.documentElement.style.colorScheme=value;
     const meta=document.querySelector('meta[name="theme-color"]');
     if(meta)meta.content=value==='light'?'#f8fafd':'#071426';
-    try{localStorage.setItem(ESI_THEME_KEY,value);}catch(_){}
+    // Intentionally do not persist the selected theme: dark is the default on every reload.
     const control=document.getElementById('esiGlobalThemeToggle');
     if(control){
       control.setAttribute('aria-pressed',value==='light'?'true':'false');
