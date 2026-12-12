@@ -8617,6 +8617,12 @@ function toggleFormatInfo(){
     box.style.display = box.style.display==='none' ? 'block' : 'none';
     if(box.style.display==='block') renderFormatInfoIfOpen();
 }
+function toggleTournamentTeamOptions(){
+    const enabled=!!$('ctTeamMode')&&$('ctTeamMode').checked;
+    const sizeBox=$('ctTeamSizeBox');if(sizeBox)sizeBox.style.display=enabled?'block':'none';
+    const cap=$('ctMax');if(cap){cap.disabled=enabled;cap.title=enabled?'Team tournament capacity is set by players per team.':'Choose the tournament player limit.';}
+    const format=$('ctFormat');if(format){format.disabled=enabled;format.title=enabled?'Team tournaments run as one Team A vs Team B championship match.':'Choose a tournament format.';}
+}
 function renderFormatInfoIfOpen(){
     let box=$('formatInfoBox'); if(box.style.display==='none')return;
     let isSE=$('ctFormat').value==='single_elim';
@@ -8633,6 +8639,7 @@ async function createTournament(){
     let name=$('ctName').value.trim() || (ME.username+"'s Championship");
     let format=$('ctFormat').value;
     let teamMode=$('ctTeamMode').checked;
+    let teamSize=teamMode?(parseInt($('ctTeamSize').value)||3):1;
     let visibility=$('ctVisibility').value;
     let startAtRaw=$('ctStartAt').value;
     let scheduledStart = startAtRaw ? new Date(startAtRaw).getTime() : (Date.now()+15*60000);
@@ -8649,12 +8656,12 @@ async function createTournament(){
         raceMode: ctMode==='spak' ? !!$('ctRaceMode').checked : false,
         teamMode
     };
-    let maxPlayers=parseInt($('ctMax').value)||8;
+    let maxPlayers=teamMode?teamSize*2:(parseInt($('ctMax').value)||8);
     let code = visibility==='private' ? genRoomCode() : null;
     let tRef=mdb.ref('mp_tournaments').push();
     let players={}; players[MY_UID]={name:ME.username, uid:MY_UID, avatarEmoji:ME.avatarEmoji||'🎓', team: teamMode?'A':null, elo:ME.elo||0};
     let tData={
-        name, hostUid:MY_UID, hostName:ME.username, format, settings, maxPlayers, teamMode,
+        name, hostUid:MY_UID, hostName:ME.username, format, settings, maxPlayers, teamMode, teamSize,
         visibility, code, scheduledStart, lastReminderAt:Date.now(), roundGapSeconds,
         status:'registration', graceUsed:false, graceAppliedAt:null, finalGraceStartedAt:null, finalDeleteAt:null,
         players, bracket:null, rrMatches:null, nextMatchInfo:null,
@@ -9043,13 +9050,29 @@ function renderTournamentResultsList(t, records){
     }).join('');
 }
 async function registerForTournament(team){
-    if(!currentTournamentId)return;
+    if(!currentTournamentId||!ME)return;
     let snap=await mdb.ref('mp_tournaments/'+currentTournamentId).get();
     let t=snap.val();if(!t)return;
     if(t.status!=='registration'){toast('Registration is closed.');return;}
-    if(Object.keys(t.players||{}).length>=t.maxPlayers){toast('Tournament is full.');return;}
-    await mdb.ref('mp_tournaments/'+currentTournamentId+'/players/'+MY_UID).set({name:ME.username, uid:MY_UID, avatarEmoji:ME.avatarEmoji||'🎓', team: team||null, joinedAt:Date.now()});
-    pushTournamentActivity(currentTournamentId, `✅ ${ME.username} registered${team?' for '+(t.teamNames?t.teamNames[team]:'Team '+team):''}.`);
+    const players=t.players||{};
+    if(players[MY_UID]){toast('You are already registered.');return;}
+    if(Object.keys(players).length>=Number(t.maxPlayers||0)){toast('Tournament is full.');return;}
+    let assignedTeam=null;
+    if(t.teamMode){
+        const capacity=Math.max(1,Number(t.teamSize)||3);
+        const countA=Object.values(players).filter(p=>p&&p.team==='A').length;
+        const countB=Object.values(players).filter(p=>p&&p.team==='B').length;
+        assignedTeam=(team==='A'||team==='B')?team:(countA<=countB?'A':'B');
+        const chosenCount=assignedTeam==='A'?countA:countB;
+        if(chosenCount>=capacity){
+            const other=assignedTeam==='A'?'B':'A';
+            const otherCount=assignedTeam==='A'?countB:countA;
+            if(otherCount>=capacity){toast('Both teams are full.');return;}
+            assignedTeam=other;
+        }
+    }
+    await mdb.ref('mp_tournaments/'+currentTournamentId+'/players/'+MY_UID).set({name:ME.username,uid:MY_UID,avatarEmoji:ME.avatarEmoji||'🎓',team:assignedTeam,joinedAt:Date.now(),elo:ME.elo||0});
+    pushTournamentActivity(currentTournamentId, '✅ '+ME.username+' registered'+(assignedTeam?' for '+(t.teamNames?t.teamNames[assignedTeam]:'Team '+assignedTeam):'')+'.');
     toast('Registered! Waiting for the tournament to begin.');
 }
 async function leaveTournamentReg(){
@@ -9236,7 +9259,8 @@ async function checkTournamentAutoStart(tid, t){
         let fresh=(await mdb.ref('mp_tournaments/'+tid).get()).val();
         if(!fresh || fresh.status!=='registration' || serverNow()<fresh.scheduledStart)return;
         let plist=Object.values(fresh.players||{});
-        if(plist.length<2){await rescheduleOrDeleteUnstartedTournament(tid,'Not enough players registered at the scheduled start.');return;}
+        const requiredPlayers=fresh.teamMode?Math.max(2,Number(fresh.teamSize||3)*2):2;
+        if(plist.length<requiredPlayers){await rescheduleOrDeleteUnstartedTournament(tid,'Not enough players registered for the configured tournament format.');return;}
         if(!await claimTournamentGeneration(tid))return;
         if(fresh.teamMode){
             let a=plist.filter(p=>p.team==='A'),b=plist.filter(p=>p.team==='B');
@@ -9401,7 +9425,27 @@ async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlre
     let gl=gapLabel(gapSeconds);
     let started=false;
     try{
-        if(t.format==='single_elim'){
+        if(t.teamMode){
+            const requiredPlayers=Math.max(2,Number(t.teamSize||3)*2);
+            if(players.length<requiredPlayers){await releaseTournamentGeneration(targetTournamentId);toast('This team tournament needs '+requiredPlayers+' registered players ('+(requiredPlayers/2)+' per team).');return false;}
+            const teamA=players.filter(p=>p.team==='A'),teamB=players.filter(p=>p.team==='B');
+            while(Math.abs(teamA.length-teamB.length)>1){
+                const source=teamA.length>teamB.length?teamA:teamB;
+                const moved=source.pop();const destination=source===teamA?teamB:teamA;
+                moved.team=source===teamA?'B':'A';destination.push(moved);
+                await mdb.ref('mp_tournaments/'+targetTournamentId+'/players/'+moved.uid+'/team').set(moved.team);
+            }
+            if(teamA.length<1||teamB.length<1)throw new Error('Both teams need at least one player.');
+            const tn=t.teamNames||{A:'Team A',B:'Team B'};
+            const matchId=await beginMatchForRoom(null,t.settings,[...teamA.map(p=>({uid:p.uid,name:p.name,team:'A'})),...teamB.map(p=>({uid:p.uid,name:p.name,team:'B'}))],tn,undefined,true,t.hostUid);
+            const roundDeadline=Date.now()+gapSeconds*1000;
+            const infoText='📢 '+tn.A+' vs '+tn.B+' is live — everyone must be ready and the host must start the match within '+gl+'.';
+            await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active',teamMatchId:matchId,roundDeadline,nextMatchInfo:{text:infoText,deadline:roundDeadline,ts:Date.now()}});
+            pushTournamentActivity(targetTournamentId,'🏁 Team tournament started: '+tn.A+' ('+teamA.length+') vs '+tn.B+' ('+teamB.length+').');
+            pushTournamentActivity(targetTournamentId,infoText);
+            await completeTournamentGeneration(targetTournamentId);
+            started=true;
+        }else if(t.format==='single_elim'){
             let size=1;while(size<players.length)size*=2;
 let byes=size-players.length;
 let round0=[], pi=0;
