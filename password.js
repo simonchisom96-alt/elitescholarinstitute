@@ -1359,7 +1359,7 @@ async function uploadAnnouncementFile(file,kind){
   if(!file)return null;
   if(!file.size)throw new Error(file.name+' is empty.');
   if(file.size>1.5*1024*1024)throw new Error((kind==='pdf'?'PDF':'Video')+' must not exceed 1.5 MB.');
-  const valid=kind==='pdf'?(file.type==='application/pdf'||/\\.pdf$/i.test(file.name)):(/^video\\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\\.(mp4|webm|mov|3gp|ogv)$/i.test(file.name));
+  const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|ogv)$/i.test(file.name));
   if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
   const mimeType=kind==='pdf'?'application/pdf':(file.type||'video/mp4');
   const emailFile=await fileToBase64Payload(new File([file],file.name,{type:mimeType}));
@@ -1367,7 +1367,7 @@ async function uploadAnnouncementFile(file,kind){
   const path=folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');
   const snapshot=await storage.ref(path).put(file,{contentType:mimeType,cacheControl:'public,max-age=31536000'});
   const url=await snapshot.ref.getDownloadURL();
-  if(!/^https:\\/\\//i.test(url))throw new Error('ESI Storage did not return a secure file link.');
+  if(!/^https:\/\//i.test(url))throw new Error('ESI Storage did not return a secure file link.');
   return {emailFile,publicFile:{filename:file.name,mimeType,url}};
 }
 async function sendMessage(){
