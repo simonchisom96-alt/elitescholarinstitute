@@ -465,11 +465,11 @@ function validateEmailAttachments(value) {
   let pdfCount=0,videoCount=0;
   return value.map(file=>{
     const filename=safeHeader(file&&file.filename),mimeType=String(file&&file.mimeType||"application/octet-stream"),contentBase64=String(file&&file.contentBase64||"");
-    if(!filename||filename.length>120||!/^[\\w.+-]+\\/[\\w.+-]+$/.test(mimeType)||!/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64)||contentBase64.length%4!==0)throw new Error("One of the attachments is invalid.");
+    if(!filename||filename.length>120||!/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)||!/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64)||contentBase64.length%4!==0)throw new Error("One of the attachments is invalid.");
     const bytes=Buffer.from(contentBase64,"base64");
     if(!bytes.length||bytes.length>1.5*1024*1024)throw new Error("Each PDF or video must be no larger than 1.5 MB.");
     if(mimeType==="application/pdf")pdfCount++;
-    else if(/^video\\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(mimeType))videoCount++;
+    else if(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(mimeType))videoCount++;
     else throw new Error("Only PDF and supported video files are accepted.");
     if(pdfCount>1||videoCount>1)throw new Error("Attach at most one PDF and one video.");
     return {filename,mimeType,contentBase64};
