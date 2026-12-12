@@ -654,7 +654,7 @@ function renderCard(it){
 
   let bodyHtml = '';
   if(it.type==='message'){
-    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map(file=>{const video=String(file.mimeType||'').startsWith('video/');return `<a class="notification-file-link" href="${esc(file.url)}" target="_blank" rel="noopener">${video?'🎬':'📄'} ${esc(file.filename||(video?'Open video':'Open PDF'))}</a>`;}).join('') : '';
+    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map(file=>{const video=String(file.mimeType||'').startsWith('video/');return `<div><a class="notification-file-link" href="${esc(file.url)}" target="_blank" rel="noopener">${video?'🎬':'📄'} ${esc(file.filename||(video?'Open video':'Open PDF'))}</a>${file.caption?`<div class="notification-file-caption">${esc(file.caption)}</div>`:''}</div>`;}).join('') : '';
     bodyHtml = `<div class="card-body">${esc(it.text)}</div>` + (fileLinks ? `<div class="notification-attachments">${fileLinks}</div>` : '');
   } else if(it.type==='image'){
     bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
@@ -1326,7 +1326,7 @@ async function sendEsiEmailBroadcast(data, notificationId, emailAttachments=[]){
   }
 }
 
-async function pushNotif(data, emailAttachments=[]){
+async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
   try{
     // Firebase is the source of truth. Save and render first; Gmail delivery runs server-side.
     const ref = db.ref('notifications').push();
@@ -1337,13 +1337,14 @@ async function pushNotif(data, emailAttachments=[]){
     // For URL-based images, build the local offline copy in the background.
     const pushImageUrl = data.type==='image' ? data.imageUrl : (data.type==='poll' ? data.poll?.imageUrl : (data.type==='quiz' ? data.quiz?.imageUrl : ''));
     if(pushImageUrl) cacheNotificationImageUrl(pushImageUrl);
-    closeCompose();
+    if(!keepComposeOpen) closeCompose();
     renderFeed();
     updateUnreadBadge();
     toast('Broadcast saved successfully ✓', 'blue');
 
     // Wait for the Gmail request so delivery failures are visible instead of silently lost.
     await sendEsiEmailBroadcast(data, ref.key, emailAttachments);
+    if(keepComposeOpen) closeCompose();
 
     // ESI broadcasts are delivered through the official Gmail backend only.
   }catch(e){
@@ -1355,34 +1356,83 @@ async function pushNotif(data, emailAttachments=[]){
 async function fileToBase64Payload(file){
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read '+file.name));reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');if(comma<0)return reject(new Error('Invalid file data: '+file.name));resolve({filename:file.name,mimeType:file.type||'application/octet-stream',contentBase64:value.slice(comma+1)});};reader.readAsDataURL(file);});
 }
-async function uploadAnnouncementFile(file,kind){
-  if(!file)return null;
+function validateAnnouncementFile(file,kind){
+  if(!file)return;
   if(!file.size)throw new Error(file.name+' is empty.');
-  if(file.size>1.5*1024*1024)throw new Error((kind==='pdf'?'PDF':'Video')+' must not exceed 1.5 MB.');
+  if(file.size>2*1024*1024)throw new Error((kind==='pdf'?'PDF':'Video')+' must not exceed 2 MB. This file was rejected before upload.');
   const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|ogv)$/i.test(file.name));
   if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
+}
+function updateMessageUploadProgress(tracker,label){
+  const wrap=$('messageUploadProgressWrap'),bar=$('messageUploadProgressBar'),caption=$('messageUploadProgressLabel');
+  if(!wrap||!bar||!caption)return;
+  wrap.style.display='block';
+  const sent=Object.values(tracker.transferred).reduce((sum,value)=>sum+value,0);
+  const pct=tracker.totalBytes?Math.min(100,Math.floor(sent/tracker.totalBytes*100)):100;
+  bar.style.width=pct+'%';
+  bar.setAttribute('aria-valuenow',String(pct));
+  caption.textContent=label||('Uploading '+pct+'%');
+}
+async function uploadAnnouncementFile(file,kind,tracker){
+  if(!file)return null;
+  validateAnnouncementFile(file,kind);
   const mimeType=kind==='pdf'?'application/pdf':(file.type||'video/mp4');
-  const emailFile=await fileToBase64Payload(new File([file],file.name,{type:mimeType}));
   const folder=kind==='pdf'?'esi-announcement-pdfs':'esi-announcement-videos';
-  const path=folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');
-  const snapshot=await storage.ref(path).put(file,{contentType:mimeType,cacheControl:'public,max-age=31536000'});
-  const url=await snapshot.ref.getDownloadURL();
-  if(!/^https:\/\//i.test(url))throw new Error('ESI Storage did not return a secure file link.');
-  return {emailFile,publicFile:{filename:file.name,mimeType,url}};
+  const safeName=file.name.replace(/[^a-z0-9._-]/gi,'_');
+  const path=folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+safeName;
+  const task=storage.ref(path).put(file,{contentType:mimeType,cacheControl:'public,max-age=31536000'});
+  const url=await new Promise((resolve,reject)=>{
+    task.on(firebase.storage.TaskEvent.STATE_CHANGED,snapshot=>{
+      tracker.transferred[kind]=snapshot.bytesTransferred||0;
+      const sent=Object.values(tracker.transferred).reduce((sum,value)=>sum+value,0);
+      const pct=tracker.totalBytes?Math.min(100,Math.floor(sent/tracker.totalBytes*100)):100;
+      updateMessageUploadProgress(tracker,'Uploading '+(kind==='pdf'?'PDF':'video')+' — '+pct+'%');
+    },reject,async()=>{
+      try{
+        tracker.transferred[kind]=file.size;
+        updateMessageUploadProgress(tracker,'Uploading files — 100%');
+        const downloadUrl=await task.snapshot.ref.getDownloadURL();
+        if(!/^https:\/\//i.test(downloadUrl))throw new Error('ESI Storage did not return a secure file link.');
+        resolve(downloadUrl);
+      }catch(error){reject(error);}
+    });
+  });
+  const emailFile=await fileToBase64Payload(new File([file],file.name,{type:mimeType}));
+  return {emailFile,publicFile:{filename:file.name,mimeType,url,caption:''}};
 }
 async function sendMessage(){
   const text=$('composeText').value.trim(),pdfPicker=$('composePdfFiles'),videoPicker=$('composeVideoFile');
   const pdf=pdfPicker&&pdfPicker.files[0],video=videoPicker&&videoPicker.files[0];
   if(!text&&!pdf&&!video){toast('Write a message or attach a PDF or video first','orange');return;}
-  const button=document.querySelector('#composeSection-message .btn-send');if(button){button.disabled=true;button.textContent='Uploading and sending…';}
+  try{validateAnnouncementFile(pdf,'pdf');validateAnnouncementFile(video,'video');}
+  catch(error){toast(error.message,'orange');return;}
+  const button=document.querySelector('#composeSection-message .btn-send');
+  if(button){button.disabled=true;button.textContent='Uploading 0%…';}
+  const tracker={totalBytes:(pdf?pdf.size:0)+(video?video.size:0),transferred:{}};
+  const progressWrap=$('messageUploadProgressWrap');
+  if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Preparing secure upload…');
   try{
-    const pdfUpload=await uploadAnnouncementFile(pdf,'pdf'),videoUpload=await uploadAnnouncementFile(video,'video');
+    const [pdfUpload,videoUpload]=await Promise.all([
+      uploadAnnouncementFile(pdf,'pdf',tracker),
+      uploadAnnouncementFile(video,'video',tracker)
+    ]);
     const emailFiles=[pdfUpload&&pdfUpload.emailFile,videoUpload&&videoUpload.emailFile].filter(Boolean);
-    const publicFiles=[pdfUpload&&pdfUpload.publicFile,videoUpload&&videoUpload.publicFile].filter(Boolean);
+    const pdfCaption=$('composePdfCaption')?$('composePdfCaption').value.trim():'';
+    const videoCaption=$('composeVideoCaption')?$('composeVideoCaption').value.trim():'';
+    const publicFiles=[pdfUpload&&{...pdfUpload.publicFile,caption:pdfCaption},videoUpload&&{...videoUpload.publicFile,caption:videoCaption}].filter(Boolean);
+    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Files uploaded 100%. Publishing announcement and sending Gmail…');
     await pushNotif({type:'message',text,attachments:publicFiles,priority:$('composePriority').value,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles);
     if(pdfPicker)pdfPicker.value='';if(videoPicker)videoPicker.value='';
-  }catch(error){console.error('[ESI file announcement]',error);toast('Announcement failed: '+(error.message||String(error)),'orange');}
-  finally{if(button){button.disabled=false;button.textContent='Broadcast Message';}}
+    if($('composePdfCaption'))$('composePdfCaption').value='';
+    if($('composeVideoCaption'))$('composeVideoCaption').value='';
+  }catch(error){
+    console.error('[ESI file announcement]',error);
+    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Upload failed — '+(error.message||'Please retry.'));
+    toast('Announcement failed: '+(error.message||String(error)),'orange');
+  }finally{
+    if(button){button.disabled=false;button.textContent='Broadcast Message';}
+    if(progressWrap&&!document.querySelector('#composeModal.show'))progressWrap.style.display='none';
+  }
 }
 
 async function sendImage(){
