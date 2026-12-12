@@ -98,7 +98,7 @@
     "onesignal/OneSignalSDKWorker.js"
   ],
   "fileHashes": {
-    "index.html": "e8aa40aaa0781e48cb817f00e709dbe2c7d65105",
+    "index.html": "f5fac89c6ecfcfcafb1dd615209d851b50e515b3",
     "logo.jpg": "e86832c71320cdd975b97900615f90be0bf88d9f",
     "advert.png": "bfb5b98eaf5d49217b76d621efbe7de3faf6033f",
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
@@ -178,8 +178,8 @@
     "password.js": "9de43da64681888b279462eed46b4533d9d4c751",
     "credit.html": "cbdc0260852482ecc2960aa9d3753af583729c32",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "f2688dbfe21e14e9aba4aa436ae7ca310c0bf559",
-    "quiz.html": "c1a5e4fbfc6a65b6082c0057082f8da749276d3a",
+    "quiz1.html": "676d04f1154859e68c2d7addb0364df147ccdb17",
+    "quiz.html": "b4eaeb7a5a282d455c7628a63f260a7e38cf4522",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
     "multiplayer.js": "ba42ed6389dd4e24e91b8c50939c5b8982b40d5e",
