@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2434 */
+/* Elite Scholar Institute — application controller 36.2443 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2442';
+  const BUILD = '36.2443';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -43,6 +43,8 @@
         html[data-theme="light"] .esi-bottom-nav{background:rgba(255,255,255,.97)!important;border-top:1px solid #dadce0!important}
         html[data-theme="light"] .esi-bottom-nav a{color:#5f6368!important}
         html[data-theme="light"] .esi-bottom-nav a.active{color:#1a73e8!important}
+        html[data-theme] .esi-bottom-nav a,html[data-theme] .bottom-nav a{ text-transform:uppercase!important; text-shadow:none!important; letter-spacing:.035em; }
+        html[data-theme] .esi-bottom-nav a *,html[data-theme] .bottom-nav a *{ text-shadow:none!important; }
         html[data-theme="light"] footer{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="dark"] body{color-scheme:dark}
