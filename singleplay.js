@@ -3400,9 +3400,14 @@ function buildPal(){
     let p=$('pal');if(!p)return;p.innerHTML='';
     Q.forEach((_,k)=>{
         let b=document.createElement('span');b.id='p_'+k;
-        b.style.cssText='width:24px;height:24px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid var(--border);font-size:9.5px;cursor:pointer;background:var(--card2);color:var(--muted);flex-shrink:0';
+        b.style.cssText='width:24px;height:24px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid var(--border);font-size:9.5px;cursor:'+(mode==='spak'?'default':'pointer')+';background:var(--card2);color:var(--muted);flex-shrink:0';
         b.textContent=k+1;
-        b.onclick=()=>{i=k;if(mode==='spak')left=parseInt($('per').value)||30;draw();saveActiveSession();};
+        b.setAttribute('aria-label','Question '+(k+1));
+        b.setAttribute('aria-disabled',mode==='spak'?'true':'false');
+        // Spark mode is strictly sequential: question numbers are indicators,
+        // never navigation controls. This also prevents resetting the timer by
+        // tapping a later number.
+        b.onclick=()=>{if(mode==='spak')return;i=k;draw();saveActiveSession();};
         p.appendChild(b);
     });
     updPal();
