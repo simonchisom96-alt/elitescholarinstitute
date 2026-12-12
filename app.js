@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2446';
+  const BUILD = '36.2448';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -87,10 +87,16 @@
       `;
       document.head.appendChild(style);
     }
-    if(!isHome||!head||document.getElementById('esiGlobalThemeToggle'))return;
-    const button=document.createElement('button');button.id='esiGlobalThemeToggle';button.type='button';
-    button.addEventListener('click',()=>applyESITheme(getESITheme()==='dark'?'light':'dark'));
-    if(bell)head.insertBefore(button,bell);else head.appendChild(button);
+    if(!isHome||!head)return;
+    let button=document.getElementById('esiGlobalThemeToggle');
+    if(!button){
+      button=document.createElement('button');button.id='esiGlobalThemeToggle';button.type='button';button.textContent='🌗';
+      if(bell)head.insertBefore(button,bell);else head.appendChild(button);
+    }
+    if(!button.dataset.esiThemeBound){
+      button.dataset.esiThemeBound='1';
+      button.addEventListener('click',()=>applyESITheme(getESITheme()==='dark'?'light':'dark'));
+    }
     applyESITheme(getESITheme());
   }
   applyESITheme(getESITheme());
