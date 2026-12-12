@@ -419,6 +419,17 @@ html[data-theme="light"] .submode-chip.active,html[data-theme="light"] .tab-chip
 html[data-theme="light"] footer{background:#fff!important;color:var(--esi-text)!important;border-top:1px solid var(--esi-border)!important;box-shadow:none!important}
 html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--esi-muted)!important}
 </style>
+<style id="esi-cbt-exam-focus">
+/* Keep the live CBT screen strictly exam-focused. History and performance stay
+   in their separate review centre and cannot sit behind an active question. */
+#quiz:not([style*="display: none"]) ~ #historyWrap{display:none!important}
+#quiz:not([style*="display: none"]) ~ #res{display:none!important}
+#setup .mode-row{gap:14px!important}
+#setup .mode-card{min-height:88px!important;padding:15px!important;border-radius:15px!important}
+#setup .mode-card b{font-size:13px!important;line-height:1.4!important}
+#setup .mode-card span{font-size:11px!important;line-height:1.55!important}
+#historyWrap{margin-top:20px!important}
+</style>
 <style id="esi-cbt-theme-and-layout-fix">
 /* Keep the examination screen focused on the question, answers and navigation. */
 #quiz #liveMetricsDeck{display:none!important}
@@ -713,6 +724,6 @@ body * {
 
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
-<script src="./singleplay.js?v=20261212-cbt-history-separated-1"></script>
+<script src="./singleplay.js?v=20261212-cbt-history-separated-2"></script>
 </body>
 </html>
