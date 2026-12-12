@@ -598,10 +598,19 @@ html[data-theme] .poll-opt,html[data-theme] .quiz-opt,html[data-theme] .response
 html[data-theme] .poll-opt-label,html[data-theme] .quiz-opt,html[data-theme] .response-author{color:var(--text)!important}
 html[data-theme] .card-meta,html[data-theme] .card-views-counter,html[data-theme] .vv-time,html[data-theme] .poll-total,html[data-theme] .vv-empty{color:var(--muted)!important}
 html[data-theme] .small-btn,html[data-theme] .icon-btn,html[data-theme] .tool-btn{background:var(--card2)!important;color:var(--blue-light)!important;border-color:var(--border)!important}
-html[data-theme] .modal-overlay{background:rgba(2,8,20,.76)!important;backdrop-filter:blur(2px)}
-html[data-theme] .modal-box{max-height:min(86dvh,760px)!important;overflow-y:auto;overscroll-behavior:contain}
+/* Keep the feed readable behind response/viewer dialogs; the dialog itself stays crisp. */
+html[data-theme] .modal-overlay{background:rgba(2,8,20,.48)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-theme] .modal-box{max-height:min(86dvh,760px)!important;overflow-y:auto;overscroll-behavior:contain;isolation:isolate}
 html[data-theme] #voteViewerModal,html[data-theme] #viewsViewerModal{z-index:1100!important}
 html[data-theme] #voteViewerModal .modal-box,html[data-theme] #viewsViewerModal .modal-box{width:min(400px,calc(100vw - 24px));max-height:80dvh!important}
+html[data-theme] #voteViewerTitle,html[data-theme] #viewsViewerTitle,html[data-theme] #voteViewerQ,html[data-theme] #voteViewerBody,html[data-theme] #viewsViewerBody{color:var(--text)!important}
+html[data-theme] .vv-opt-head,html[data-theme] .vv-name{color:var(--text)!important}
+html[data-theme] .vv-time,html[data-theme] .vv-count,html[data-theme] .vv-empty{color:var(--muted)!important}
+html[data-theme="dark"] .poll-opt-label,html[data-theme="dark"] .poll-opt-label span{color:#fff!important;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+html[data-theme="light"] .poll-opt-label,html[data-theme="light"] .poll-opt-label span{color:#202124!important;text-shadow:none}
+html[data-theme="light"] .poll-fill{background:#dce8fb!important}
+html[data-theme="light"] .poll-fill.mine{background:#f8dfb8!important}
+html[data-theme] .poll-opt-label{z-index:3!important}
 html[data-theme] #fab{z-index:180!important;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
 html[data-theme] .notification-attachments{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 html[data-theme] .notification-file-link{display:block;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--card2);color:var(--blue-light)!important;font-size:11px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}
