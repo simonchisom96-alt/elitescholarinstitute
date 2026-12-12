@@ -12,7 +12,7 @@
     <title>Elite Scholar Institute</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://js.puter.com/v2/"></script>
-    <script src="./app.js?v=36.2442" defer></script>
+    <script src="./app.js?v=36.2443" defer></script>
 
     <style>
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
@@ -499,6 +499,7 @@ html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--
         </div>
               
         <button class="btn btn-p" id="go" onclick="gen()" style="margin-top:10px">⚡ CLICK TO START QUIZ.</button>
+        <button class="btn btn-g" id="historyToggleSetup" type="button" onclick="toggleHistoryPanel()" style="width:100%;margin-top:10px;min-height:44px">📊 VIEW HISTORY &amp; PERFORMANCE</button>
         <div id="stat" style="font-size:9px;color:var(--accent);text-align:center;margin-top:6px;font-weight:600"></div>
     </div>
 
@@ -529,7 +530,7 @@ html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--
 
     <div class="card" id="res" style="display:none"></div>
 
-    <div class="card" id="historyWrap">
+    <div class="card" id="historyWrap" style="display:none">
         <h2>📜 History &amp; Performance</h2>
         <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_spak">
             <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#00ff88"> ▶Spak mode history<span id="cnt_spak" style="color:var(--muted);font-weight:400"></span></summary>
