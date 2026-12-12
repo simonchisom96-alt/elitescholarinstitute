@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
 
-    private fun scanAndUpdateSiteFiles(downloadUpdates: Boolean = false, forceCheck: Boolean = false) {
+    private fun scanAndUpdateSiteFiles(downloadUpdates: Boolean = true, forceCheck: Boolean = false) {
         synchronized(this) {
             if (updateScanRunning) return
             val preferences = getSharedPreferences("esi_site_updates", MODE_PRIVATE)
