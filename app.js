@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2440';
+  const BUILD = '36.2441';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -32,7 +32,7 @@
     if(!document.getElementById('esiGlobalThemeCSS')){
       const style=document.createElement('style');style.id='esiGlobalThemeCSS';
       style.textContent=`
-        .esi-app-head{display:flex;align-items:center;gap:10px}
+        .esi-app-head{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto!important;align-items:center!important;gap:10px!important}
         #esiGlobalThemeToggle{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;padding:0;border:1px solid rgba(148,163,184,.4);border-radius:50%;background:#142b49;color:#fff;font:normal 25px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.2);z-index:5}
         html[data-theme="light"] #esiGlobalThemeToggle{background:#e8f0fe;color:#174ea6;border-color:#d2e3fc}
         html[data-theme="dark"] #esiGlobalThemeToggle{background:#142b49;color:#fff;border-color:#38516f}
