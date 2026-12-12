@@ -1240,13 +1240,6 @@ html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
             <h2 class="section-h">Players</h2>
             <div id="lobbyPlayers"></div>
         </div>
-        <div class="card" id="predictionsCard" style="display:none">
-            <h2 class="section-h">🔮 Predictions Pool</h2>
-            <p class="subtext">Players and spectators, who do you think wins? Correct predictions earn coin bonuses at the end of the match.</p>
-            <div id="predictionsOptions" style="margin-top:6px"></div>
-            <div id="predictionsTally" class="muted" style="font-size:9px;margin-top:8px"></div>
-            <div id="predictionsVotesWrap" style="display:none;margin-top:8px"></div>
-        </div>
         <div class="card">
             <button class="btn btn-p" id="readyBtn" onclick="toggleReady()">✅ I'm Ready</button>
             <button class="btn-g" id="lobbySwitchBtn" style="margin-top:8px;display:none"></button>
@@ -1256,6 +1249,13 @@ html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
         </div>
         <div class="card">
             <h2 class="section-h">Lobby Chat</h2>
+            <div class="card" id="predictionsCard" style="display:none;margin:8px 0 12px;padding:12px">
+                <h2 class="section-h">🔮 Predictions Pool</h2>
+                <p class="subtext">Who do you think will win? Vote before the match starts. Correct predictions earn coin bonuses.</p>
+                <div id="predictionsOptions" style="margin-top:6px"></div>
+                <div id="predictionsTally" class="muted" style="font-size:9px;margin-top:8px"></div>
+                <div id="predictionsVotesWrap" style="display:none;margin-top:8px"></div>
+            </div>
             <div class="chat-wrap" style="height:30vh"><div class="chat-msgs" id="lobbyChatMsgs"></div>
                 <div id="lobbyTypingLine" style="font-size:9px;color:var(--success);font-weight:700;min-height:14px;padding:0 6px"></div>
                 <div class="chat-input-row"><input id="lobbyChatInput" dir="ltr" placeholder="Say hi…" oninput="onLobbyChatTyping()" onkeydown="if(event.key==='Enter')sendLobbyChat()"><button class="chat-send-btn" onclick="sendLobbyChat()">➤</button></div>
@@ -1803,7 +1803,7 @@ html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
 
             
 <script src="./esi-question-validator.js?v=20261201-math-parallel-audit-2"></script>
-<script src="multiplayer.js?v=20261212-team-tournament-3"></script>
+<script src="multiplayer.js?v=20261212-prediction-pool-4"></script>
 
 </body>
 </html>
