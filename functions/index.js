@@ -342,7 +342,6 @@ const ESI_ALLOWED_ORIGINS = [
   ESI_PUBLIC_ORIGIN,
   "https://appassets.androidplatform.net"
 ];
-const GMAIL_DAILY_BROADCAST_CAP = 450;
 const MAX_EMAIL_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 
 function escapeEmailHtml(value) {
@@ -499,8 +498,8 @@ async function verifyEsiAdmin(request, response) {
   return true;
 }
 
-// Admin broadcast: one individually addressed Gmail message per registered
-// account. Daily cap leaves room for automatic transactional messages.
+// Admin broadcast: attempt one individually addressed Gmail message for every
+// enabled ESI account with an email address. Gmail provider quotas remain authoritative.
 exports.sendEsiAnnouncement = onRequest(
   {
     region: "us-central1",
@@ -556,7 +555,6 @@ exports.sendEsiAnnouncement = onRequest(
         const recipients = page.users.filter(user => user.email && user.disabled !== true);
         skipped += page.users.length - recipients.length;
         for (const user of recipients) {
-          if (sent >= GMAIL_DAILY_BROADCAST_CAP) { capped = true; break; }
           try {
             await sendGmailMessage(accessToken, user, title, renderEsiEmail({
               title, message, imageUrl, link
@@ -583,6 +581,7 @@ exports.sendEsiAnnouncement = onRequest(
         scanned, sent, skipped,
         failed: Math.max(0, scanned - skipped - sent),
         capped,
+        failures,
         remainingRequiresAnotherRun: capped
       };
       logger.info("ESI Gmail broadcast completed", responseBody);
