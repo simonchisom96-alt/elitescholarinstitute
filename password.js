@@ -1398,7 +1398,7 @@ async function uploadAnnouncementFile(file,kind,tracker){
     });
   });
   const emailFile=await fileToBase64Payload(new File([file],file.name,{type:mimeType}));
-  return {emailFile,publicFile:{filename:file.name,mimeType,url,caption:''}};
+  return {emailFile,publicFile:{filename:file.name,mimeType,url,size:file.size,caption:''}};
 }
 async function sendMessage(){
   const text=$('composeText').value.trim(),pdfPicker=$('composePdfFiles'),videoPicker=$('composeVideoFile');
@@ -1421,7 +1421,7 @@ async function sendMessage(){
     const videoCaption=$('composeVideoCaption')?$('composeVideoCaption').value.trim():'';
     const publicFiles=[pdfUpload&&{...pdfUpload.publicFile,caption:pdfCaption},videoUpload&&{...videoUpload.publicFile,caption:videoCaption}].filter(Boolean);
     if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Files uploaded 100%. Publishing announcement and sending Gmail…');
-    await pushNotif({type:'message',text,attachments:publicFiles,priority:$('composePriority').value,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles);
+    await pushNotif({type:'message',text,attachments:publicFiles,priority:$('composePriority').value,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles,true);
     if(pdfPicker)pdfPicker.value='';if(videoPicker)videoPicker.value='';
     if($('composePdfCaption'))$('composePdfCaption').value='';
     if($('composeVideoCaption'))$('composeVideoCaption').value='';
