@@ -187,7 +187,29 @@
   if (/ESIAndroid\//i.test(navigator.userAgent)) {
     window.addEventListener('esi:update-available', event => {
       const count = Number(event.detail && event.detail.count || 0);
-      if (Number.isFinite(count) && count > 0) showNativeUpdatePrompt(count);
+      if (!Number.isFinite(count) || count <= 0 || window.__esiAutoUpdateRunning) return;
+      if (!window.ESIAndroid || typeof window.ESIAndroid.checkForUpdates !== 'function') {
+        showNativeUpdatePrompt(count);
+        return;
+      }
+      window.__esiAutoUpdateRunning = true;
+      toast('Updating '+count+' changed ESI file(s)…', '#12345a');
+      const finish = result => {
+        window.removeEventListener('esi:files-updated', finish);
+        window.__esiAutoUpdateRunning = false;
+        const detail = result && result.detail || {};
+        if (detail.error) toast('ESI update could not finish. Your existing files and progress are safe.', '#7f1d1d');
+        else toast(detail.updated ? 'ESI updated '+detail.updated+' file(s) successfully.' : 'ESI is already up to date.', '#12345a');
+      };
+      window.addEventListener('esi:files-updated', finish, { once: true });
+      try {
+        window.ESIAndroid.checkForUpdates();
+      } catch (error) {
+        window.removeEventListener('esi:files-updated', finish);
+        window.__esiAutoUpdateRunning = false;
+        console.warn('[ESI automatic file update]', error);
+        toast('Automatic update could not start. Use Check ESI updates to retry.', '#7f1d1d');
+      }
     });
     // The native floating check button must check first, never download
     // without the same explicit approval prompt.
