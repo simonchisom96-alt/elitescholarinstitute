@@ -654,7 +654,8 @@ function renderCard(it){
 
   let bodyHtml = '';
   if(it.type==='message'){
-    bodyHtml = `<div class="card-body">${esc(it.text)}</div>`;
+    const pdfLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map(file=>`<a class="notification-file-link" href="${esc(file.url)}" target="_blank" rel="noopener">📄 ${esc(file.filename||'Open PDF')}</a>`).join('') : '';
+    bodyHtml = `<div class="card-body">${esc(it.text)}</div>` + (pdfLinks ? `<div class="notification-attachments">${pdfLinks}</div>` : '');
   } else if(it.type==='image'){
     bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
       `<img class="card-img" src="${esc(it.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.imageUrl)}" data-action="lightbox" data-url="${esc(it.imageUrl)}" alt="broadcast image">`;
@@ -1262,7 +1263,7 @@ async function getEmailImageUrl(imageUrl){
 }
 
 
-async function sendEsiEmailBroadcast(data, notificationId){
+async function sendEsiEmailBroadcast(data, notificationId, emailAttachments=[]){
   if(!isAdmin || !auth.currentUser || typeof firebase.functions !== 'function') return;
   const type = data.type || 'message';
   let title = data.priority === 'urgent' ? 'ESI Urgent Announcement' : 'Elite Scholar Institute';
@@ -1301,7 +1302,7 @@ async function sendEsiEmailBroadcast(data, notificationId){
       body: JSON.stringify({
         title, message, imageUrl,
         broadcastId: notificationId,
-        attachments: Array.isArray(data.attachments) ? data.attachments : [],
+        attachments: Array.isArray(emailAttachments) ? emailAttachments : [],
         link: '/notification.html?open=' + encodeURIComponent(notificationId)
       })
     });
@@ -1324,7 +1325,7 @@ async function sendEsiEmailBroadcast(data, notificationId){
   }
 }
 
-async function pushNotif(data){
+async function pushNotif(data, emailAttachments=[]){
   try{
     // Firebase is the source of truth. Save and render first; Gmail delivery runs server-side.
     const ref = db.ref('notifications').push();
@@ -1341,7 +1342,7 @@ async function pushNotif(data){
     toast('Broadcast saved successfully ✓', 'blue');
 
     // Wait for the Gmail request so delivery failures are visible instead of silently lost.
-    await sendEsiEmailBroadcast(data, ref.key);
+    await sendEsiEmailBroadcast(data, ref.key, emailAttachments);
 
     // ESI broadcasts are delivered through the official Gmail backend only.
   }catch(e){
@@ -1350,14 +1351,27 @@ async function pushNotif(data){
   }
 }
 
-function sendMessage(){
-  const text = $('composeText').value.trim();
-  if(!text){ toast('Type a message first','orange'); return; }
-  pushNotif({
-    type:'message', text, priority:$('composePriority').value, pinned:false,
-    authorName: displayName || 'Elite Scholar Institute',
-    timestamp: firebase.database.ServerValue.TIMESTAMP, reactions:{}, responses:{}, views:{}
-  });
+async function fileToBase64Payload(file){
+  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read '+file.name));reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');if(comma<0)return reject(new Error('Invalid file data: '+file.name));resolve({filename:file.name,mimeType:'application/pdf',contentBase64:value.slice(comma+1)});};reader.readAsDataURL(file);});
+}
+async function uploadAnnouncementPdfs(files){
+  const selected=Array.from(files||[]);if(selected.length>5)throw new Error('Attach up to five PDF files.');
+  const total=selected.reduce((sum,file)=>sum+Number(file.size||0),0);if(total>12*1024*1024)throw new Error('PDF attachments must total 12 MB or less.');
+  const emailFiles=[],publicFiles=[];
+  for(const file of selected){if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name))throw new Error('Only PDF documents can be attached here.');if(!file.size)throw new Error(file.name+' is empty.');
+    emailFiles.push(await fileToBase64Payload(file));
+    const path='esi-announcement-pdfs/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');
+    const snapshot=await storage.ref(path).put(file,{contentType:'application/pdf',cacheControl:'public,max-age=31536000'});const url=await snapshot.ref.getDownloadURL();
+    if(!/^https:\/\//i.test(url))throw new Error('ESI storage did not return a secure PDF link.');publicFiles.push({filename:file.name,mimeType:'application/pdf',url});
+  }return {emailFiles,publicFiles};
+}
+async function sendMessage(){
+  const text=$('composeText').value.trim(),picker=$('composePdfFiles'),files=picker?picker.files:[];
+  if(!text&&!files.length){toast('Write a message or attach a PDF first','orange');return;}
+  const button=document.querySelector('#composeSection-message .btn-send');if(button){button.disabled=true;button.textContent='Uploading and sending…';}
+  try{const uploaded=await uploadAnnouncementPdfs(files);await pushNotif({type:'message',text,attachments:uploaded.publicFiles,priority:$('composePriority').value,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},uploaded.emailFiles);if(picker)picker.value='';}
+  catch(error){console.error('[ESI PDF announcement]',error);toast('PDF announcement failed: '+(error.message||String(error)),'orange');}
+  finally{if(button){button.disabled=false;button.textContent='Broadcast Message';}}
 }
 
 async function sendImage(){
