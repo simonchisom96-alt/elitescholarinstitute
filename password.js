@@ -24,8 +24,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 const auth = firebase.auth();
-// Share the same Firebase Auth instance with onesignal.js, which runs in a
-// separate script scope and needs the signed-in admin's ID token for push sends.
+// Expose the authenticated Firebase session to the notification page's admin controls.
 window.auth = auth;
 const storage = firebase.storage();
 
@@ -1195,11 +1194,9 @@ function fileToDataUrl(file){
   });
 }
 
-// OneSignal requires a publicly reachable HTTPS image URL for background
-// notifications. Uploaded files currently enter the feed as compressed data
-// URLs, so mirror those bytes to Firebase Storage for native push previews.
-// The feed keeps its original image data; a Storage failure must not erase it.
-async function getPushImageUrl(imageUrl){
+// Gmail attachments need stable HTTPS image URLs. Mirror uploaded image data
+// to Firebase Storage while preserving the original in-feed image.
+async function getEmailImageUrl(imageUrl){
   const value = String(imageUrl || '');
   if(/^https:\/\//i.test(value)) return value;
   if(!/^data:image\//i.test(value)) return '';
