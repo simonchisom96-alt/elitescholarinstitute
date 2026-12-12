@@ -4850,11 +4850,11 @@ async function createRoom(){
     if(!ME){toast('Please wait for sign-in to finish.');return;}
     const questionCount=parseInt($('crCount').value,10);
     const timeValue=parseInt($('crTime').value,10);
-    const teamSize=parseInt($('crTeamSize').value,10)||2;
+    const selectedTeamSize=parseInt($('crTeamSize').value,10)||2;
     if(!selSubjects.cr.size){toast('Choose at least one subject before creating a room.');return;}
     if(!Number.isFinite(questionCount)||questionCount<3||questionCount>50){toast('Questions must be between 3 and 50.');return;}
     if(crMode!=='free'&&(!Number.isFinite(timeValue)||timeValue<5||timeValue>120)){toast('Enter a timer between 5 and 120.');return;}
-    if(crContext==='team'&&(teamSize<2||teamSize>5)){toast('Choose a valid team size from 2v2 to 5v5.');return;}
+    if(crContext==='team'&&(selectedTeamSize<2||selectedTeamSize>5)){toast('Choose a valid team size from 2v2 to 5v5.');return;}
     const roomRef=mdb.ref('mp_rooms').push();
     const roomId=roomRef.key;
     if(!(await ensureNoOtherActiveRoom(roomId)))return;
