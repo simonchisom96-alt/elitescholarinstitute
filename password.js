@@ -1369,9 +1369,17 @@ function updateMessageUploadProgress(tracker,label){
   wrap.style.display='block';
   const sent=Object.values(tracker.transferred).reduce((sum,value)=>sum+value,0);
   const pct=tracker.totalBytes?Math.min(100,Math.floor(sent/tracker.totalBytes*100)):100;
+  const isPublishing=/publishing|gmail|sending/i.test(String(label||''));
+  const isPreparing=/preparing/i.test(String(label||''));
+  const progressText=isPublishing?'Sending announcement to Gmail…':(isPreparing?'Preparing secure upload…':'Uploading '+pct+'%');
   bar.style.width=pct+'%';
+  bar.setAttribute('aria-valuemin','0');
+  bar.setAttribute('aria-valuemax','100');
   bar.setAttribute('aria-valuenow',String(pct));
-  caption.textContent=label||('Uploading '+pct+'%');
+  bar.setAttribute('role','progressbar');
+  caption.textContent=label||progressText;
+  const sendButton=document.querySelector('#composeSection-message .btn-send');
+  if(sendButton&&sendButton.disabled)sendButton.textContent=isPublishing?'Sending to Gmail…':(isPreparing?'Preparing upload…':'Uploading '+pct+'%…');
 }
 async function uploadAnnouncementFile(file,kind,tracker){
   if(!file)return null;
