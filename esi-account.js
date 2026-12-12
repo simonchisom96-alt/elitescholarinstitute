@@ -32,32 +32,34 @@
   function ensureFirebaseSDK() {
     if (window.firebase && firebase.auth && firebase.database) return Promise.resolve();
     if (firebaseSDKPromise) return firebaseSDKPromise;
-    firebaseSDKPromise = new Promise((resolve, reject) => {
+    firebaseSDKPromise = (async () => {
       const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
-      const urls = [];
-      if (!window.firebase) urls.push(base + 'firebase-app-compat.js');
-      if (!window.firebase || !firebase.auth) urls.push(base + 'firebase-auth-compat.js');
-      if (!window.firebase || !firebase.database) urls.push(base + 'firebase-database-compat.js');
-      let index = 0;
-      const next = () => {
-        if (window.firebase && firebase.auth && firebase.database) return resolve();
-        if (index >= urls.length) return reject(new Error('Firebase sign-in libraries could not be loaded. Check your connection and refresh.'));
-        const url = urls[index++];
-        if (document.querySelector('script[data-esi-firebase-sdk="' + url + '"]')) {
-          const wait = () => window.firebase && firebase.auth && firebase.database ? resolve() : setTimeout(wait, 100);
-          wait();
+      const loadScript = url => new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-esi-firebase-sdk="' + url + '"]');
+        if (existing) {
+          if (url.includes('firebase-auth') && firebase.auth) return resolve();
+          if (url.includes('firebase-database') && firebase.database) return resolve();
+          existing.addEventListener('load', resolve, { once: true });
+          existing.addEventListener('error', () => reject(new Error('Firebase sign-in libraries could not be loaded. Check your connection and refresh.')), { once: true });
           return;
         }
         const script = document.createElement('script');
         script.src = url;
-        script.async = false;
+        script.async = true;
         script.dataset.esiFirebaseSdk = url;
-        script.onload = next;
-        script.onerror = next;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Firebase sign-in libraries could not be loaded. Check your connection and refresh.'));
         document.head.appendChild(script);
-      };
-      next();
-    });
+      });
+      if (!window.firebase) await loadScript(base + 'firebase-app-compat.js');
+      const pending = [];
+      if (!firebase.auth) pending.push(loadScript(base + 'firebase-auth-compat.js'));
+      if (!firebase.database) pending.push(loadScript(base + 'firebase-database-compat.js'));
+      await Promise.all(pending);
+      if (!window.firebase || !firebase.auth || !firebase.database) {
+        throw new Error('Firebase sign-in libraries could not be loaded. Check your connection and refresh.');
+      }
+    })();
     return firebaseSDKPromise;
   }
 
@@ -214,7 +216,7 @@
         </form>
         <p class="esi-mode-switch"><span class="esi-mode-switch-copy">Already have an account?</span> <button type="button" class="esi-mode-switch-link">Sign in</button></p>
         
-        <div class="esi-account-status" aria-live="polite">Preparing your ESI account…</div>
+        <div class="esi-account-status" aria-live="polite">Preparing ESI secure sign-in…</div>
         <div class="esi-auth-divider">OR</div>
         <button class="esi-account-action esi-google-signin" type="button">
           <svg class="esi-google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.26 5.48-4.73 7.18l7.66 5.94c4.47-4.13 7.14-10.2 7.14-17.59Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.55 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.86l-7.66-5.94c-2.13 1.43-4.86 2.28-8.25 2.28-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 43.62 14.62 48 24 48Z"/></svg>
