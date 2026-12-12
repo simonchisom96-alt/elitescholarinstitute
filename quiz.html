@@ -453,7 +453,7 @@ function closeYourCustomModal() {
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://js.puter.com/v2/"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="./app.js?v=36.2442" defer></script>
+<script src="./app.js?v=36.2443" defer></script>
     <style>
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
         :root{
@@ -863,6 +863,21 @@ html[data-theme="light"] footer .copy,html[data-theme="light"] footer .footer-at
 html[data-theme="light"] .logo-t{color:var(--esi-navy)!important}
 @media(max-width:600px){#gateScreen .hero{margin:24px 0 20px!important;padding:24px 16px!important}#gateScreen .mode-btn{min-height:78px!important}}
 </style>
+<style id="esi-mode-selection-refine">
+#gateScreen{max-width:760px;margin:0 auto;padding:0 18px 34px}
+#gateScreen .hero{margin:30px 0 28px!important;padding:26px 22px!important}
+#gateScreen .hero h1{font-size:clamp(23px,4vw,30px)!important;line-height:1.25!important}
+#gateScreen .hero p{max-width:520px;margin:0 auto;line-height:1.75!important;font-size:14px!important}
+#gateScreen .btn-grid{width:100%;max-width:560px;gap:18px!important;margin:0 auto 28px!important}
+#gateScreen .mode-btn{min-height:104px!important;padding:20px 22px!important;gap:18px!important;border-radius:18px!important}
+#gateScreen .mode-btn .icon{width:54px!important;height:54px!important;border-radius:15px!important}
+#gateScreen .mode-btn .txt b{font-size:16px!important;letter-spacing:.045em;line-height:1.35!important}
+#gateScreen .mode-btn .txt small{display:block;font-size:12px!important;line-height:1.55!important;font-weight:600!important;margin-top:6px!important;opacity:.9}
+#gateScreen .mode-btn .arrow{font-size:22px!important}
+#gateScreen .mode-btn:focus-visible{outline:3px solid #8ab4f8!important;outline-offset:3px}
+#gateScreen .faq{max-width:560px;margin:30px auto 0}
+@media(max-width:600px){#gateScreen{padding-left:14px;padding-right:14px}#gateScreen .hero{margin:22px 0 22px!important;padding:22px 16px!important}#gateScreen .mode-btn{min-height:100px!important;padding:17px 15px!important;gap:13px!important}#gateScreen .mode-btn .icon{width:48px!important;height:48px!important}#gateScreen .mode-btn .txt small{font-size:11px!important}}
+</style>
 </head>
 <body>
     <div id="gateScreen">
@@ -885,7 +900,7 @@ html[data-theme="light"] .logo-t{color:var(--esi-navy)!important}
             <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-4 2.8-6 7-6s6.5 2 7 6" /></svg></span>
             <span class="txt">
                 <b>SINGLE PLAYER</b>
-                <small>Free • Practice anytime</small>
+                <small>Individual CBT practice • Timed exams • Personal progress</small>
             </span>
             <span class="arrow">→</span>
         </button>
@@ -894,7 +909,7 @@ html[data-theme="light"] .logo-t{color:var(--esi-navy)!important}
             <span class="icon" id="multiIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.7"/><path d="M2.5 20c.4-3.8 2.5-5.8 6.5-5.8s6.1 2 6.5 5.8M14.5 15c3.9-.8 6.2.9 7 4.5" /></svg></span>
             <span class="txt">
                 <b id="multiTitle">MULTIPLAYER</b>
-                <small id="multiSub">Locked • Tap to unlock</small>
+                <small id="multiSub">Live matches • Team battles • Tournaments</small>
             </span>
             <span class="arrow" id="multiArrow">→</span>
         </button>
