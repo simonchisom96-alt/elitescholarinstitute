@@ -500,7 +500,7 @@ async function openLinkedNotification(){
     searchQuery='';
     document.querySelectorAll('#filterTabs .tab').forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='all'));
     renderFeed();
-    const card=document.querySelector('.notif-card[data-id="'+CSS.escape(id)+'"]') ||
+    const card=document.querySelector('[data-card-id="'+CSS.escape(id)+'"]') ||
       document.querySelector('[data-notification-id="'+CSS.escape(id)+'"]');
     if(card){
       card.scrollIntoView({behavior:'smooth',block:'center'});
