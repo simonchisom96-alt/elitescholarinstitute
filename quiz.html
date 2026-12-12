@@ -863,6 +863,17 @@ html[data-theme="light"] footer .copy,html[data-theme="light"] footer .footer-at
 html[data-theme="light"] .logo-t{color:var(--esi-navy)!important}
 @media(max-width:600px){#gateScreen .hero{margin:24px 0 20px!important;padding:24px 16px!important}#gateScreen .mode-btn{min-height:78px!important}}
 </style>
+<style id="esi-mode-selection-standard">
+/* Clear, balanced mode cards with enough room for labels and descriptions. */
+#gateScreen .btn-grid{display:grid!important;grid-template-columns:1fr!important;gap:16px!important;max-width:620px!important}
+#gateScreen .mode-btn{width:100%!important;min-height:112px!important;display:grid!important;grid-template-columns:54px minmax(0,1fr) 24px!important;align-items:center!important;gap:16px!important;text-align:left!important;padding:20px!important}
+#gateScreen .mode-btn .txt{min-width:0!important;display:block!important}
+#gateScreen .mode-btn .txt b{display:block!important;font-size:15px!important;line-height:1.4!important}
+#gateScreen .mode-btn .txt small{display:block!important;margin-top:7px!important;font-size:12px!important;line-height:1.6!important;white-space:normal!important}
+#gateScreen .mode-btn .arrow{justify-self:end!important;font-size:23px!important}
+#gateScreen .hero{margin-bottom:26px!important}
+@media(max-width:520px){#gateScreen .mode-btn{min-height:104px!important;grid-template-columns:48px minmax(0,1fr) 20px!important;gap:12px!important;padding:16px!important}#gateScreen .mode-btn .txt small{font-size:11px!important}}
+</style>
 <style id="esi-mode-selection-refine">
 #gateScreen{max-width:760px;margin:0 auto;padding:0 18px 34px}
 #gateScreen .hero{margin:30px 0 28px!important;padding:26px 22px!important}
@@ -1777,7 +1788,7 @@ html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
 
             
 <script src="./esi-question-validator.js?v=20261201-math-parallel-audit-2"></script>
-<script src="multiplayer.js?v=20261212-team-tournament-2"></script>
+<script src="multiplayer.js?v=20261212-team-tournament-3"></script>
 
 </body>
 </html>
