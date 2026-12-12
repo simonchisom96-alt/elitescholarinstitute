@@ -2926,11 +2926,13 @@ function shuffleOptionsFisherYates(q){
     return q;
 }
 
-// ===== THEME =====
-function openS(){let th=localStorage.getItem('elite_theme_v7')||'dark';let s=$('themeSel');if(s)s.value=th;$('set').style.display='grid'}
+// ===== SHARED SITE-WIDE THEME =====
+// The homepage owns the appearance preference. Every ESI page reads and writes
+// the same controller so a saved light choice is never reset by this page.
+function openS(){let th=window.ESITheme?window.ESITheme.get():(document.documentElement.getAttribute('data-theme')||'dark');let s=$('themeSel');if(s)s.value=th;$('set').style.display='grid'}
 function closeS(){$('set').style.display='none'}
-function changeTheme(v){document.documentElement.setAttribute('data-theme',v);localStorage.setItem('elite_theme_v7',v);let mm=document.getElementById('themeMeta');if(mm)mm.setAttribute('content',v==='light'?'#ffffff':'#04142f');}
-(function(){let th=localStorage.getItem('elite_theme_v7')||'dark';document.documentElement.setAttribute('data-theme',th)})();
+function changeTheme(v){if(window.ESITheme&&typeof window.ESITheme.set==='function'){window.ESITheme.set(v);return;}document.documentElement.setAttribute('data-theme',v==='light'?'light':'dark');}
+(function(){let th=window.ESITheme?window.ESITheme.get():(document.documentElement.getAttribute('data-theme')||'dark');document.documentElement.setAttribute('data-theme',th==='light'?'light':'dark')})();
 
 // ===== CALC =====
 function toggleCalc(){let c=$('calc');c.style.display=c.style.display==='block'?'none':'block'}
