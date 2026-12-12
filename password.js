@@ -474,10 +474,44 @@ function processSnapshot(snap){
   initialLoadDone = true;
   renderFeed();
   updateUnreadBadge();
+  void openLinkedNotification();
   // Run catch-up only after the initial snapshot is in the UI, but before its
   // maximum timestamp is allowed to replace the last successfully processed
   // cursor. replayMissedBroadcasts is idempotent by Firebase notification ID.
   if(isFirstSnapshot) void replayMissedBroadcasts();
+}
+let linkedNotificationRequested = false;
+async function openLinkedNotification(){
+  if(linkedNotificationRequested) return;
+  let id='';
+  try{id=new URLSearchParams(window.location.search).get('open')||'';}catch(_){}
+  if(!id) return;
+  linkedNotificationRequested=true;
+  try{
+    let item=cache[id];
+    if(!item){
+      const snap=await db.ref('notifications/'+id).once('value');
+      if(!snap.exists()) throw new Error('This announcement is no longer available.');
+      const raw=snap.val()||{};
+      item={...raw,id};
+      cache[id]=item;
+    }
+    activeTab='all';
+    searchQuery='';
+    document.querySelectorAll('#filterTabs .tab').forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='all'));
+    renderFeed();
+    const card=document.querySelector('.notif-card[data-id="'+CSS.escape(id)+'"]') ||
+      document.querySelector('[data-notification-id="'+CSS.escape(id)+'"]');
+    if(card){
+      card.scrollIntoView({behavior:'smooth',block:'center'});
+      card.classList.add('esi-email-deeplink-highlight');
+      setTimeout(()=>card.classList.remove('esi-email-deeplink-highlight'),5000);
+    }
+    try{history.replaceState(null,'',location.pathname+location.hash);}catch(_){}
+  }catch(error){
+    console.warn('[ESI email deep link]',error);
+    toast(error.message||'This announcement could not be opened.','orange');
+  }
 }
 function loadMore(){
   pageLimit += 20;
@@ -538,6 +572,13 @@ function handleNewItem(item){
 
 }
 
+/* A Gmail link opens and briefly highlights the exact announcement. */
+(function installEmailDeepLinkStyle(){
+  if(document.getElementById('esiEmailDeepLinkStyle'))return;
+  const style=document.createElement('style');style.id='esiEmailDeepLinkStyle';
+  style.textContent='.esi-email-deeplink-highlight{outline:3px solid #d4af37!important;box-shadow:0 0 0 7px rgba(212,175,55,.18)!important;transition:box-shadow .2s ease}';
+  document.head.appendChild(style);
+})();
 /* ============================================================
    RENDER FEED
 ============================================================ */
@@ -1242,8 +1283,15 @@ async function sendEsiEmailBroadcast(data, notificationId){
     if(Array.isArray(data.quiz.options)) message += '\n\n' + data.quiz.options.map((v,i)=>String.fromCharCode(65+i)+'. '+v).join('\n');
     imageUrl = data.quiz.imageUrl || '';
   }
-  if(imageUrl && !/^https:\/\//i.test(imageUrl)) imageUrl = await getPushImageUrl(imageUrl);
   try{
+    if(imageUrl){
+      if(/^data:image\//i.test(imageUrl)){
+        imageUrl = await getEmailImageUrl(imageUrl);
+        if(!imageUrl) throw new Error('The image could not be uploaded to ESI storage, so Gmail delivery was stopped rather than sending a broken image.');
+      }else if(!/^https:\/\//i.test(imageUrl)){
+        throw new Error('The image link must use HTTPS.');
+      }
+    }
     const token = await auth.currentUser.getIdToken(true);
     const response = await fetch('https://us-central1-project-76067.cloudfunctions.net/sendEsiAnnouncement', {
       method: 'POST',
@@ -1258,11 +1306,17 @@ async function sendEsiEmailBroadcast(data, notificationId){
     });
     const dataOut = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(dataOut.error || ('Email service returned HTTP ' + response.status));
-    toast('Gmail announcement sent: '+(dataOut.sent || 0)+' recipients.', 'blue');
-    if(dataOut.failed) console.warn('[ESI email broadcast failures]', dataOut.failures);
+    if(dataOut.ok === false || Number(dataOut.failed||0)>0 || dataOut.capped){
+      console.warn('[ESI email broadcast partial delivery]', dataOut);
+      toast('Announcement saved, but Gmail delivery was incomplete ('+(dataOut.sent||0)+' sent, '+(dataOut.failed||0)+' failed). Check the admin delivery report.', 'orange');
+      return false;
+    }
+    toast('Gmail delivery confirmed by Google: '+(dataOut.sent || 0)+' recipients.', 'blue');
+    return true;
   }catch(error){
     console.error('[ESI email broadcast]', error);
-    toast('Feed and push saved; Gmail delivery needs configuration: '+(error.message || 'email service unavailable'), 'orange');
+    toast('Announcement saved, but Gmail did not confirm delivery: '+(error.message || 'email service unavailable'), 'orange');
+    return false;
   }
 }
 
@@ -1282,9 +1336,8 @@ async function pushNotif(data){
     updateUnreadBadge();
     toast('Broadcast saved successfully ✓', 'blue');
 
-    // Email announcements are sent server-side to every registered account.
-    // The callable checks the signed-in admin identity and keeps the provider key secret.
-    void sendEsiEmailBroadcast(data, ref.key);
+    // Wait for the Gmail request so delivery failures are visible instead of silently lost.
+    await sendEsiEmailBroadcast(data, ref.key);
 
     // ESI broadcasts are delivered through the official Gmail backend only.
   }catch(e){
@@ -1310,7 +1363,7 @@ async function sendImage(){
   if(mode==='url'){
     const url=$('composeImgUrl').value.trim();
     if(!url){toast('Paste an image URL','orange');return;}
-    if(!/^https?:\/\//i.test(url)){toast('Use a valid HTTPS image URL','orange');return;}
+    if(!/^https:\/\//i.test(url)){toast('Use a valid HTTPS image URL','orange');return;}
     await pushNotif({type:'image',imageUrl:url,text:caption,priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
     return;
   }
@@ -1341,7 +1394,7 @@ async function sendPoll(){
     $('uploadProgressLabel').textContent='Processing poll image...';
     try{await finalize(await fileToDataUrl(file));}catch(err){console.error('[ESI poll image]',err);}
     finally{$('uploadProgressWrap').style.display='none';}
-  }else if(urlInput){if(!/^https?:\/\//i.test(urlInput)){toast('Use a valid HTTPS image URL','orange');return;}await finalize(urlInput);}
+  }else if(urlInput){if(!/^https:\/\//i.test(urlInput)){toast('Use a valid HTTPS image URL','orange');return;}await finalize(urlInput);}
   else await finalize('');
 }
 
