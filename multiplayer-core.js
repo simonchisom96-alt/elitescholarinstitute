@@ -5977,6 +5977,25 @@ let qmStartSequence=0;
 let qmStartPromise=null;
 let qmActiveSearchId=null;
 
+const QUICK_MATCH_REGION_FALLBACKS={
+    'Nigeria':['Nigeria','West Africa','Africa','Global'],
+    'West Africa':['West Africa','Africa','Global'],
+    'Africa':['Africa','Global'],
+    'Europe':['Europe','Global'],
+    'North America':['North America','Global'],
+    'Asia':['Asia','Global'],
+    'Global':['Global']
+};
+function getQuickMatchRegionFallbacks(region){
+    const key=String(region||'Nigeria').trim();
+    return QUICK_MATCH_REGION_FALLBACKS[key]||QUICK_MATCH_REGION_FALLBACKS.Nigeria;
+}
+function getQuickMatchRegionPriority(selectedRegion,candidateRegion){
+    const options=getQuickMatchRegionFallbacks(selectedRegion);
+    const index=options.indexOf(String(candidateRegion||'Global'));
+    return index<0?Number.MAX_SAFE_INTEGER:index;
+}
+
 function openQuickMatchModal(){
     buildSubjectMini('qmSubjectMini','qm');
     $('qmSearchStatus').textContent='';
@@ -6059,6 +6078,7 @@ async function runQuickMatchSearch(){
     const settings={
         subjects:[...selSubjects.qm],topics:packTopicsForKey('qm'),difficulty:$('qmDiff').value,subMode:'standard',
         mode:$('qmMode').value,qcount:parseInt($('qmCount').value)||10,
+        region:$('qmRegion')?$('qmRegion').value:'Nigeria',
         perQ:$('qmMode').value==='spak'?(parseInt($('qmTime').value)||20):null,
         totalMinutes:$('qmMode').value==='speed'?(parseInt($('qmTime').value)||10):null,
         teamMode:false
@@ -6141,6 +6161,7 @@ async function runQuickMatchSearch(){
             if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden ||
                ticket.roomId || ticket.matchId || !ticket.settings || !Array.isArray(ticket.answeredQuestionIds))return false;
             if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode)return false;
+            if(String(ticket.settings.region||'Global')!==String(settings.region||'Nigeria'))return false;
             if(!window.ESITopics)return true;
             return ESITopics.fingerprint(ticket.settings.subjects||settings.subjects,ticket.settings.topics||{})===myFp;
         });
@@ -6150,11 +6171,17 @@ async function runQuickMatchSearch(){
                 const ticket=all[uid];
                 return uid!==MY_UID && !!ticket && ticket.status==='searching' && !ticket.claimed &&
                     !ticket.publicHidden && !ticket.roomId && !ticket.matchId && !!ticket.settings &&
-                    Array.isArray(ticket.answeredQuestionIds) && ticket.settings.mode===settings.mode;
+                    Array.isArray(ticket.answeredQuestionIds) && ticket.settings.mode===settings.mode &&
+                    getQuickMatchRegionPriority(settings.region,ticket.settings.region)!==Number.MAX_SAFE_INTEGER;
             });
         }
         if(!candidates.length)return;
-        candidates.sort((a,b)=>Math.abs((all[a].elo||1000)-(ME.elo||1000))-Math.abs((all[b].elo||1000)-(ME.elo||1000)));
+        candidates.sort((a,b)=>{
+            const regionDelta=getQuickMatchRegionPriority(settings.region,all[a].settings&&all[a].settings.region)-
+                getQuickMatchRegionPriority(settings.region,all[b].settings&&all[b].settings.region);
+            if(regionDelta)return regionDelta;
+            return Math.abs((all[a].elo||1000)-(ME.elo||1000))-Math.abs((all[b].elo||1000)-(ME.elo||1000));
+        });
         const targetUid=candidates[0],candidate=all[targetUid],candidateSearchId=candidate.searchId||null;
         const targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
         try{
