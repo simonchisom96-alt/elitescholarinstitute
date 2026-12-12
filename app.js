@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2439';
+  const BUILD = '36.2440';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -26,9 +26,9 @@
   }
   function installESIThemeControl(){
     const path=location.pathname.toLowerCase();
-    if(!(path==='/'||path.endsWith('/index.html'))||document.getElementById('esiGlobalThemeToggle'))return;
-    const head=document.querySelector('.esi-app-head');if(!head)return;
-    const bell=head.querySelector('.esi-notification-btn');
+    const isHome=(path==='/'||path.endsWith('/index.html'));
+    const head=document.querySelector('.esi-app-head');
+    const bell=head&&head.querySelector('.esi-notification-btn');
     if(!document.getElementById('esiGlobalThemeCSS')){
       const style=document.createElement('style');style.id='esiGlobalThemeCSS';
       style.textContent=`
@@ -46,9 +46,20 @@
         html[data-theme="light"] footer{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="dark"] body{color-scheme:dark}
+        html[data-theme="dark"]{--bg:#071426;--card:#10233d;--card2:#142b49;--border:#29415f;--border2:#38516f;--text:#f4f7fb;--muted:#b3c0d2;--esi-page:#071426;--esi-surface:#10233d;--esi-ink:#f4f7fb;--esi-muted:#b3c0d2;--esi-line:#29415f}
+        html[data-theme="light"]{--bg:#f8fafd;--card:#fff;--card2:#f1f3f4;--border:#dadce0;--border2:#c6cbd1;--text:#202124;--muted:#5f6368;--esi-page:#f8fafd;--esi-surface:#fff;--esi-ink:#202124;--esi-muted:#5f6368;--esi-line:#dadce0}
+        html[data-theme="dark"] body{background:#071426!important;color:#f4f7fb!important;background-image:none}
+        html[data-theme="light"] body{background:#f8fafd!important;color:#202124!important;background-image:none}
+        html[data-theme="dark"] .card,html[data-theme="dark"] .mode-card,html[data-theme="dark"] .metric-box,html[data-theme="dark"] .modal-box,html[data-theme="dark"] .history-card,html[data-theme="dark"] .result-card,html[data-theme="dark"] .graph-wrap,html[data-theme="dark"] .esi-resource-card,html[data-theme="dark"] .about-box,html[data-theme="dark"] .book-card,html[data-theme="dark"] .topic-card,html[data-theme="dark"] .question-card,html[data-theme="dark"] .content-card,html[data-theme="dark"] .panel,html[data-theme="dark"] .notification-card,html[data-theme="dark"] .announcement-card,html[data-theme="dark"] .post-card,html[data-theme="dark"] .syllabus-card,html[data-theme="dark"] .university-card{background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important}
+        html[data-theme="light"] .card,html[data-theme="light"] .mode-card,html[data-theme="light"] .metric-box,html[data-theme="light"] .modal-box,html[data-theme="light"] .history-card,html[data-theme="light"] .result-card,html[data-theme="light"] .graph-wrap,html[data-theme="light"] .esi-resource-card,html[data-theme="light"] .about-box,html[data-theme="light"] .book-card,html[data-theme="light"] .topic-card,html[data-theme="light"] .question-card,html[data-theme="light"] .content-card,html[data-theme="light"] .panel,html[data-theme="light"] .notification-card,html[data-theme="light"] .announcement-card,html[data-theme="light"] .post-card,html[data-theme="light"] .syllabus-card,html[data-theme="light"] .university-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
+        html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#0b1b30!important;color:#f4f7fb!important;border-color:#38516f!important}
+        html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
+        html[data-theme="dark"] header,html[data-theme="dark"] .bottom-nav,html[data-theme="dark"] .esi-bottom-nav,html[data-theme="dark"] footer{background:#0b1b30!important;color:#f4f7fb!important;border-color:#29415f!important}
+        html[data-theme="light"] header,html[data-theme="light"] .bottom-nav,html[data-theme="light"] .esi-bottom-nav,html[data-theme="light"] footer{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
       `;
       document.head.appendChild(style);
     }
+    if(!isHome||!head||document.getElementById('esiGlobalThemeToggle'))return;
     const button=document.createElement('button');button.id='esiGlobalThemeToggle';button.type='button';
     button.addEventListener('click',()=>applyESITheme(getESITheme()==='dark'?'light':'dark'));
     if(bell)head.insertBefore(button,bell);else head.appendChild(button);
