@@ -1307,7 +1307,7 @@ async function sendEsiEmailBroadcast(data, notificationId){
     });
     const dataOut = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(dataOut.error || ('Email service returned HTTP ' + response.status));
-    if(dataOut.ok === false || Number(dataOut.failed||0)>0 || dataOut.capped){
+    if(dataOut.complete !== true || dataOut.ok !== true || Number(dataOut.failed||0)>0 || dataOut.providerLimited || Number(dataOut.inProgress||0)>0){
       console.warn('[ESI email broadcast partial delivery]', dataOut);
       const firstFailure = Array.isArray(dataOut.failureSamples) && dataOut.failureSamples.length
         ? ' First failure: '+String(dataOut.failureSamples[0].email||'recipient')+' — '+String(dataOut.failureSamples[0].error||'delivery rejected').slice(0,110)
