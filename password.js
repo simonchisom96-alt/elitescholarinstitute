@@ -596,6 +596,8 @@ function renderFeed(){
   else if(activeTab==='poll') items = items.filter(it=>it.type==='poll');
   else if(activeTab==='quiz') items = items.filter(it=>it.type==='quiz');
   else if(activeTab==='image') items = items.filter(it=>it.type==='image');
+  else if(activeTab==='pdf') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase()==='application/pdf'));
+  else if(activeTab==='video') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase().startsWith('video/'));
   else if(activeTab==='saved') items = items.filter(it=>savedIds.has(it.id));
 
   items.sort((a,b)=>{
@@ -654,7 +656,7 @@ function renderCard(it){
 
   let bodyHtml = '';
   if(it.type==='message'){
-    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map(file=>{const video=String(file.mimeType||'').startsWith('video/');return `<div><a class="notification-file-link" href="${esc(file.url)}" target="_blank" rel="noopener">${video?'🎬':'📄'} ${esc(file.filename||(video?'Open video':'Open PDF'))}</a>${file.caption?`<div class="notification-file-caption">${esc(file.caption)}</div>`:''}</div>`;}).join('') : '';
+    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map((file,index)=>{const video=String(file.mimeType||'').startsWith('video/');const filename=esc(file.filename||(video?'Open video':'Open PDF'));return '<div class="notification-attachment"><a class="notification-file-link" href="'+esc(file.url)+'" download="'+esc(file.filename||'')+'" target="_blank" rel="noopener">'+(video?'🎬':'📄')+' '+filename+' · ⬇ Download</a>'+(file.caption?'<div class="notification-file-caption">'+esc(file.caption)+'</div>':'')+'<div class="notification-attachment-actions"><button class="tool-btn" data-action="share-attachment" data-id="'+it.id+'" data-url="'+esc(file.url)+'" data-filename="'+filename+'">↗ Share</button>'+(isAdmin?'<button class="tool-btn danger" data-action="delete-attachment" data-id="'+it.id+'" data-index="'+index+'">🗑 Delete file</button>':'')+'</div></div>';}).join('') : '';
     bodyHtml = `<div class="card-body">${esc(it.text)}</div>` + (fileLinks ? `<div class="notification-attachments">${fileLinks}</div>` : '');
   } else if(it.type==='image'){
     bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
@@ -1022,6 +1024,28 @@ function copyCardText(id){
   const txt = it.text || (it.poll && it.poll.question) || (it.quiz && it.quiz.question) || 'Notification';
   navigator.clipboard.writeText(txt).then(()=>toast('Copied to clipboard ✓', 'blue'));
 }
+async function shareAttachment(url,filename){
+  if(!/^https:\/\//i.test(String(url||'')))return;
+  const title=filename||'ESI attachment';
+  try{
+    if(navigator.share) await navigator.share({title,text:title,url});
+    else if(navigator.clipboard){await navigator.clipboard.writeText(url);toast('File link copied ✓','blue');}
+    else window.open(url,'_blank','noopener');
+  }catch(error){if(error&&error.name!=='AbortError')toast('Could not share this file.','orange');}
+}
+async function deleteAttachment(id,index){
+  if(!isAdmin){toast('Only an ESI admin can delete an attachment.','orange');return;}
+  const item=cache[id];
+  if(!item||!Array.isArray(item.attachments)||!Number.isInteger(index)||!item.attachments[index])return;
+  if(!confirm('Remove this PDF/video from the announcement for everyone?'))return;
+  const next=item.attachments.filter((_,i)=>i!==index);
+  try{
+    await db.ref('notifications/'+id).update({attachments:next});
+    item.attachments=next;
+    renderFeed();
+    toast('Attachment removed from the announcement ✓','blue');
+  }catch(error){toast('Could not remove attachment: '+(error.message||String(error)),'orange');}
+}
 function shareCard(id){
   const it = cache[id];
   if(!it) return;
@@ -1125,6 +1149,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
     else if(action==='save') toggleSavePost(id);
     else if(action==='copy') copyCardText(id);
     else if(action==='share') shareCard(id);
+    else if(action==='share-attachment') shareAttachment(target.dataset.url,target.dataset.filename);
+    else if(action==='delete-attachment') deleteAttachment(id,parseInt(target.dataset.index,10));
     else if(action==='lightbox') openLightbox(target.dataset.url);
   });
 
@@ -1359,7 +1385,7 @@ async function fileToBase64Payload(file){
 function validateAnnouncementFile(file,kind){
   if(!file)return;
   if(!file.size)throw new Error(file.name+' is empty.');
-  if(file.size>2*1024*1024)throw new Error((kind==='pdf'?'PDF':'Video')+' must not exceed 2 MB. This file was rejected before upload.');
+  if(file.size>1024*1024)throw new Error((kind==='pdf'?'PDF':'Video')+' must not exceed 1 MB. This file was rejected before upload.');
   const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|ogv)$/i.test(file.name));
   if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
 }
