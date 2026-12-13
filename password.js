@@ -741,7 +741,7 @@ function renderCard(it){
     return `<div class="response-item">
       <div class="response-author">${esc(r.authorName)}${r.deviceId===deviceId?' (you)':''} ${r.replyTo ? '↩ replied to '+esc(r.replyTo) : ''}</div>
       <div class="response-text">${esc(r.text)}</div>
-      ${isAdmin ? `<button class="tool-btn" style="margin-top:4px" onclick="replyToResponse('${it.id}','${esc(r.authorName)}')">💬 Reply to this</button>` : ''}
+      <button class="tool-btn" style="margin-top:4px" onclick="replyToResponse('${it.id}','${esc(r.authorName)}')">💬 Reply to this</button>
     </div>`;
   }).join('');
 
@@ -990,8 +990,10 @@ function sendResponse(notifId){
       text: text,
       timestamp: firebase.database.ServerValue.TIMESTAMP,
       deviceId: deviceId,
-      uid: uid
+      uid: uid,
+      ...(replyTargetName ? {replyTo: replyTargetName} : {})
     }).then(()=>{
+      replyTargetName = '';
       inputEl.value = '';
       toast('Response sent ✓', 'blue');
     }).catch(e=>toast('Response failed: '+e.message, 'orange'));
