@@ -91,10 +91,18 @@
         html[data-theme="dark"] #setup .mode-card *,html[data-theme="dark"] .mode-row *,html[data-theme="dark"] .mode-card *{color:#f4f7fb!important;opacity:1!important}
         html[data-theme="light"] #setup .mode-row,html[data-theme="light"] #setup .mode-card,html[data-theme="light"] .mode-row,html[data-theme="light"] .mode-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="light"] #setup .mode-card *,html[data-theme="light"] .mode-row *,html[data-theme="light"] .mode-card *{color:#202124!important;opacity:1!important}
-        html[data-theme="dark"] .syllabus-card,html[data-theme="dark"] .syllabus-card *{background-color:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important;opacity:1!important}
-        html[data-theme="light"] .syllabus-card,html[data-theme="light"] .syllabus-card *{background-color:#fff!important;color:#202124!important;border-color:#dadce0!important;opacity:1!important}
+        html[data-theme="dark"] .syllabus-card{background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important;opacity:1!important}
+        html[data-theme="dark"] .syllabus-card *{background-color:transparent!important;color:#f4f7fb!important;border-color:#29415f!important;opacity:1!important}
+        html[data-theme="light"] .syllabus-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important;opacity:1!important}
+        html[data-theme="light"] .syllabus-card *{background-color:transparent!important;color:#202124!important;border-color:#dadce0!important;opacity:1!important}
         html[data-theme="dark"] .syllabus-card p,html[data-theme="dark"] .syllabus-card li{color:#cbd5e1!important}
         html[data-theme="light"] .syllabus-card p,html[data-theme="light"] .syllabus-card li{color:#5f6368!important}
+        html[data-theme="dark"] .mode-row{background:transparent!important;color:#f4f7fb!important}
+        html[data-theme="dark"] .mode-row .mode-card{background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important}
+        html[data-theme="dark"] .mode-row .mode-card *{background:transparent!important;color:#f4f7fb!important;opacity:1!important}
+        html[data-theme="light"] .mode-row{background:transparent!important;color:#202124!important}
+        html[data-theme="light"] .mode-row .mode-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
+        html[data-theme="light"] .mode-row .mode-card *{background:transparent!important;color:#202124!important;opacity:1!important}
 
       `;
       document.head.appendChild(style);

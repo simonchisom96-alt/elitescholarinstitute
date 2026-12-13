@@ -156,8 +156,9 @@
       #esiGoogleAccount .esi-input-wrap input{min-width:0;flex:1;width:100%;height:46px;border:0;outline:0;background:transparent;color:#fff;font:500 14px Poppins,Arial;letter-spacing:.3px}
       #esiGoogleAccount .esi-input-wrap input::placeholder{color:#8193ad}
 
-      #esiGoogleAccount .esi-input-wrap input::selection{background:#2563eb;color:#fff}
-      #esiGoogleAccount .esi-input-wrap input::-moz-selection{background:#2563eb;color:#fff}
+      #esiGoogleAccount .esi-input-wrap input::selection{background:#dbeafe;color:#12325b}
+      #esiGoogleAccount .esi-input-wrap input::-moz-selection{background:#dbeafe;color:#12325b}
+      #esiGoogleAccount .esi-input-wrap input{-webkit-appearance:none;appearance:none;user-select:text;-webkit-user-select:text}
       #esiGoogleAccount .esi-input-wrap input{caret-color:#f5d778;-webkit-tap-highlight-color:transparent}
       #esiGoogleAccount .esi-input-wrap input:-webkit-autofill,
       #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:hover,

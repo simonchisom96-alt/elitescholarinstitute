@@ -3034,6 +3034,7 @@ function toggleHistoryPanel(){
     const opening=panel.hidden || panel.style.display==='none' || getComputedStyle(panel).display==='none';
     panel.hidden=!opening;
     panel.style.display=opening?'block':'none';
+    panel.setAttribute('aria-hidden',opening?'false':'true');
     ['historyToggleSetup','historyToggleResult'].forEach(id=>{
       const button=$(id);
       if(button){

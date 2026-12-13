@@ -1067,7 +1067,11 @@ async function deleteNotif(id){
       throw new Error('Your Firebase admin session has expired. Sign in again and retry.');
     }
     await auth.currentUser.getIdToken(true);
+    const attachmentUrls=Array.isArray(cache[id].attachments)
+      ? cache[id].attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||'')))
+      : [];
     await db.ref('notifications/'+id).remove();
+    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
     delete cache[id];
     try{
       const raw = JSON.parse(localStorage.getItem(NOTIFICATION_CACHE_KEY)||'[]');
