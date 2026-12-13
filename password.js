@@ -1516,7 +1516,10 @@ async function uploadAnnouncementFile(file,kind,tracker){
       }catch(error){reject(error);}
     });
   });
-  const emailFile=await fileToBase64Payload(new File([file],file.name,{type:mimeType}));
+  // Avoid building a second base64 copy in the browser while Gmail automation is deferred.
+  const emailFile=window.ESI_EMAIL_AUTOMATION_ENABLED===true
+    ? await fileToBase64Payload(new File([file],file.name,{type:mimeType}))
+    : null;
   return {emailFile,publicFile:{filename:file.name,mimeType,url,size:file.size,caption:''}};
 }
 async function sendMessage(){
