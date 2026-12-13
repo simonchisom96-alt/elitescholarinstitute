@@ -429,6 +429,13 @@ html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--
 #setup .mode-card b{font-size:13px!important;line-height:1.4!important}
 #setup .mode-card span{font-size:11px!important;line-height:1.55!important}
 #historyWrap{margin-top:20px!important}
+
+#historyWrap[hidden]{display:none!important}
+#historyWrap{width:100%;max-width:100%;overflow-x:hidden;box-sizing:border-box}
+#historyWrap details{width:100%;max-width:100%;overflow:hidden}
+#historyWrap summary{display:flex;align-items:center;flex-wrap:wrap;gap:5px;line-height:1.5;min-height:40px}
+@media(max-width:520px){#historyWrap{padding:12px!important;margin:14px 0!important}#historyWrap details{padding:10px!important}#historyWrap .graph-wrap{max-width:100%;overflow-x:auto}}
+
 </style>
 <style id="esi-cbt-theme-and-layout-fix">
 /* Keep the examination screen focused on the question, answers and navigation. */
@@ -559,7 +566,7 @@ html[data-theme="dark"] #res.card{background:#10233d!important;color:#f4f7fb!imp
 
     <div class="card" id="res" style="display:none"></div>
 
-    <div class="card" id="historyWrap" style="display:none">
+    <div class="card" id="historyWrap" style="display:none" hidden aria-hidden="true">
         <h2>📜 History &amp; Performance</h2>
         <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_spak">
             <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#00ff88"> ▶Spak mode history<span id="cnt_spak" style="color:var(--muted);font-weight:400"></span></summary>
@@ -724,6 +731,6 @@ body * {
 
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
-<script src="./singleplay.js?v=20261212-cbt-history-separated-2"></script>
+<script src="./singleplay.js?v=20261213-history-collapse-1"></script>
 </body>
 </html>
