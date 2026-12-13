@@ -3025,12 +3025,26 @@ function saveActiveSession(){
 function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
 // History and performance are a separate review area, never part of the live CBT screen.
 function toggleHistoryPanel(){
-    if($('quiz') && $('quiz').style.display!=='none'){toast('History is available after you leave the examination screen.');return;}
+    const quiz=$('quiz');
+    if(quiz && getComputedStyle(quiz).display!=='none'){
+      toast('History is available after you leave the examination screen.');
+      return;
+    }
     const panel=$('historyWrap');if(!panel)return;
-    const opening=panel.style.display==='none'||getComputedStyle(panel).display==='none';
+    const opening=panel.hidden || panel.style.display==='none' || getComputedStyle(panel).display==='none';
+    panel.hidden=!opening;
     panel.style.display=opening?'block':'none';
-    ['historyToggleSetup','historyToggleResult'].forEach(id=>{const button=$(id);if(button)button.textContent=opening?'✕ CLOSE HISTORY & PERFORMANCE':'📊 VIEW HISTORY & PERFORMANCE';});
-    if(opening)panel.scrollIntoView({behavior:'smooth',block:'start'});
+    ['historyToggleSetup','historyToggleResult'].forEach(id=>{
+      const button=$(id);
+      if(button){
+        button.textContent=opening?'✕ CLOSE HISTORY & PERFORMANCE':'📊 VIEW HISTORY & PERFORMANCE';
+        button.setAttribute('aria-expanded',opening?'true':'false');
+      }
+    });
+    if(opening){
+      panel.scrollIntoView({behavior:'smooth',block:'start'});
+      requestAnimationFrame(()=>panel.scrollIntoView({behavior:'smooth',block:'nearest'}));
+    }
 }
 function tryResumeSession(){
     try{
