@@ -597,7 +597,7 @@ function renderFeed(){
   else if(activeTab==='quiz') items = items.filter(it=>it.type==='quiz');
   else if(activeTab==='image') items = items.filter(it=>it.type==='image');
   else if(activeTab==='pdf') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase()==='application/pdf'));
-  else if(activeTab==='video') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase().startsWith('video/'));
+  else if(activeTab==='video') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase().startsWith('video/')));
   else if(activeTab==='saved') items = items.filter(it=>savedIds.has(it.id));
 
   items.sort((a,b)=>{
