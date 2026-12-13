@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2450';
+  const BUILD = '36.2451';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -103,6 +103,56 @@
         html[data-theme="light"] .mode-row{background:transparent!important;color:#202124!important}
         html[data-theme="light"] .mode-row .mode-card{background:#fff!important;color:#202124!important;border-color:#dadce0!important}
         html[data-theme="light"] .mode-row .mode-card *{background:transparent!important;color:#202124!important;opacity:1!important}
+
+        /* Final site-wide contrast pass: all resource pages follow the selected theme. */
+        html[data-theme="dark"] .hero,html[data-theme="dark"] .hero-box,html[data-theme="dark"] .guide,
+        html[data-theme="dark"] .extra-box,html[data-theme="dark"] .card,html[data-theme="dark"] .notice{
+          background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important;
+        }
+        html[data-theme="dark"] .hero-box *,html[data-theme="dark"] .guide *,html[data-theme="dark"] .extra-box *,
+        html[data-theme="dark"] .card *,html[data-theme="dark"] .notice *{opacity:1!important;text-shadow:none!important}
+        html[data-theme="dark"] .hero-box h1,html[data-theme="dark"] .hero-box h2,html[data-theme="dark"] .guide h1,
+        html[data-theme="dark"] .guide h2,html[data-theme="dark"] .guide h3,html[data-theme="dark"] .extra-box h1,
+        html[data-theme="dark"] .extra-box h2,html[data-theme="dark"] .card h1,html[data-theme="dark"] .card h2,
+        html[data-theme="dark"] .card h3,html[data-theme="dark"] .section-title,html[data-theme="dark"] .page-title{
+          color:#f5d778!important;-webkit-text-fill-color:#f5d778!important;background:none!important;
+        }
+        html[data-theme="dark"] .hero-box p,html[data-theme="dark"] .guide p,html[data-theme="dark"] .extra-box p,
+        html[data-theme="dark"] .card p,html[data-theme="dark"] .notice,html[data-theme="dark"] .notice p{
+          color:#d5deeb!important;-webkit-text-fill-color:#d5deeb!important;
+        }
+        html[data-theme="light"] .hero,html[data-theme="light"] .hero-box,html[data-theme="light"] .guide,
+        html[data-theme="light"] .extra-box,html[data-theme="light"] .card,html[data-theme="light"] .notice{
+          background:#fff!important;color:#202124!important;border-color:#dadce0!important;
+        }
+        html[data-theme="light"] .hero-box *,html[data-theme="light"] .guide *,html[data-theme="light"] .extra-box *,
+        html[data-theme="light"] .card *,html[data-theme="light"] .notice *{opacity:1!important;text-shadow:none!important}
+        html[data-theme="light"] .hero-box h1,html[data-theme="light"] .hero-box h2,html[data-theme="light"] .guide h1,
+        html[data-theme="light"] .guide h2,html[data-theme="light"] .guide h3,html[data-theme="light"] .extra-box h1,
+        html[data-theme="light"] .extra-box h2,html[data-theme="light"] .card h1,html[data-theme="light"] .card h2,
+        html[data-theme="light"] .card h3,html[data-theme="light"] .section-title,html[data-theme="light"] .page-title{
+          color:#202124!important;-webkit-text-fill-color:#202124!important;background:none!important;
+        }
+        html[data-theme="light"] .hero-box p,html[data-theme="light"] .guide p,html[data-theme="light"] .extra-box p,
+        html[data-theme="light"] .card p,html[data-theme="light"] .notice,html[data-theme="light"] .notice p{
+          color:#4b5563!important;-webkit-text-fill-color:#4b5563!important;
+        }
+        html[data-theme="dark"] .mode-btn.single,html[data-theme="dark"] .mode-btn.unlock,html[data-theme="dark"] .mode-btn.multi{
+          background:#10233d!important;color:#f4f7fb!important;border:1px solid #38516f!important;box-shadow:0 5px 16px rgba(0,0,0,.22)!important;
+        }
+        html[data-theme="dark"] .mode-btn.single *,html[data-theme="dark"] .mode-btn.unlock *,html[data-theme="dark"] .mode-btn.multi *{color:#f4f7fb!important;opacity:1!important}
+        html[data-theme="dark"] .mode-btn .icon{background:#193653!important}
+        html[data-theme="light"] .mode-btn.single,html[data-theme="light"] .mode-btn.unlock,html[data-theme="light"] .mode-btn.multi{
+          background:#fff!important;color:#202124!important;border:1px solid #dadce0!important;box-shadow:0 3px 12px rgba(60,64,67,.08)!important;
+        }
+        html[data-theme="light"] .mode-btn.single *,html[data-theme="light"] .mode-btn.unlock *,html[data-theme="light"] .mode-btn.multi *{color:#202124!important;opacity:1!important}
+        html[data-theme="light"] .mode-btn .icon{background:#e8f0fe!important}
+        html[data-theme] input::selection,html[data-theme] textarea::selection,html[data-theme] select::selection{background:#2563eb!important;color:#fff!important}
+        html[data-theme] input::-moz-selection,html[data-theme] textarea::-moz-selection{background:#2563eb!important;color:#fff!important}
+        html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#0b1b30!important;color:#f4f7fb!important;border-color:#38516f!important;-webkit-text-fill-color:#f4f7fb!important}
+        html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#c6cbd1!important;-webkit-text-fill-color:#202124!important}
+        #historyWrap[hidden]{display:none!important}
+        #historyWrap:not([hidden]){display:block}
 
       `;
       document.head.appendChild(style);
