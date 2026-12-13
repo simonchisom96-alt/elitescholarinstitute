@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2452';
+  const BUILD = '36.2453';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -149,6 +149,66 @@
         html[data-theme="light"] .mode-btn .icon{background:#e8f0fe!important}
         html[data-theme] input::selection,html[data-theme] textarea::selection,html[data-theme] select::selection{background:#2563eb!important;color:#fff!important}
         html[data-theme] input::-moz-selection,html[data-theme] textarea::-moz-selection{background:#2563eb!important;color:#fff!important}
+
+        /* Final cross-page contrast layer: no faded text or legacy white cards in dark mode. */
+        html[data-theme="dark"] .hero,html[data-theme="dark"] .hero-box,html[data-theme="dark"] .guide,
+        html[data-theme="dark"] .extra-box,html[data-theme="dark"] .card,html[data-theme="dark"] .notice,
+        html[data-theme="dark"] .syllabus-card,html[data-theme="dark"] .book-card,html[data-theme="dark"] .book-item,
+        html[data-theme="dark"] .subject-card,html[data-theme="dark"] .university-card,html[data-theme="dark"] .resource-card,
+        html[data-theme="dark"] .section-card,html[data-theme="dark"] .content-card,html[data-theme="dark"] .panel,
+        html[data-theme="dark"] .mode-btn,html[data-theme="dark"] .mode-card{
+          background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important;opacity:1!important;
+        }
+        html[data-theme="dark"] .hero *,html[data-theme="dark"] .hero-box *,html[data-theme="dark"] .guide *,
+        html[data-theme="dark"] .extra-box *,html[data-theme="dark"] .card *,html[data-theme="dark"] .notice *,
+        html[data-theme="dark"] .syllabus-card *,html[data-theme="dark"] .book-card *,html[data-theme="dark"] .book-item *,
+        html[data-theme="dark"] .subject-card *,html[data-theme="dark"] .university-card *,html[data-theme="dark"] .resource-card *,
+        html[data-theme="dark"] .section-card *,html[data-theme="dark"] .content-card *,html[data-theme="dark"] .panel *,
+        html[data-theme="dark"] .mode-btn *,html[data-theme="dark"] .mode-card *{
+          opacity:1!important;text-shadow:none!important;-webkit-text-fill-color:currentColor!important;
+        }
+        html[data-theme="dark"] .hero h1,html[data-theme="dark"] .hero h2,html[data-theme="dark"] .hero-box h1,
+        html[data-theme="dark"] .hero-box h2,html[data-theme="dark"] .guide h1,html[data-theme="dark"] .guide h2,
+        html[data-theme="dark"] .guide h3,html[data-theme="dark"] .extra-box h1,html[data-theme="dark"] .extra-box h2,
+        html[data-theme="dark"] .card h1,html[data-theme="dark"] .card h2,html[data-theme="dark"] .card h3,
+        html[data-theme="dark"] .page-title,html[data-theme="dark"] .section-title{
+          color:#f5d778!important;-webkit-text-fill-color:#f5d778!important;background:none!important;
+        }
+        html[data-theme="dark"] .hero p,html[data-theme="dark"] .hero-box p,html[data-theme="dark"] .guide p,
+        html[data-theme="dark"] .extra-box p,html[data-theme="dark"] .card p,html[data-theme="dark"] .notice,
+        html[data-theme="dark"] .notice p,html[data-theme="dark"] .syllabus-card p,html[data-theme="dark"] .syllabus-card li,
+        html[data-theme="dark"] .book-desc,html[data-theme="dark"] .subject-card p,html[data-theme="dark"] .university-card p{
+          color:#cbd5e1!important;-webkit-text-fill-color:#cbd5e1!important;
+        }
+        html[data-theme="light"] .hero,html[data-theme="light"] .hero-box,html[data-theme="light"] .guide,
+        html[data-theme="light"] .extra-box,html[data-theme="light"] .card,html[data-theme="light"] .notice,
+        html[data-theme="light"] .syllabus-card,html[data-theme="light"] .book-card,html[data-theme="light"] .book-item,
+        html[data-theme="light"] .subject-card,html[data-theme="light"] .university-card,html[data-theme="light"] .resource-card,
+        html[data-theme="light"] .section-card,html[data-theme="light"] .content-card,html[data-theme="light"] .panel,
+        html[data-theme="light"] .mode-btn,html[data-theme="light"] .mode-card{
+          background:#fff!important;color:#202124!important;border-color:#dadce0!important;opacity:1!important;
+        }
+        html[data-theme="light"] .hero *,html[data-theme="light"] .hero-box *,html[data-theme="light"] .guide *,
+        html[data-theme="light"] .extra-box *,html[data-theme="light"] .card *,html[data-theme="light"] .notice *,
+        html[data-theme="light"] .syllabus-card *,html[data-theme="light"] .book-card *,html[data-theme="light"] .book-item *,
+        html[data-theme="light"] .subject-card *,html[data-theme="light"] .university-card *,html[data-theme="light"] .resource-card *,
+        html[data-theme="light"] .section-card *,html[data-theme="light"] .content-card *,html[data-theme="light"] .panel *,
+        html[data-theme="light"] .mode-btn *,html[data-theme="light"] .mode-card *{
+          opacity:1!important;text-shadow:none!important;-webkit-text-fill-color:currentColor!important;
+        }
+        html[data-theme="light"] .hero h1,html[data-theme="light"] .hero h2,html[data-theme="light"] .hero-box h1,
+        html[data-theme="light"] .hero-box h2,html[data-theme="light"] .guide h1,html[data-theme="light"] .guide h2,
+        html[data-theme="light"] .guide h3,html[data-theme="light"] .extra-box h1,html[data-theme="light"] .extra-box h2,
+        html[data-theme="light"] .card h1,html[data-theme="light"] .card h2,html[data-theme="light"] .card h3,
+        html[data-theme="light"] .page-title,html[data-theme="light"] .section-title{
+          color:#202124!important;-webkit-text-fill-color:#202124!important;background:none!important;
+        }
+        html[data-theme="light"] .hero p,html[data-theme="light"] .hero-box p,html[data-theme="light"] .guide p,
+        html[data-theme="light"] .extra-box p,html[data-theme="light"] .card p,html[data-theme="light"] .notice,
+        html[data-theme="light"] .notice p,html[data-theme="light"] .syllabus-card p,html[data-theme="light"] .syllabus-card li,
+        html[data-theme="light"] .book-desc,html[data-theme="light"] .subject-card p,html[data-theme="light"] .university-card p{
+          color:#5f6368!important;-webkit-text-fill-color:#5f6368!important;
+        }
         html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#0b1b30!important;color:#f4f7fb!important;border-color:#38516f!important;-webkit-text-fill-color:#f4f7fb!important}
         html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#c6cbd1!important;-webkit-text-fill-color:#202124!important}
         #historyWrap[hidden]{display:none!important}

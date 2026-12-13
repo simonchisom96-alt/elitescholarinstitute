@@ -12,7 +12,7 @@
     <title>Elite Scholar Institute</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://js.puter.com/v2/"></script>
-    <script src="./app.js?v=36.2452" defer></script>
+    <script src="./app.js?v=36.2453" defer></script>
 
     <style>
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
@@ -423,7 +423,7 @@ html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--
 <style id="esi-cbt-exam-focus">
 /* Keep the live CBT screen strictly exam-focused. History and performance stay
    in their separate review centre and cannot sit behind an active question. */
-#quiz:not([style*="display:none"]) ~ #historyWrap{display:none!important}
+/* Visibility is controlled by the existing history toggle; avoid brittle inline-style matching. */
 #quiz:not([style*="display:none"]) ~ #res{display:none!important}
 #setup .mode-row{gap:14px!important}
 #setup .mode-card{min-height:88px!important;padding:15px!important;border-radius:15px!important}
