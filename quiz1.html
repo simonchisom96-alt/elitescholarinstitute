@@ -12,7 +12,7 @@
     <title>Elite Scholar Institute</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://js.puter.com/v2/"></script>
-    <script src="./app.js?v=36.2450" defer></script>
+    <script src="./app.js?v=36.2451" defer></script>
 
     <style>
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
@@ -278,7 +278,8 @@
         body{-webkit-user-select:none;user-select:none}
     </style>
     <style>
-
+    #historyWrap[hidden]{display:none!important}
+    #historyWrap:not([hidden]){display:block!important}
     /* Setup and history clarity only: preserve quiz timer, metrics, questions and results. */
     #setup { padding:clamp(14px,2.5vw,22px); margin-top:14px; border-radius:18px; }
     #setup h2, #historyWrap h2 { font-size:clamp(15px,2vw,18px); line-height:1.5; text-transform:none; letter-spacing:.1px; margin-bottom:14px; }
