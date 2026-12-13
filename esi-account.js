@@ -229,6 +229,24 @@
       #esiResetPanel .esi-reset-close{background:#fff;color:#1a73e8;border-color:#dadce0}
     `;
     document.head.appendChild(style);
+
+    const inputReadabilityStyle = document.createElement('style');
+    inputReadabilityStyle.id = 'esi-account-input-readability';
+    inputReadabilityStyle.textContent = `
+      #esiGoogleAccount .esi-input-wrap input,
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill,
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:hover,
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:focus,
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:active {
+        color:#202124!important;-webkit-text-fill-color:#202124!important;
+        caret-color:#202124!important;-webkit-box-shadow:0 0 0 1000px #fff inset!important;
+        box-shadow:0 0 0 1000px #fff inset!important;background-color:#fff!important;border-radius:9px!important;
+      }
+      #esiGoogleAccount .esi-input-wrap input::selection{background:#cfe2ff!important;color:#10233d!important}
+      #esiGoogleAccount .esi-input-wrap:focus-within{border-color:#1a73e8!important;box-shadow:0 0 0 2px rgba(26,115,232,.16)!important}
+    `;
+    document.head.appendChild(inputReadabilityStyle);
+
     const root = document.createElement('div');
     root.id = 'esiGoogleAccount';
     root.innerHTML = `

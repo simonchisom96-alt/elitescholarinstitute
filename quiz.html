@@ -906,6 +906,48 @@ html[data-theme="dark"] .hub-card{background:#142b49!important;color:#f4f7fb!imp
 html[data-theme="dark"] .hub-card b{color:#f4f7fb!important}
 html[data-theme="dark"] .hub-card span{color:#b3c0d2!important}
 </style>
+
+<style id="esi-readable-theme-contrast-fix">
+/* Keep the CBT setup cards and syllabus readable in both global themes. */
+html[data-theme="dark"] #setup .mode-card,
+html[data-theme="dark"] #setup .esi-topic-dd-btn,
+html[data-theme="dark"] #setup .esi-topic-dd-panel,
+html[data-theme="dark"] #setup .esi-topic-dd-option,
+html[data-theme="dark"] #setup .esi-topic-option{
+  background:#10233d!important;color:#f5f7fb!important;border-color:#38516f!important;
+}
+html[data-theme="dark"] #setup .mode-card b,
+html[data-theme="dark"] #setup .mode-card span,
+html[data-theme="dark"] #setup .esi-topic-dd-btn *,
+html[data-theme="dark"] #setup .esi-topic-dd-panel *,
+html[data-theme="dark"] #setup .esi-topic-option *{color:#f5f7fb!important}
+html[data-theme="light"] #setup .mode-card,
+html[data-theme="light"] #setup .esi-topic-dd-btn,
+html[data-theme="light"] #setup .esi-topic-dd-panel,
+html[data-theme="light"] #setup .esi-topic-dd-option,
+html[data-theme="light"] #setup .esi-topic-option{
+  background:#fff!important;color:#202124!important;border-color:#d0d7e2!important;box-shadow:none!important;
+}
+html[data-theme="light"] #setup .mode-card b,
+html[data-theme="light"] #setup .mode-card span,
+html[data-theme="light"] #setup .esi-topic-dd-btn *,
+html[data-theme="light"] #setup .esi-topic-dd-panel *,
+html[data-theme="light"] #setup .esi-topic-option *{color:#202124!important}
+html[data-theme="light"] #setup .mode-card.on{background:#e8f0fe!important;border-color:#1a73e8!important}
+html[data-theme="light"] #setup .mode-card.on b,
+html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
+#historyWrap[hidden]{display:none!important}
+#historyWrap:not([hidden]){display:block!important;visibility:visible!important;opacity:1!important}
+#historyWrap details>summary{cursor:pointer;min-height:44px;touch-action:manipulation}
+#historyWrap details[open]>summary{margin-bottom:8px}
+@media(max-width:600px){
+  #setup .mode-row{grid-template-columns:1fr!important}
+  #setup .mode-card{min-height:66px!important}
+  #historyWrap{width:100%!important;max-width:100%!important;overflow:visible!important}
+  #historyWrap details{width:100%!important;max-width:100%!important}
+}
+</style>
+
 </head>
 <body>
     <div id="gateScreen">
