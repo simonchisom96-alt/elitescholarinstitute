@@ -1038,10 +1038,14 @@ async function deleteAttachment(id,index){
   const item=cache[id];
   if(!item||!Array.isArray(item.attachments)||!Number.isInteger(index)||!item.attachments[index])return;
   if(!confirm('Remove this PDF/video from the announcement for everyone?'))return;
+  const removed=item.attachments[index];
   const next=item.attachments.filter((_,i)=>i!==index);
   try{
     await db.ref('notifications/'+id).update({attachments:next});
     item.attachments=next;
+    try{
+      if(removed.url && storage.refFromURL) await storage.refFromURL(removed.url).delete();
+    }catch(storageError){console.warn('[ESI attachment cleanup]',storageError);}
     renderFeed();
     toast('Attachment removed from the announcement ✓','blue');
   }catch(error){toast('Could not remove attachment: '+(error.message||String(error)),'orange');}
