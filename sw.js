@@ -2,7 +2,7 @@
 const CACHE_VERSION = 'esi-cache-36.2475';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
-  '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/password.js', '/downloader.js',
+  '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/downloader.js',
   '/Textbooks.html', '/uniben.html', '/crstextbook.html', '/literaturetextbook.html',
   '/postutme.html', '/buk.html', '/imsu.html', '/oou.html', '/eksu.html', '/esut.html',
   '/lautech.html', '/aaua.html', '/syllables.html', '/Grace.jpg', '/Chuka.jpg', '/325.jpg',
@@ -67,7 +67,7 @@ self.addEventListener('fetch', event => {
         try { html = await response.clone().text(); } catch (_) { return response; }
         if (!/<html[\s>]/i.test(html)) return response;
         if (/<script\b[^>]*data-esi-global-bootstrap/i.test(html)) return response;
-        const bootstrap = "<script data-esi-global-bootstrap>(function(){if(!window.__esiControllerBootstrapped){window.__esiControllerBootstrapped=true;document.querySelectorAll('script[src]').forEach(function(node){try{if(new URL(node.src,location.href).pathname.toLowerCase().endsWith('/app.js'))node.remove();}catch(e){}});var s=document.createElement('script');s.src='/app.js?v=36.2448';s.async=false;(document.head||document.documentElement).appendChild(s);}})();</script>";
+        const bootstrap = "<script data-esi-global-bootstrap>(function(){if(!window.__esiControllerBootstrapped){window.__esiControllerBootstrapped=true;document.querySelectorAll('script[src]').forEach(function(node){try{if(new URL(node.src,location.href).pathname.toLowerCase().endsWith('/app.js'))node.remove();}catch(e){}});var s=document.createElement('script');s.src='/app.js?v=36.2450';s.async=false;(document.head||document.documentElement).appendChild(s);}})();</script>";
         if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, bootstrap + '</body>');
         else html += bootstrap;
         const headers = new Headers(response.headers);
