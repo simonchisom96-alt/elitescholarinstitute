@@ -1390,10 +1390,87 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
 async function fileToBase64Payload(file){
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read '+file.name));reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');if(comma<0)return reject(new Error('Invalid file data: '+file.name));resolve({filename:file.name,mimeType:file.type||'application/octet-stream',contentBase64:value.slice(comma+1)});};reader.readAsDataURL(file);});
 }
+const ESI_ANNOUNCEMENT_MAX_BYTES=2*1024*1024;
+async function compressPdfAnnouncement(file){
+  if(!file || file.size<=ESI_ANNOUNCEMENT_MAX_BYTES || !window.PDFLib) return file;
+  try{
+    const doc=await window.PDFLib.PDFDocument.load(await file.arrayBuffer(),{ignoreEncryption:false});
+    const bytes=await doc.save({useObjectStreams:true,addDefaultPage:false});
+    if(bytes.byteLength>=file.size) return file;
+    return new File([bytes],file.name,{type:'application/pdf',lastModified:Date.now()});
+  }catch(error){
+    console.warn('[ESI PDF compression] keeping original file:',error);
+    return file;
+  }
+}
+async function compressVideoAnnouncement(file){
+  if(!file || file.size<=ESI_ANNOUNCEMENT_MAX_BYTES) return file;
+  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return file;
+  const sourceUrl=URL.createObjectURL(file);
+  let video,canvas,ctx,sourceStream,canvasStream,recorder,rafId=0;
+  try{
+    video=document.createElement('video');
+    video.muted=true;video.playsInline=true;video.preload='metadata';video.src=sourceUrl;
+    await new Promise((resolve,reject)=>{
+      video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error('Could not read the selected video.'));
+    });
+    if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>900) return file;
+    const maxW=854,maxH=480,scale=Math.min(1,maxW/video.videoWidth,maxH/video.videoHeight);
+    canvas=document.createElement('canvas');
+    canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
+    canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
+    ctx=canvas.getContext('2d',{alpha:false});
+    if(!ctx)return file;
+    canvasStream=canvas.captureStream(24);
+    try{sourceStream=video.captureStream?video.captureStream():video.mozCaptureStream?video.mozCaptureStream():null;}catch(_){}
+    if(sourceStream) sourceStream.getAudioTracks().forEach(track=>canvasStream.addTrack(track));
+    const supported=['video/webm;codecs=vp8,opus','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
+    if(!supported)return file;
+    const duration=Math.max(1,video.duration);
+    const videoBits=Math.max(160000,Math.min(900000,Math.floor((ESI_ANNOUNCEMENT_MAX_BYTES*8*0.86/duration)-48000)));
+    recorder=new MediaRecorder(canvasStream,{mimeType:supported,videoBitsPerSecond:videoBits,audioBitsPerSecond:48000});
+    const chunks=[];
+    const recorded=new Promise((resolve,reject)=>{
+      recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+      recorder.onerror=()=>reject(new Error('Video compression failed.'));
+      recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||'video/webm'}));
+    });
+    const draw=()=>{
+      if(video.ended||video.paused)return;
+      ctx.drawImage(video,0,0,canvas.width,canvas.height);
+      rafId=requestAnimationFrame(draw);
+    };
+    await video.play();
+    recorder.start(500);
+    draw();
+    await new Promise(resolve=>{video.onended=resolve;});
+    if(recorder.state!=='inactive')recorder.stop();
+    const blob=await recorded;
+    if(blob.size>=file.size)return file;
+    const name=file.name.replace(/.[^.]+$/,'')+'.webm';
+    return new File([blob],name,{type:'video/webm',lastModified:Date.now()});
+  }catch(error){
+    console.warn('[ESI video compression] keeping original file:',error);
+    try{if(recorder&&recorder.state!=='inactive')recorder.stop();}catch(_){}
+    return file;
+  }finally{
+    if(rafId)cancelAnimationFrame(rafId);
+    if(sourceStream)sourceStream.getTracks().forEach(track=>track.stop());
+    if(canvasStream)canvasStream.getTracks().forEach(track=>track.stop());
+    if(video){video.pause();video.removeAttribute('src');video.load();}
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
+async function prepareAnnouncementFile(file,kind){
+  if(!file)return null;
+  let prepared=kind==='pdf'?await compressPdfAnnouncement(file):await compressVideoAnnouncement(file);
+  validateAnnouncementFile(prepared,kind);
+  return prepared;
+}
 function validateAnnouncementFile(file,kind){
   if(!file)return;
   if(!file.size)throw new Error(file.name+' is empty.');
-  if(file.size>1024*1024)throw new Error((kind==='pdf'?'PDF':'Video')+' must not exceed 1 MB. This file was rejected before upload.');
+  if(file.size>ESI_ANNOUNCEMENT_MAX_BYTES)throw new Error((kind==='pdf'?'PDF':'Video')+' is still larger than 2 MB after compression. This file was rejected before upload.');
   const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|ogv)$/i.test(file.name));
   if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
 }
@@ -1444,16 +1521,21 @@ async function uploadAnnouncementFile(file,kind,tracker){
 }
 async function sendMessage(){
   const text=$('composeText').value.trim(),pdfPicker=$('composePdfFiles'),videoPicker=$('composeVideoFile');
-  const pdf=pdfPicker&&pdfPicker.files[0],video=videoPicker&&videoPicker.files[0];
-  if(!text&&!pdf&&!video){toast('Write a message or attach a PDF or video first','orange');return;}
-  try{validateAnnouncementFile(pdf,'pdf');validateAnnouncementFile(video,'video');}
-  catch(error){toast(error.message,'orange');return;}
+  const selectedPdf=pdfPicker&&pdfPicker.files[0],selectedVideo=videoPicker&&videoPicker.files[0];
+  if(!text&&!selectedPdf&&!selectedVideo){toast('Write a message or attach a PDF or video first','orange');return;}
   const button=document.querySelector('#composeSection-message .btn-send');
-  if(button){button.disabled=true;button.textContent='Uploading 0%…';}
-  const tracker={totalBytes:(pdf?pdf.size:0)+(video?video.size:0),transferred:{}};
+  if(button){button.disabled=true;button.textContent='Preparing files…';}
+  const tracker={totalBytes:0,transferred:{}};
   const progressWrap=$('messageUploadProgressWrap');
-  if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Preparing secure upload…');
   try{
+    if(progressWrap&&(selectedPdf||selectedVideo))updateMessageUploadProgress(tracker,'Preparing and compressing attachments…');
+    const [pdf,video]=await Promise.all([
+      prepareAnnouncementFile(selectedPdf,'pdf'),
+      prepareAnnouncementFile(selectedVideo,'video')
+    ]);
+    tracker.totalBytes=(pdf?pdf.size:0)+(video?video.size:0);
+    if(button)button.textContent='Uploading 0%…';
+    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Uploading 0%…');
     const [pdfUpload,videoUpload]=await Promise.all([
       uploadAnnouncementFile(pdf,'pdf',tracker),
       uploadAnnouncementFile(video,'video',tracker)
@@ -1462,7 +1544,7 @@ async function sendMessage(){
     const pdfCaption=$('composePdfCaption')?$('composePdfCaption').value.trim():'';
     const videoCaption=$('composeVideoCaption')?$('composeVideoCaption').value.trim():'';
     const publicFiles=[pdfUpload&&{...pdfUpload.publicFile,caption:pdfCaption},videoUpload&&{...videoUpload.publicFile,caption:videoCaption}].filter(Boolean);
-    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Files uploaded 100%. Publishing announcement and sending Gmail…');
+    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Files uploaded 100%. Publishing announcement…');
     await pushNotif({type:'message',text,attachments:publicFiles,priority:$('composePriority').value,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles,true);
     if(pdfPicker)pdfPicker.value='';if(videoPicker)videoPicker.value='';
     if($('composePdfCaption'))$('composePdfCaption').value='';
