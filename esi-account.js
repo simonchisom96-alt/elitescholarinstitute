@@ -155,6 +155,20 @@
       #esiGoogleAccount .esi-input-wrap:focus-within{border-color:#d2ad54;box-shadow:0 0 0 2px #d2ad5425}
       #esiGoogleAccount .esi-input-wrap input{min-width:0;flex:1;width:100%;height:46px;border:0;outline:0;background:transparent;color:#fff;font:500 14px Poppins,Arial;letter-spacing:.3px}
       #esiGoogleAccount .esi-input-wrap input::placeholder{color:#8193ad}
+
+      #esiGoogleAccount .esi-input-wrap input::selection{background:#2563eb;color:#fff}
+      #esiGoogleAccount .esi-input-wrap input::-moz-selection{background:#2563eb;color:#fff}
+      #esiGoogleAccount .esi-input-wrap input{caret-color:#f5d778;-webkit-tap-highlight-color:transparent}
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill,
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:hover,
+      #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:focus{
+        -webkit-text-fill-color:#fff!important;
+        caret-color:#f5d778!important;
+        -webkit-box-shadow:0 0 0 1000px #071a34 inset!important;
+        box-shadow:0 0 0 1000px #071a34 inset!important;
+        transition:background-color 999999s ease-out 0s;
+      }
+
       #esiGoogleAccount .esi-eye{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#d2ad54;cursor:pointer}
       #esiGoogleAccount .esi-eye svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       #esiGoogleAccount .esi-account-action{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:47px;padding:12px 15px;border:0;border-radius:10px;background:linear-gradient(135deg,#e4c36e,#bd9137);color:#07162e;font-weight:800;font-size:13px;cursor:pointer}
