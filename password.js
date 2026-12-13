@@ -1376,11 +1376,11 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
     updateUnreadBadge();
     toast('Broadcast saved successfully ✓', 'blue');
 
-    // Wait for the Gmail request so delivery failures are visible instead of silently lost.
-    await sendEsiEmailBroadcast(data, ref.key, emailAttachments);
+    // Gmail automation is intentionally deferred. Firebase remains the live source of truth.
+    if(window.ESI_EMAIL_AUTOMATION_ENABLED===true){
+      await sendEsiEmailBroadcast(data, ref.key, emailAttachments);
+    }
     if(keepComposeOpen) closeCompose();
-
-    // ESI broadcasts are delivered through the official Gmail backend only.
   }catch(e){
     console.error('[ESI broadcast save]', e);
     toast('Send failed: ' + e.message, 'orange');
@@ -1540,7 +1540,9 @@ async function sendMessage(){
       uploadAnnouncementFile(pdf,'pdf',tracker),
       uploadAnnouncementFile(video,'video',tracker)
     ]);
-    const emailFiles=[pdfUpload&&pdfUpload.emailFile,videoUpload&&videoUpload.emailFile].filter(Boolean);
+    const emailFiles=window.ESI_EMAIL_AUTOMATION_ENABLED===true
+      ? [pdfUpload&&pdfUpload.emailFile,videoUpload&&videoUpload.emailFile].filter(Boolean)
+      : [];
     const pdfCaption=$('composePdfCaption')?$('composePdfCaption').value.trim():'';
     const videoCaption=$('composeVideoCaption')?$('composeVideoCaption').value.trim():'';
     const publicFiles=[pdfUpload&&{...pdfUpload.publicFile,caption:pdfCaption},videoUpload&&{...videoUpload.publicFile,caption:videoCaption}].filter(Boolean);
