@@ -152,7 +152,7 @@
         html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#0b1b30!important;color:#f4f7fb!important;border-color:#38516f!important;-webkit-text-fill-color:#f4f7fb!important}
         html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#202124!important;border-color:#c6cbd1!important;-webkit-text-fill-color:#202124!important}
         #historyWrap[hidden]{display:none!important}
-        #historyWrap:not([hidden]){display:block}
+        
 
       `;
       document.head.appendChild(style);
