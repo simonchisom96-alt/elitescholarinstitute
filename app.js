@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2456';
+  const BUILD = '36.2457';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -33,7 +33,25 @@
   }
   function installESIThemeControl(){
     const path=location.pathname.toLowerCase();
-    // Password reset is a standalone flow; keep its styling untouched while still allowing the shared bell.
+    // Notifications is the destination page: never show a floating or header bell there.
+    if(/(?:^|\/)notification\.html$/.test(path)){
+      const removeNotificationBells=()=>{
+        ['esiFloatingNotificationBell','notifBellBtn','notifBell','notificationBell'].forEach(id=>document.getElementById(id)?.remove());
+        document.querySelectorAll('.esi-notification-btn,[data-notification-bell]').forEach(node=>node.remove());
+      };
+      removeNotificationBells();
+      if(!document.getElementById('esiNotificationPageNoBellCSS')){
+        const style=document.createElement('style');style.id='esiNotificationPageNoBellCSS';
+        style.textContent='#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell]{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+        (document.head||document.documentElement).appendChild(style);
+      }
+      if(!window.__esiNotificationPageNoBellObserver){
+        window.__esiNotificationPageNoBellObserver=new MutationObserver(removeNotificationBells);
+        window.__esiNotificationPageNoBellObserver.observe(document.documentElement,{childList:true,subtree:true});
+      }
+      return;
+    }
+    // Password reset is a standalone flow; keep its styling untouched.
     if(path.endsWith('/reset-password.html'))return;
     const isHome=(path==='/'||path.endsWith('/index.html'));
     const head=document.querySelector('.esi-app-head');
