@@ -217,8 +217,14 @@ function relTime(ts){
 function toast(msg, color){
   const t = document.createElement('div');
   t.className = 'toast ' + (color==='orange' ? 'toast-orange' : 'toast-blue');
-  t.textContent = msg;
-  $('toastContainer').appendChild(t);
+  t.textContent = String(msg == null ? '' : msg);
+  let host = $('toastContainer');
+  if(!host){
+    host = document.createElement('div');
+    host.id = 'toastContainer';
+    (document.body || document.documentElement).appendChild(host);
+  }
+  host.appendChild(t);
   requestAnimationFrame(()=>t.classList.add('show'));
   setTimeout(()=>{ t.classList.remove('show'); setTimeout(()=>t.remove(), 300); }, 3500);
 }
@@ -1224,18 +1230,30 @@ function addQuizOption(){
 }
 
 function resetComposeForm(){
+  // Community mode replaces/hides parts of the original broadcast composer.
+  // Reset only controls that still exist so a successful post cannot fail
+  // after Firebase has saved it but before the feed is refreshed.
   const setValue=(id,value='')=>{const el=$(id);if(el)el.value=value;};
-  const setChecked=(id,value=false)=>{const el=$(id);if(el)el.checked=value;};
-  const setHTML=(id,value)=>{const el=$(id);if(el)el.innerHTML=value;};
-  const setDisplay=(id,value)=>{const el=$(id);if(el)el.style.display=value;};
-  ['composeText','composeImgCaption','composeImgUrl','composeImgFile','composePollQ','composePollImgFile','composePollImgUrl','composeQuizQ','composeQuizImgFile','composeQuizImgUrl','composeQuizExplanation','composePdfFiles','composeVideoFile','composePdfCaption','composeVideoCaption'].forEach(id=>setValue(id,''));
+  const setChecked=(id,value)=>{const el=$(id);if(el)el.checked=!!value;};
+  [
+    'composeText','composeImgCaption','composeImgUrl','composeImgFile',
+    'composePdfFiles','composePdfCaption','composeVideoFile','composeVideoCaption',
+    'composePollQ','composePollImgFile','composePollImgUrl',
+    'composeQuizQ','composeQuizImgFile','composeQuizImgUrl','composeQuizExplanation'
+  ].forEach(id=>setValue(id));
   setChecked('composePollMultiple',false);
-  setHTML('pollOptionsContainer','<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 1"></div><div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 2"></div>');
-  setHTML('quizOptionsContainer','<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option A"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div><div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option B"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>');
-  setDisplay('uploadProgressWrap','none');
-  setDisplay('messageUploadProgressWrap','none');
+  const pollOptions=$('pollOptionsContainer');
+  if(pollOptions)pollOptions.innerHTML=
+    '<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 1"></div>'+
+    '<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 2"></div>';
+  const quizOptions=$('quizOptionsContainer');
+  if(quizOptions)quizOptions.innerHTML=
+    '<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option A"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>'+
+    '<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option B"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>';
+  const progress=$('uploadProgressWrap');if(progress)progress.style.display='none';
+  const messageProgress=$('messageUploadProgressWrap');if(messageProgress)messageProgress.style.display='none';
   if($('composePriority'))$('composePriority').value='normal';
-  if(typeof switchComposeTab==='function'&&$('composeSection-message'))switchComposeTab('message');
+  switchComposeTab('message');
 }
 
 function fileToDataUrl(file){
@@ -1573,7 +1591,8 @@ async function sendMessage(){
     const videoCaption=$('composeVideoCaption')?$('composeVideoCaption').value.trim():'';
     const publicFiles=[pdfUpload&&{...pdfUpload.publicFile,caption:pdfCaption},videoUpload&&{...videoUpload.publicFile,caption:videoCaption}].filter(Boolean);
     if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Files uploaded 100%. Publishing announcement…');
-    await pushNotif({type:'message',text,attachments:publicFiles,priority:$('composePriority').value,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles,true);
+    const saved=await pushNotif({type:'message',text,attachments:publicFiles,priority:($('composePriority')&&$('composePriority').value)||'normal',pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles,true);
+    if(!saved)throw new Error('The message was not saved. Your selected files are still available to retry.');
     if(pdfPicker)pdfPicker.value='';if(videoPicker)videoPicker.value='';
     if($('composePdfCaption'))$('composePdfCaption').value='';
     if($('composeVideoCaption'))$('composeVideoCaption').value='';
