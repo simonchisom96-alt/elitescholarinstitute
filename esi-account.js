@@ -795,6 +795,7 @@
 
     if (!window.__esiSoloStorageSyncInstalled) {
       window.__esiSoloStorageSyncInstalled = true;
+      const originalGetItem = Storage.prototype.getItem;
       const originalSetItem = Storage.prototype.setItem;
       const originalRemoveItem = Storage.prototype.removeItem;
       Storage.prototype.setItem = function (key, value) {
