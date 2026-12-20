@@ -833,6 +833,11 @@ function renderCard(it){
       ${e} ${counts[e]}${namesTooltipHtml}
     </button>`;
   }).join('');
+  const reactionNamesSummary = canSeeMemberActivity ? Object.keys(namesMap).map(e=>{
+    const list=namesMap[e]||[];
+    const shown=list.slice(0,5).map(n=>n.mine?`${esc(n.text)} (you)`:esc(n.text)).join(', ');
+    return `<span style="white-space:normal"><strong>${e}</strong> ${shown}${list.length>5?` +${list.length-5} more`:''}</span>`;
+  }).join(' <span aria-hidden="true">·</span> ') : '';
 
   const emojiPickerBtns = ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}">${e}</button>`).join('');
 
@@ -894,6 +899,7 @@ function renderCard(it){
         <div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>
       </div>
     </div>
+    ${reactionNamesSummary?`<div class="reaction-names-summary" style="display:flex;flex-wrap:wrap;gap:5px 9px;margin:2px 0 8px;padding:6px 9px;border-radius:8px;background:var(--card2);color:var(--muted);font-size:10px;line-height:1.5">${reactionNamesSummary}</div>`:''}
     ${viewsHtml}
     ${responsesSectionHtml}
     <div class="card-tools">
