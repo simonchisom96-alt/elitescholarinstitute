@@ -613,14 +613,6 @@ html[data-theme="light"] .poll-fill{background:#dce8fb!important}
 html[data-theme="light"] .poll-fill.mine{background:#f8dfb8!important}
 html[data-theme] .poll-opt-label{z-index:3!important}
 html[data-theme] #fab{z-index:180!important;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
-html[data-theme] .notification-attachments{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-html[data-theme] .notification-video-preview{display:block;width:100%;max-height:300px;border-radius:10px;background:#000;border:1px solid var(--border);margin:2px 0 8px;object-fit:contain}
-html[data-theme] .notification-file-link{display:block;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--card2);color:var(--blue-light)!important;font-size:11px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}
-html[data-theme] .notification-file-caption{color:var(--muted)!important;font-size:10px;line-height:1.45;margin:3px 2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-html[data-theme] #messageUploadProgressWrap{display:none;margin:10px 0 14px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2)}
-#messageUploadProgressTrack{height:9px;border-radius:99px;background:var(--bg);overflow:hidden;border:1px solid var(--border)}
-#messageUploadProgressBar{height:100%;width:0%;background:linear-gradient(90deg,#1a73e8,#ff9800);transition:width .12s linear}
-#messageUploadProgressLabel{font-size:10px;color:var(--muted);margin-top:6px;font-weight:700}
 html[data-theme="dark"] .chip-admin{color:#a9c8ff!important}
 html[data-theme="light"] .chip-admin{color:#174ea6!important}
 </style>
@@ -706,15 +698,6 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
       <div class="field">
         <label>Message Content;</label>
         <textarea id="composeText" placeholder="Write your announcement..."></textarea>
-      </div>
-      <div class="field">
-        <label>Attach one PDF (maximum 2 MB)</label>
-        <input type="file" id="composePdfFiles" accept="application/pdf,.pdf" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composePdfCaption" placeholder="Add a description for this PDF (optional)..." rows="2" style="width:100%;margin-top:7px"></textarea>
-      </div>
-      <div class="field">
-        <label>Attach one video (maximum 2 MB)</label>
-        <input type="file" id="composeVideoFile" accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/ogg,.mp4,.webm,.mov,.3gp,.ogv" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composeVideoCaption" placeholder="Add a description for this video (optional)..." rows="2" style="width:100%;margin-top:7px"></textarea>
-        <small style="display:block;color:var(--muted2);font-size:10px;margin-top:5px">Each PDF and video must be 2 MB or smaller after automatic compression. Files that remain above the limit are rejected before transfer. Each file can have its own description.</small><div id="messageUploadProgressWrap" aria-live="polite"><div id="messageUploadProgressTrack"><div id="messageUploadProgressBar"></div></div><div id="messageUploadProgressLabel">Ready to upload.</div></div>
       </div>
       <div class="field">
         <label>Priority Level</label>
