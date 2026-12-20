@@ -4,7 +4,15 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2513';
+  const BUILD = '36.2515';
+  // Load the independent notification control on every page using the site controller.
+  if(!location.pathname.toLowerCase().endsWith('/notification.html')&&!window.__esiBellV3Requested){
+    window.__esiBellV3Requested=true;
+    const bellScript=document.createElement('script');
+    bellScript.src='/esi-notification-bell-v3.js?v=36.2515';
+    bellScript.defer=true;
+    (document.head||document.documentElement).appendChild(bellScript);
+  }
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';

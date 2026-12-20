@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2514-bell-v2';
+const CACHE_VERSION = 'esi-cache-36.2515-new-bell';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/esi-notification-bell-v2.js', '/esi-ngl-redirect.js', '/downloader.js',
@@ -69,7 +69,7 @@ self.addEventListener('fetch', event => {
         // Independent notification control: never relies on app.js bell code.
         const pagePath = new URL(request.url).pathname.toLowerCase();
         if (pagePath !== '/notification.html') {
-          const bellTag = '<script src="/esi-notification-bell-v2.js?v=36.2514" defer></script>';
+          const bellTag = '<script src="/esi-notification-bell-v3.js?v=36.2515" defer></script>';
           if (!html.includes('esi-notification-bell-v2.js')) {
             const closingBodyIndex = html.toLowerCase().lastIndexOf('</body>');
             if (closingBodyIndex >= 0) html = html.slice(0, closingBodyIndex) + bellTag + html.slice(closingBodyIndex);
