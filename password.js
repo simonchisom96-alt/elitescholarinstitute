@@ -83,10 +83,12 @@ let isAdmin = false, soundOn = true, communityOpen = false;
 function isCurrentEsiAdmin(){
   const user=auth.currentUser;
   const email=String(user&&user.email||'').trim().toLowerCase();
-  // Admin identity is granted only after the password flow succeeds AND the
-  // Firebase session belongs to the configured admin account. Members remain
-  // members even though they have anonymous Firebase authentication.
-  return !!(user && email===String(ADMIN_EMAIL||'').trim().toLowerCase() &&
+  const hasPasswordProvider=!!(user&&Array.isArray(user.providerData)&&
+    user.providerData.some(provider=>provider&&provider.providerId==='password'));
+  // Admin means a confirmed ESI email/password session, not merely a visitor
+  // who has an anonymous Firebase identity.
+  return !!(user && hasPasswordProvider &&
+    email===String(ADMIN_EMAIL||'').trim().toLowerCase() &&
     (window.__esiAdminUnlockedThisPage===true || isAdmin===true));
 }
 let readIds = new Set();
@@ -350,7 +352,12 @@ async function reconcileCachedNotificationsWithFirebase(){
     catch(error){console.warn('[ESI cache verification]',id,error.code||error.message);return [id,true];}
   }));
   let changed=false;
-  results.forEach(([id,exists])=>{if(!exists && cache[id]){delete cache[id];changed=true;}});
+  results.forEach(([id,exists])=>{
+    if(!exists){
+      deletedNotificationIds.add(String(id));
+      if(cache[id]){delete cache[id];changed=true;}
+    }
+  });
   if(changed){saveNotificationCache(cache);renderFeed();updateUnreadBadge();}
 }
 
@@ -526,8 +533,12 @@ function processSnapshot(snap){
   replayOnReconnect = false;
 
   const mergedCache = { ...cache, ...newCache };
-  Object.keys(mergedCache).forEach(id=>{ if(deletedNotificationIds.has(String(id))) delete mergedCache[id]; });
-  const mergedItems = Object.values(mergedCache).sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0)).slice(0, Math.max(50, pageLimit));
+  Object.keys(mergedCache).forEach(id=>{
+    if(deletedNotificationIds.has(String(id))) delete mergedCache[id];
+  });
+  const mergedItems = Object.values(mergedCache)
+    .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
+    .slice(0, Math.max(50, pageLimit));
   cache = {};
   mergedItems.forEach(item=>{ if(item && item.id) cache[item.id] = item; });
   saveNotificationCache(cache);
@@ -825,7 +836,7 @@ function renderCard(it){
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
-            <span class="chip-mini chip-admin">${it.authorRole==='admin'?'ADMIN':'MEMBER'}</span>
+            <span class="chip-mini ${String(it.authorRole||'').toLowerCase()==='admin'?'chip-admin':'chip-member'}">${String(it.authorRole||'').toLowerCase()==='admin'?'ADMIN':'MEMBER'}</span>
           </div>
           <div class="card-meta">${relTime(it.timestamp)} ${it.edited?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
         </div>
@@ -1092,55 +1103,41 @@ function shareCard(id){
 }
 async function deleteNotif(id){
   if(!isCurrentEsiAdmin()){
-    toast('Admin password required to delete notifications.','orange');
+    toast('Confirm the admin password before deleting.','orange');
     return;
   }
-  if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
+  const key=String(id||'').trim();
+  if(!key){toast('This notification could not be identified. Refresh and try again.','orange');return;}
   if(!confirm('Delete this notification for everyone?'))return;
-  const btn=document.querySelector('[data-action="delete"][data-id="'+CSS.escape(String(id))+'"]');
+  const btn=document.querySelector('[data-action="delete"][data-id="'+CSS.escape(key)+'"]');
   if(btn){btn.disabled=true;btn.textContent='Deleting…';}
-  const recordRef=db.ref('notifications/'+id);
+  const recordRef=db.ref('notifications').child(key);
   try{
     const user=auth.currentUser;
-    if(!user || String(user.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase()){
-      throw new Error('admin-session');
-    }
-    // Match the previously working Firebase deletion flow: refresh the ID token,
-    // then remove the canonical notification record directly. No client-side
-    // tombstone write or second database path is involved.
+    if(!isCurrentEsiAdmin()||!user)throw new Error('admin-session');
+    // Use the original canonical Firebase operation: delete the database
+    // record itself. Firebase emits child_removed to every connected client.
     await user.getIdToken(true);
-    const before=await recordRef.once('value');
-    if(!before.exists()){
-      deletedNotificationIds.add(String(id));
-      delete cache[id];
-      removeNotificationFromLocalCache(id);
-      renderFeed();
-      updateUnreadBadge();
-      toast('This notification was already deleted for everyone.','blue');
-      return;
-    }
-    const item=cache[id]||{...before.val(),id};
-    const attachmentUrls=Array.isArray(item.attachments)
-      ?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
-    deletedNotificationIds.add(String(id));
     await recordRef.remove();
-    // Verify the canonical Firebase record is truly gone before reporting success.
-    const after=await recordRef.once('value');
-    if(after.exists())throw new Error('delete-not-confirmed');
-    delete cache[id];
-    removeNotificationFromLocalCache(id);
+    // remove() resolves only after Firebase acknowledges the server write.
+    const confirmation=await recordRef.once('value');
+    if(confirmation.exists())throw new Error('delete-not-confirmed');
+    deletedNotificationIds.add(key);
+    delete cache[key];
+    removeNotificationFromLocalCache(key);
     renderFeed();
     updateUnreadBadge();
-    toast('Notification deleted for everyone ✓','blue');
-    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
+    toast('Deleted from Firebase for everyone ✓','blue');
   }catch(error){
-    deletedNotificationIds.delete(String(id));
-    console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
+    deletedNotificationIds.delete(key);
+    console.error('[ESI Firebase notification delete]',{
+      code:error.code||'',message:error.message||String(error)
+    });
     const code=String(error.code||'');
     if(code==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||'')){
-      toast('Admin deletion is not authorised by the live Firebase rules.','orange');
+      toast('Firebase blocked this delete. The live database rules must allow the ESI admin account to delete notifications.','orange');
     }else{
-      toast('Could not confirm deletion. Check the connection and try again.','orange');
+      toast('Firebase could not confirm the deletion. Check the connection and retry.','orange');
     }
   }finally{
     if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='🗑️ Delete';}
