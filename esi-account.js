@@ -248,6 +248,33 @@
     `;
     document.head.appendChild(inputReadabilityStyle);
 
+    const themeReadabilityStyle = document.createElement('style');
+    themeReadabilityStyle.id = 'esi-account-theme-readability';
+    themeReadabilityStyle.textContent = `
+      html[data-theme="dark"] #esiGoogleAccount{background:rgba(2,9,22,.88)!important;color:#f4f7fb!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-account-panel{background:linear-gradient(155deg,#10284a,#04142f 72%)!important;border-color:#c9a43a!important;color:#f4f7fb!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-account-title{color:#fff!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-account-copy,html[data-theme="dark"] #esiGoogleAccount .esi-field label,html[data-theme="dark"] #esiGoogleAccount .esi-account-status,html[data-theme="dark"] #esiGoogleAccount .esi-mode-switch{color:#c5d2e8!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-tabs{background:#06152b!important;border-color:#526681!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-tab{color:#c5d2e8!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-tab.active{background:#d2ad54!important;color:#07162e!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap{background:#071a34!important;border-color:#526681!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap input,html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill,html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:hover,html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:focus,html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:active{color:#fff!important;-webkit-text-fill-color:#fff!important;caret-color:#f5d778!important;background:#071a34!important;-webkit-box-shadow:0 0 0 1000px #071a34 inset!important;box-shadow:0 0 0 1000px #071a34 inset!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-input-wrap input::placeholder{color:#8193ad!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-eye{color:#d2ad54!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-text-link,html[data-theme="dark"] #esiGoogleAccount .esi-mode-switch-link{color:#e5c46e!important}
+      html[data-theme="dark"] #esiGoogleAccount .esi-account-action.secondary{background:transparent!important;color:#c5d2e8!important;border-color:#526681!important}
+      html[data-theme="dark"] #esiResetPanel{background:rgba(2,9,22,.9)!important}
+      html[data-theme="dark"] #esiResetPanel .esi-reset-card{background:linear-gradient(155deg,#10284a,#04142f 72%)!important;border-color:#c9a43a!important}
+      html[data-theme="dark"] #esiResetPanel h3{color:#fff!important}
+      html[data-theme="dark"] #esiResetPanel p,html[data-theme="dark"] #esiResetPanel .esi-reset-status{color:#c5d2e8!important}
+      html[data-theme="dark"] #esiResetPanel input{background:#071a34!important;color:#fff!important;border-color:#526681!important}
+      html[data-theme="dark"] #esiResetPanel .esi-reset-close{background:transparent!important;color:#c5d2e8!important;border-color:#526681!important}
+      html[data-theme="light"] #esiGoogleAccount .esi-input-wrap input,html[data-theme="light"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill,html[data-theme="light"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:hover,html[data-theme="light"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:focus,html[data-theme="light"] #esiGoogleAccount .esi-input-wrap input:-webkit-autofill:active{color:#202124!important;-webkit-text-fill-color:#202124!important;caret-color:#202124!important;-webkit-box-shadow:0 0 0 1000px #fff inset!important;box-shadow:0 0 0 1000px #fff inset!important;background:#fff!important}
+    `;
+    document.head.appendChild(themeReadabilityStyle);
+
+
     const root = document.createElement('div');
     root.id = 'esiGoogleAccount';
     root.innerHTML = `
