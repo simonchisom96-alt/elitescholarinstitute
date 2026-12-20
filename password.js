@@ -771,7 +771,7 @@ function renderCard(it){
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
-            <span class="chip-mini chip-admin">ADMIN</span>
+            <span class="chip-mini chip-admin">${esc(it.authorRole==='member'?'MEMBER':'ADMIN')}</span>
           </div>
           <div class="card-meta">${relTime(it.timestamp)} ${it.edited?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
         </div>
@@ -1392,9 +1392,11 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       await sendEsiEmailBroadcast(data, ref.key, emailAttachments);
     }
     if(keepComposeOpen) closeCompose();
+    return true;
   }catch(e){
-    console.error('[ESI broadcast save]', e);
-    toast('Send failed: ' + e.message, 'orange');
+    console.error('[ESI broadcast save]', {code:e.code||'',message:e.message||String(e),serverResponse:e.serverResponse||null});
+    toast('Send failed ['+(e.code||'unknown')+']: ' + (e.message||String(e)), 'orange');
+    return false;
   }
 }
 
@@ -1509,9 +1511,11 @@ async function uploadAnnouncementFile(file,kind,tracker){
   if(!file)return null;
   validateAnnouncementFile(file,kind);
   const mimeType=kind==='pdf'?'application/pdf':(file.type||'video/mp4');
-  const folder=kind==='pdf'?'esi-announcement-pdfs':'esi-announcement-videos';
+  const folder=kind==='pdf'?'pdf':'video';
   const safeName=file.name.replace(/[^a-z0-9._-]/gi,'_');
-  const path=folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+safeName;
+  const uid=auth.currentUser&&auth.currentUser.uid;
+  if(!uid)throw new Error('Secure sign-in is not ready. Please retry the upload.');
+  const path='esi-announcement-attachments/'+uid+'/'+folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+safeName;
   const task=storage.ref(path).put(file,{contentType:mimeType,cacheControl:'public,max-age=31536000'});
   const url=await new Promise((resolve,reject)=>{
     task.on(firebase.storage.TaskEvent.STATE_CHANGED,snapshot=>{
