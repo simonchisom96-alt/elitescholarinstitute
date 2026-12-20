@@ -627,7 +627,7 @@
   function ensureBell(){
     if(isESINotificationPage()){
       document.getElementById('notifBellBtn')?.remove();
-      document.getElementById('notifBellBtn')?.remove();
+      document.getElementById('esiFloatingNotificationBell')?.remove();
       return null;
     }
     let style=document.getElementById('esiOriginalBellCSS');
@@ -691,7 +691,7 @@
   function setupFloatingNotificationBell(){
     if(isESINotificationPage()){
       document.getElementById('notifBellBtn')?.remove();
-      document.getElementById('notifBellBtn')?.remove();
+      document.getElementById('esiFloatingNotificationBell')?.remove();
       return;
     }
     ensureBell();
