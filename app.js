@@ -626,7 +626,7 @@
   }
 
   function ensureFloatingNotificationBell(){
-    const isNotificationPage=location.pathname.toLowerCase().replace(/\\/+$/,'').endsWith('/notification.html') || location.pathname.toLowerCase()==='notification.html';
+    const isNotificationPage=location.pathname.toLowerCase().endsWith('/notification.html') || location.pathname.toLowerCase()==='notification.html';
     // The notification page must never display a bell linking back to itself.
     if(isNotificationPage){
       const selfBell=document.getElementById('esiFloatingNotificationBell');
