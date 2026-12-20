@@ -789,6 +789,26 @@
       const brand=header.querySelector(':scope > .logo, :scope > .logo-box, :scope > .left');
       if(back&&brand){header.insertBefore(back,header.firstChild);header.appendChild(brand);}
     });
+    // Apply the same left-to-right header sequence to page layouts built with div rows:
+    // Back button | other header actions | institute name + logo grouped at the right.
+    document.querySelectorAll('.header-row').forEach(row=>{
+      const back=row.querySelector(':scope > .home-nav-btn, :scope > .back-btn, :scope > .back-textbook-btn');
+      const brand=row.querySelector(':scope > .header-title, :scope > .logo-box, :scope > .logo');
+      const actions=row.querySelector(':scope > .header-actions, :scope > .header-right');
+      if(!back||!brand)return;
+      row.style.display='flex';
+      row.style.alignItems='center';
+      row.style.justifyContent='space-between';
+      row.insertBefore(back,row.firstChild);
+      if(actions)row.insertBefore(actions,brand);
+      row.appendChild(brand);
+      brand.style.marginLeft='auto';
+      brand.style.marginRight='0';
+      brand.style.display='flex';
+      brand.style.alignItems='center';
+      brand.style.gap='9px';
+      brand.style.flexShrink='0';
+    });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',normalizeESIPageHeader,{once:true});else normalizeESIPageHeader();
 
