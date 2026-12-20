@@ -4286,20 +4286,30 @@ function replayQuiz(modeName,id){
 }
 
 async function deleteOneQuiz(modeName,id){
-    if(!confirm('Permanently remove this quiz from your history?'))return;
-    let key=QS_KEY_PREFIX+modeName;
+    if(!confirm('Permanently remove this quiz and its performance record?'))return;
+    const key=QS_KEY_PREFIX+modeName;
     let hist=[];
     try{const parsed=JSON.parse(localStorage.getItem(key)||'[]');hist=Array.isArray(parsed)?parsed:[];}catch(_){}
-    hist=hist.filter(h=>h.id!==id);
-    const serialized=JSON.stringify(hist);
-    localStorage.setItem(key,serialized);
+    const target=hist.find(item=>String(item.id)===String(id));
+    if(!target)return;
+    hist=hist.filter(item=>String(item.id)!==String(id));
+    const store=getStore();
+    if(!Array.isArray(store[modeName]))store[modeName]=[];
+    const summaryIndex=store[modeName].findIndex(item=>
+        item.date===target.date&&Number(item.score)===Number(target.score)&&
+        Number(item.correct)===Number(target.correct)&&Number(item.total)===Number(target.total)&&
+        Number(item.avgTime)===Number(target.avgTime)
+    );
+    if(summaryIndex>=0)store[modeName].splice(summaryIndex,1);
+    localStorage.setItem(key,JSON.stringify(hist));
+    saveStore(store);
     try{
         if(window.ESIAccount && typeof window.ESIAccount.persistSinglePlayerHistory==='function'){
-            const saved=await window.ESIAccount.persistSinglePlayerHistory(modeName,hist);
+            const saved=await window.ESIAccount.persistSinglePlayerHistory(modeName,hist,store);
             if(saved!==true)throw new Error('Account cloud history is not available.');
         }
         renderHistory();
-        toast('Quiz permanently removed from your history.');
+        toast('Quiz and its performance record permanently deleted.');
     }catch(error){
         console.error('[Single Player] individual history deletion could not be confirmed:',error);
         renderHistory();
