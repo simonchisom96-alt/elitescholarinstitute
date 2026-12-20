@@ -3575,6 +3575,11 @@ function startTimer(){
 async function end(){
     if(IS_ENDING)return;
     IS_ENDING=true;
+    // A stale leaderboard/name dialog must never cover a completed result.
+    ['nameModal','lbModal'].forEach(id=>{
+        const modal=document.getElementById(id);
+        if(modal)modal.classList.remove('active');
+    });
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     clearInterval(t);clearActiveSession();
     $('quiz').style.display='none';$('res').style.display='block';

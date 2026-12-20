@@ -1,9 +1,10 @@
 /* Elite Scholar Institute — application controller 36.2511 */
 (() => {
   'use strict';
+  if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2512';
+  const BUILD = '36.2513';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -623,83 +624,50 @@
     const path=String(location.pathname||'').toLowerCase();
     return path==='notification.html' || path.endsWith('/notification.html');
   }
-  function ensureFloatingNotificationBell(){
-    const isNotificationPage=isESINotificationPage();
-    // The notification page must never display a bell linking back to itself.
-    if(isNotificationPage){
-      const selfBell=document.getElementById('esiFloatingNotificationBell');
-      if(selfBell)selfBell.remove();
-      const legacyBell=document.getElementById('notifBellBtn');
-      if(legacyBell)legacyBell.remove();
+  function ensureBell(){
+    if(isESINotificationPage()){
+      document.getElementById('notifBellBtn')?.remove();
+      document.getElementById('notifBellBtn')?.remove();
       return null;
     }
-    // Remove only the previous app.js floating control. The homepage's separate
-    // navigation/SVG notification button is intentionally left untouched.
-    const previous=document.getElementById('notifBellBtn');
-    if(previous)previous.remove();
-
-    let style=document.getElementById('esiFloatingNotificationBellCSS');
+    let style=document.getElementById('esiOriginalBellCSS');
     if(!style){
       style=document.createElement('style');
-      style.id='esiFloatingNotificationBellCSS';
-      style.textContent=`
-        #esiFloatingNotificationBell{
-          position:fixed!important;top:calc(260px + env(safe-area-inset-top))!important;
-          right:5px!important;left:auto!important;bottom:auto!important;z-index:2147483000!important;
-          display:grid!important;place-items:center!important;box-sizing:border-box!important;
-          width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
-          padding:0!important;margin:0!important;overflow:visible!important;
-          border:1px solid #2563eb!important;border-radius:50%!important;
-          background:#0f172a!important;color:#fff!important;
-          font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important;
-          font-size:20px!important;line-height:1!important;
-          box-shadow:0 4px 14px rgba(0,0,0,.38)!important;cursor:pointer!important;
-          visibility:visible!important;opacity:1!important;pointer-events:auto!important;
-          -webkit-tap-highlight-color:transparent!important
-        }
-        #esiFloatingUnreadBadge{
-          display:none;position:absolute;top:-3px;right:-3px;width:11px;height:11px;
-          box-sizing:border-box;border:1px solid #fff;border-radius:50%;
-          background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9);
-          pointer-events:none
-        }
-        #esiFloatingUnreadBadge.show{display:block!important}
-      `;
+      style.id='esiOriginalBellCSS';
+      style.textContent='#notifBellBtn{position:fixed;top:calc(260px + env(safe-area-inset-top));right:5px;z-index:9990;background:#0f172a;border:1px solid #2563eb;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;font-size:19px;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;-webkit-tap-highlight-color:transparent}#globalUnreadBadge{display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff2d55;box-shadow:0 0 8px 2px rgba(255,45,85,.9)}#globalUnreadBadge.show{display:block}';
       (document.head||document.documentElement).appendChild(style);
     }
-
-    let button=document.getElementById('esiFloatingNotificationBell');
+    let button=document.getElementById('notifBellBtn');
     if(!button){
       button=document.createElement('button');
-      button.id='esiFloatingNotificationBell';
+      button.id='notifBellBtn';
       button.type='button';
+      button.setAttribute('aria-label','Notifications');
+      button.innerHTML='🔔<span id="globalUnreadBadge"></span>';
       (document.body||document.documentElement).appendChild(button);
+    }else{
+      let badge=button.querySelector('#globalUnreadBadge');
+      if(!badge){badge=document.createElement('span');badge.id='globalUnreadBadge';button.appendChild(badge);}
+      if(button.firstChild?.nodeType!==3||button.firstChild.nodeValue!=='🔔'){
+        button.insertBefore(document.createTextNode('🔔'),button.firstChild);
+      }
     }
-    let badge=button.querySelector('#esiFloatingUnreadBadge');
-    if(!badge)badge=document.createElement('span');
-    badge.id='esiFloatingUnreadBadge';
-    if(button.firstChild?.nodeType!==3||button.firstChild.nodeValue!=='🔔'||button.children.length!==1||button.lastElementChild!==badge){
-      button.replaceChildren(document.createTextNode('🔔'),badge);
-    }
-    button.setAttribute('aria-label','Notifications');
-    button.setAttribute('title','Notifications');
     button.onclick=()=>location.assign('/notification.html');
-    updateFloatingNotificationBadge();
+    updateBell();
     return button;
   }
 
-  function updateFloatingNotificationBadge(){
-    const badge=document.getElementById('esiFloatingUnreadBadge');
+  function updateBell(){
+    const badge=document.getElementById('globalUnreadBadge');
     if(!badge)return;
     let read=new Set();
     try{read=new Set(JSON.parse(localStorage.getItem('notif_read_ids')||'[]'));}catch(_){}
     const unread=Object.keys(notifications||{}).filter(id=>!read.has(id)).length;
-    const show=unread>0&&!location.pathname.toLowerCase().endsWith('/notification.html');
-    badge.classList.toggle('show',show);
-    const button=document.getElementById('esiFloatingNotificationBell');
-    if(button)button.setAttribute('aria-label',show?'Notifications — unread messages':'Notifications');
+    badge.classList.toggle('show',unread>0&&!isESINotificationPage());
+    const button=document.getElementById('notifBellBtn');
+    if(button)button.setAttribute('aria-label',unread>0?'Notifications — unread messages':'Notifications');
   }
-  window.esiUpdateBellBadge=updateFloatingNotificationBadge;
+  window.esiUpdateBellBadge=updateBell;
 
   function loadFirebase(done){
     if(window.firebase?.database&&window.firebase?.auth)return done();
@@ -722,18 +690,18 @@
 
   function setupFloatingNotificationBell(){
     if(isESINotificationPage()){
-      document.getElementById('esiFloatingNotificationBell')?.remove();
+      document.getElementById('notifBellBtn')?.remove();
       document.getElementById('notifBellBtn')?.remove();
       return;
     }
-    ensureFloatingNotificationBell();
-    if(!window.__esiFloatingNotificationBellObserver){
-      window.__esiFloatingNotificationBellObserver=new MutationObserver(()=>{
-        const button=document.getElementById('esiFloatingNotificationBell');
-        const style=document.getElementById('esiFloatingNotificationBellCSS');
-        if(!button||!button.isConnected||!style||!style.isConnected)ensureFloatingNotificationBell();
+    ensureBell();
+    if(!window.__notifBellBtnObserver){
+      window.__notifBellBtnObserver=new MutationObserver(()=>{
+        const button=document.getElementById('notifBellBtn');
+        const style=document.getElementById('esiOriginalBellCSS');
+        if(!button||!button.isConnected||!style||!style.isConnected)ensureBell();
       });
-      window.__esiFloatingNotificationBellObserver.observe(document.documentElement,{childList:true,subtree:true});
+      window.__notifBellBtnObserver.observe(document.documentElement,{childList:true,subtree:true});
     }
     if(window.__esiFloatingNotificationFeedStarted)return;
     window.__esiFloatingNotificationFeedStarted=true;
@@ -774,8 +742,8 @@
         const feedRef=db.ref('notifications').orderByChild('timestamp').limitToLast(50);
         const onFeedValue=snap=>{
           notifications=snap.val()||{};
-          ensureFloatingNotificationBell();
-          updateFloatingNotificationBadge();
+          ensureBell();
+          updateBell();
           window.dispatchEvent(new CustomEvent('esi:notifications-updated',{detail:notifications}));
         };
         feedRef.on('value',onFeedValue,error=>{
@@ -789,7 +757,7 @@
       });
     });
   }
-  addEventListener('online',()=>{toast('Back Online','#16a34a');if(!window.__esiFloatingNotificationFeedStarted)setupFloatingNotificationBell();}); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
+  addEventListener('online',()=>{toast('Back Online','#16a34a');if(!window.__esiFloatingNotificationFeedStarted)setupFloatingNotificationBell();}); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateBell();});
   // Re-assert the floating bell after browser/WebView page restoration. The page-only
   // exclusion above is the sole place where this control is intentionally omitted.
   addEventListener('pageshow',()=>{if(!isESINotificationPage())setupFloatingNotificationBell();});
@@ -830,7 +798,7 @@
 
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
-    try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureFloatingNotificationBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
+    try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
     // Do not run install/theme/PWA setup over the standalone password-reset form.
     if(location.pathname.toLowerCase().endsWith('/reset-password.html'))return;
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}

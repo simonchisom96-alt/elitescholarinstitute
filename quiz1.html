@@ -339,14 +339,14 @@
 #quiz #ex{background:#eff8f2!important;border:1px solid #cce8d6!important;border-radius:14px!important;padding:16px!important;color:#263b30!important;font-size:14px!important;line-height:1.7!important}
 #quiz .row{gap:8px!important;flex-wrap:wrap}
 #quiz .row .btn{min-height:46px;border-radius:12px!important;font-size:13px!important}
-#res.card{background:#fff!important;color:#152033!important;border:1px solid #e0e7ef!important;border-radius:22px!important;padding:clamp(16px,4vw,26px)!important;box-shadow:0 18px 48px rgba(2,8,24,.12)!important;animation:esiResultReveal 1.15s cubic-bezier(.2,.75,.25,1) both}
-@keyframes esiResultReveal{0%{opacity:0;transform:translateY(22px) scale(.985);background-color:#e8eef7;box-shadow:0 4px 14px rgba(2,8,24,.04)}65%{opacity:1;transform:translateY(-2px) scale(1);background-color:#f8fafc;box-shadow:0 14px 38px rgba(2,8,24,.1)}100%{opacity:1;transform:translateY(0) scale(1);background-color:#fff;box-shadow:0 18px 48px rgba(2,8,24,.12)}}
-#res.card h2{color:#142b43!important;font-size:clamp(21px,5vw,28px)!important;text-align:left!important}
-#res .esi-result-score{background:#eff9f2;border:1px solid #ccebd7;border-radius:16px;padding:18px;margin:14px 0;color:#145c3b}
-#res .esi-result-score strong{font-size:clamp(34px,9vw,48px);line-height:1;color:#102b20}
-#res .esi-result-stat{background:#f4f7f8;border:1px solid #e1e8e7;border-radius:12px;padding:13px;color:#51616d;font-size:12px}
-#res .esi-result-stat b{display:block;color:#172b35;font-size:18px;margin-top:4px}
-#res .esi-result-subject{display:flex;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid #e8edf0;color:#354b56;font-size:13px}
+#res.card{background:var(--card)!important;color:var(--text)!important;border:1px solid var(--border)!important;border-radius:18px!important;padding:clamp(16px,4vw,26px)!important;box-shadow:0 12px 32px rgba(0,0,0,.14)!important;animation:none!important;opacity:1!important;transform:none!important;visibility:visible!important}
+#res.card h2,#res h3{color:var(--text)!important}
+#res .esi-result-score{background:var(--card2)!important;border:1px solid var(--border)!important;border-radius:16px;padding:18px;margin:14px 0;color:var(--text)!important}
+#res .esi-result-score strong{font-size:clamp(34px,9vw,48px);line-height:1;color:var(--text)!important}
+#res .esi-result-score div{color:var(--muted)!important}
+#res .esi-result-stat{background:var(--card2)!important;border:1px solid var(--border)!important;border-radius:12px;padding:13px;color:var(--muted)!important;font-size:12px}
+#res .esi-result-stat b{display:block;color:var(--text)!important;font-size:18px;margin-top:4px}
+#res .esi-result-subject{display:flex;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid var(--border);color:var(--text)!important;font-size:13px}
 #res .esi-review-btn{background:#20b968!important;color:#fff!important;border:0!important;border-radius:12px!important;min-height:48px;font-weight:800}
 @media(max-width:600px){#quiz.card{margin:8px 0!important}#quiz #op>div{border-radius:16px!important}#quiz #liveMetricsDeck{grid-template-columns:repeat(3,minmax(0,1fr))}#quiz .row .btn{flex:1 1 42%}}
 </style>
@@ -789,7 +789,7 @@ body * {
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
 <script src="./esi-account.js?v=20261220-home-only-gate-8"></script>
-<script src="./singleplay.js?v=20261220-spark-skip-1"></script>
+<script src="./singleplay.js?v=20261220-results-fast-2"></script>
 <script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 </html>

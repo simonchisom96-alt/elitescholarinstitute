@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2512-bell-restore';
+const CACHE_VERSION = 'esi-cache-36.2513-original-bell';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/esi-ngl-redirect.js', '/downloader.js',
@@ -66,10 +66,15 @@ self.addEventListener('fetch', event => {
         let html;
         try { html = await response.clone().text(); } catch (_) { return response; }
         if (!/<html[\s>]/i.test(html)) return response;
-        if (/<script\b[^>]*data-esi-global-bootstrap/i.test(html)) return response;
-        const bootstrap = "<script data-esi-global-bootstrap>(function(){var hasApp=false;document.querySelectorAll('script[src]').forEach(function(node){try{if(new URL(node.src,location.href).pathname.toLowerCase().endsWith('/app.js'))hasApp=true;}catch(e){}});if(!hasApp&&!document.querySelector('script[data-esi-sitewide-app]')){var s=document.createElement('script');s.src='/app.js?v=36.2512-bell-restore';s.async=false;s.setAttribute('data-esi-sitewide-app','1');(document.head||document.documentElement).appendChild(s);}})();</script>";
-        if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, bootstrap + '</body>');
-        else html += bootstrap;
+        const appScript = /<script\\b([^>]*?)src=(["'])([^"']*app\\.js(?:\\?[^"']*)?)\\2([^>]*)>/i;
+        if (appScript.test(html)) {
+          html = html.replace(appScript, (match, before, quote, src, after) =>
+            '<script' + before + 'src=' + quote + '/app.js?v=36.2513-original-bell' + quote + after + '>');
+        } else {
+          const appTag = '<script src="/app.js?v=36.2513-original-bell" defer></script>';
+          if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, appTag + '</body>');
+          else html += appTag;
+        }
         const headers = new Headers(response.headers);
         headers.delete('content-length'); headers.delete('content-encoding'); headers.delete('etag');
         return new Response(html, { status: response.status, statusText: response.statusText, headers });
