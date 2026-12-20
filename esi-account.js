@@ -1951,8 +1951,11 @@
     const accountRoot = centralAuth.app.database().ref('esi_account_data/' + user.uid);
     const singlePlayerRef = accountRoot.child('singlePlayer');
     // Remove history and performance at the source, not just from the visible device.
-    await Promise.all(historyKeys.map(key => singlePlayerRef.child(key).remove()));
-    await accountRoot.child('singlePlayerFirebase/leaderboards').remove();
+    await Promise.all([
+      ...historyKeys.map(key => singlePlayerRef.child(key).remove()),
+      accountRoot.child('singlePlayerFirebase/leaderboards').remove(),
+      centralAuth.app.database().ref('mp_users/' + user.uid + '/flaggedQuestions').remove()
+    ]);
 
     // Remove the corresponding live monthly leaderboard rows as well; otherwise
     // the account backup could be rebuilt from those rows on the next sign-in.
