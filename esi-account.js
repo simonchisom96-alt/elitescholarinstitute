@@ -801,6 +801,16 @@
         const result = originalSetItem.call(this, key, value);
         if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser) {
           const activeUid = centralAuth.currentUser.uid;
+          // Keep the offline account snapshot in lockstep with edits, so a deleted
+          // quiz cannot return when the user switches accounts and comes back.
+          try {
+            const snapshotKey = LOCAL_ACCOUNT_SNAPSHOT_PREFIX + activeUid;
+            const snapshot = JSON.parse(originalGetItem.call(this, snapshotKey) || '{}');
+            snapshot[String(key)] = String(value);
+            originalSetItem.call(this, snapshotKey, JSON.stringify(snapshot));
+          } catch (error) {
+            console.warn('[ESI Account] local snapshot update failed', error);
+          }
           const target = centralAuth.app.database().ref('esi_account_data/' + activeUid + '/singlePlayer/' + key);
           target.set(String(value)).catch(error => console.warn('[ESI Account] solo data sync failed', error));
         }
@@ -810,6 +820,16 @@
         const result = originalRemoveItem.call(this, key);
         if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser) {
           const activeUid = centralAuth.currentUser.uid;
+          // A removal is a tombstone in the local snapshot too; never merge the
+          // deleted value back from an older device snapshot.
+          try {
+            const snapshotKey = LOCAL_ACCOUNT_SNAPSHOT_PREFIX + activeUid;
+            const snapshot = JSON.parse(originalGetItem.call(this, snapshotKey) || '{}');
+            delete snapshot[String(key)];
+            originalSetItem.call(this, snapshotKey, JSON.stringify(snapshot));
+          } catch (error) {
+            console.warn('[ESI Account] local snapshot removal failed', error);
+          }
           const target = centralAuth.app.database().ref('esi_account_data/' + activeUid + '/singlePlayer/' + key);
           target.remove().catch(error => console.warn('[ESI Account] solo data removal sync failed', error));
         }
@@ -1879,6 +1899,61 @@
     }
   }
 
+  async function clearSinglePlayerHistory() {
+    const centralAuth = getCentralAuth();
+    if (!centralAuth) return false;
+    const user = await waitForAuthReady(centralAuth);
+    if (!user) return false;
+
+    const historyKeys = [
+      'elite_store_v55',
+      'elite_flagged_v55',
+      'elite_seen_qs_v55',
+      'elite_qs_history_v55_spak',
+      'elite_qs_history_v55_speed',
+      'elite_qs_history_v55_free'
+    ];
+    const accountRoot = centralAuth.app.database().ref('esi_account_data/' + user.uid);
+    const singlePlayerRef = accountRoot.child('singlePlayer');
+    // Remove history and performance at the source, not just from the visible device.
+    await Promise.all(historyKeys.map(key => singlePlayerRef.child(key).remove()));
+    await accountRoot.child('singlePlayerFirebase/leaderboards').remove();
+
+    // Remove the corresponding live monthly leaderboard rows as well; otherwise
+    // the account backup could be rebuilt from those rows on the next sign-in.
+    if (!user.isAnonymous && user.email) {
+      const soloApp = firebase.apps.find(item => item.name === 'esiLeaderboardAccount') ||
+        firebase.apps.find(item => item.options && item.options.projectId === 'leadersboard-7dacc' &&
+          item.auth().currentUser && item.auth().currentUser.email &&
+          item.auth().currentUser.email.toLowerCase() === user.email.toLowerCase());
+      const soloUser = soloApp && soloApp.auth().currentUser;
+      if (soloApp && soloUser && !soloUser.isAnonymous &&
+          soloUser.email && soloUser.email.toLowerCase() === user.email.toLowerCase()) {
+        const cursor = new Date();
+        cursor.setUTCDate(1);
+        const removals = [];
+        for (let offset = 0; offset < 36; offset++) {
+          const month = cursor.toISOString().slice(0, 7);
+          removals.push(soloApp.database().ref('leaderboard/' + month + '/' + soloUser.uid).remove());
+          cursor.setUTCMonth(cursor.getUTCMonth() - 1);
+        }
+        await Promise.all(removals);
+      }
+    }
+
+    // Keep the local account snapshot consistent with the cloud deletion.
+    try {
+      const snapshotKey = LOCAL_ACCOUNT_SNAPSHOT_PREFIX + user.uid;
+      const snapshot = JSON.parse(localStorage.getItem(snapshotKey) || '{}');
+      historyKeys.forEach(key => delete snapshot[key]);
+      localStorage.setItem(snapshotKey, JSON.stringify(snapshot));
+    } catch (error) {
+      console.warn('[ESI Account] history snapshot cleanup failed', error);
+    }
+    window.dispatchEvent(new CustomEvent('esi:singleplayer-history-cleared', { detail: { uid: user.uid } }));
+    return true;
+  }
+
   async function clearFlaggedQuestionHistory() {
     const centralAuth = getCentralAuth();
     // Clear the local shared bank immediately, even if the user is temporarily offline.
@@ -1909,7 +1984,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory };
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
