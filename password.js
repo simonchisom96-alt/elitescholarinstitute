@@ -138,6 +138,12 @@ const pendingPollSelections = Object.create(null);
 ============================================================ */
 const NOTIFICATION_IMAGE_CACHE = 'esi-notification-images-v1';
 const notificationImageObjectUrls = new Map();
+// Background image warming is deliberately throttled so opening Notifications
+// never competes with the feed for bandwidth or blocks taps/scrolling.
+const notificationImageWarmQueue = [];
+const notificationImageWarmQueued = new Set();
+let notificationImageWarmActive = 0;
+let notificationImageWarmScheduled = false;
 
 async function cacheNotificationImageUrl(url){
   url = String(url || '');
@@ -206,14 +212,39 @@ async function hydrateNotificationImages(){
   }));
 }
 
+function pumpNotificationImageWarmQueue(){
+  notificationImageWarmScheduled=false;
+  while(notificationImageWarmActive<2 && notificationImageWarmQueue.length){
+    const url=notificationImageWarmQueue.shift();
+    notificationImageWarmActive++;
+    cacheNotificationImageUrl(url).catch(()=>false).finally(()=>{
+      notificationImageWarmActive--;
+      if(notificationImageWarmQueue.length) scheduleNotificationImageWarm();
+      else notificationImageWarmQueued.clear();
+    });
+  }
+}
+function scheduleNotificationImageWarm(){
+  if(notificationImageWarmScheduled || !navigator.onLine || !notificationImageWarmQueue.length)return;
+  notificationImageWarmScheduled=true;
+  // Yield to the browser so feed rendering, scrolling and user interaction win.
+  setTimeout(pumpNotificationImageWarmQueue,800);
+}
 function warmNotificationImageCache(items){
-  const urls = [];
-  Object.values(items || {}).forEach(it=>{
-    if(it?.type === 'image' && it.imageUrl) urls.push(it.imageUrl);
-    if(it?.type === 'poll' && it.poll?.imageUrl) urls.push(it.poll.imageUrl);
-    if(it?.type === 'quiz' && it.quiz?.imageUrl) urls.push(it.quiz.imageUrl);
+  const urls=[];
+  Object.values(items||{}).forEach(it=>{
+    if(it?.type==='image'&&it.imageUrl)urls.push(it.imageUrl);
+    if(it?.type==='poll'&&it.poll?.imageUrl)urls.push(it.poll.imageUrl);
+    if(it?.type==='quiz'&&it.quiz?.imageUrl)urls.push(it.quiz.imageUrl);
   });
-  [...new Set(urls)].slice(0,50).forEach(url=>{ cacheNotificationImageUrl(url); });
+  // Only pre-warm the newest few unique images; the remaining images load lazily.
+  [...new Set(urls)].slice(0,8).forEach(url=>{
+    if(!notificationImageWarmQueued.has(url)){
+      notificationImageWarmQueued.add(url);
+      notificationImageWarmQueue.push(url);
+    }
+  });
+  scheduleNotificationImageWarm();
 }
 
 /* ============================================================
