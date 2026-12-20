@@ -99,7 +99,8 @@
     "esi-ngl-redirect.js",
     "reset-password.html",
     "esi-notification-bell-v2.js",
-    "esi-notification-bell-v3.js"
+    "esi-notification-bell-v3.js",
+    "notification-room.js"
   ],
   "fileHashes": {
     "index.html": "bb7d62098a0386420ee441f3dbae5d6ac0f2eae4",
@@ -179,7 +180,7 @@
     "futa.html": "9038a6f0b2707c49fb45b2bc75af1d513241e2f6",
     "unilorin.html": "dd229c64e1d16ecd60cc9f756cc56de3d9ee2745",
     "unizik.html": "7d86223424c1d96dd8ec1127651a2e872349be8b",
-    "password.js": "a208883f6820950bd21c3e3570cba43fec97ddfb",
+    "password.js": "32930bd64021c58998c9710d61930c67525f765d",
     "credit.html": "a18eaa1e99aa84a9e5739d2ec7adce3ffd98b399",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
     "quiz1.html": "17095630e76aea7067669d9be029ea98a9beb8b4",
@@ -197,6 +198,7 @@
     "esi-ngl-redirect.js": "e741964f16cf53357575b3cb45d5733e475dfbe2",
     "reset-password.html": "76986e991a9c6b5cedd0f97f83581f422f646ad2",
     "esi-notification-bell-v2.js": "1ece9d8e68887625f22dd45c556d7ffab69ddb91",
-    "esi-notification-bell-v3.js": "d36776c4edb080e6cefd10f81a0fa3d971852a90"
+    "esi-notification-bell-v3.js": "d36776c4edb080e6cefd10f81a0fa3d971852a90",
+    "notification-room.js": "5ef0e629e42f9816e8cb3e6727730be1f22ab7e9"
   }
 }
