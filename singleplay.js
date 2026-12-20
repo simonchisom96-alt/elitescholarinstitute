@@ -4285,12 +4285,26 @@ function replayQuiz(modeName,id){
     window.scrollTo({top:0,behavior:'smooth'});
 }
 
-function deleteOneQuiz(modeName,id){
-    if(!confirm('Purge target trace element metrics?'))return;
+async function deleteOneQuiz(modeName,id){
+    if(!confirm('Permanently remove this quiz from your history?'))return;
     let key=QS_KEY_PREFIX+modeName;
-    let hist=JSON.parse(localStorage.getItem(key)||'[]').filter(h=>h.id!==id);
-    localStorage.setItem(key,JSON.stringify(hist));
-    renderHistory();
+    let hist=[];
+    try{const parsed=JSON.parse(localStorage.getItem(key)||'[]');hist=Array.isArray(parsed)?parsed:[];}catch(_){}
+    hist=hist.filter(h=>h.id!==id);
+    const serialized=JSON.stringify(hist);
+    localStorage.setItem(key,serialized);
+    try{
+        if(window.ESIAccount && typeof window.ESIAccount.persistSinglePlayerHistory==='function'){
+            const saved=await window.ESIAccount.persistSinglePlayerHistory(modeName,hist);
+            if(saved!==true)throw new Error('Account cloud history is not available.');
+        }
+        renderHistory();
+        toast('Quiz permanently removed from your history.');
+    }catch(error){
+        console.error('[Single Player] individual history deletion could not be confirmed:',error);
+        renderHistory();
+        toast('Removed on this device, but cloud deletion could not be confirmed. Reconnect and retry.');
+    }
 }
 
 function renderFlag(){
