@@ -1684,7 +1684,7 @@ function recordFailedAdminAttempt(){
   }
   return false;
 }
-async async function tryAdminLogin(){
+async function tryAdminLogin(){
   const pw = $('adminPwInput').value;
   await attemptAdminSignIn(pw, ()=>{
     closeAdminLogin();
