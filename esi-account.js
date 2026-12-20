@@ -1668,12 +1668,19 @@
   }
 
   async function init() {
-    // Present the account gate on every page entry and refresh.
-    dismissedThisPage = false;
-    ensureUI();
-    const entryRoot = document.getElementById('esiGoogleAccount');
-    if (entryRoot) entryRoot.hidden = false;
-    lockPageScroll(true);
+    // The sign-in gate belongs on the Home page only. Other pages initialize
+    // account services silently so quiz history and cloud deletion work without
+    // interrupting the user's current task or locking page scrolling.
+    const showAccountGate = isHomePage();
+    dismissedThisPage = !showAccountGate;
+    if (showAccountGate) {
+      ensureUI();
+      const entryRoot = document.getElementById('esiGoogleAccount');
+      if (entryRoot) entryRoot.hidden = false;
+      lockPageScroll(true);
+    } else {
+      lockPageScroll(false);
+    }
     try {
       const auth = await waitForAuth();
       readyAuth = auth;
