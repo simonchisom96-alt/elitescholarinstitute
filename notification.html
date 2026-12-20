@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <style id="esi-notification-page-no-bell">
-/* Lightweight page-only protection. The notification page has no bell control. */
-#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,#esi-notification-bell-v3,#esi-notification-bell-v3-badge,#esi-notification-bell-v2,
+/* Notification-page-only exclusion: target known floating bell controls, never generic buttons. */
+#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,
+#esi-notification-bell-v3,#esi-notification-bell-v3-badge,#esi-notification-bell-v2,
 .esi-notification-btn,.notification-bell,.floating-notification-bell,
-[data-notification-bell],[aria-label="Notifications"],[title="Notifications"]{
+[data-notification-bell]{
   display:none!important;
   visibility:hidden!important;
   pointer-events:none!important;
@@ -939,11 +940,10 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 
 <script src="./notification-room.js?v=20261220-locked-placeholder-7" defer></script>
 <script id="esi-notification-page-bell-guard">
-/* This page is the notification destination, so no floating notification bell belongs here.
-   Remove every known bell implementation without touching the page's own feed controls. */
+/* Keep the floating bell off this page only. All other pages retain the sitewide bell. */
 (function(){
   'use strict';
-  var selectors='#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,#esi-notification-bell-v3,#esi-notification-bell-v3-badge,#esi-notification-bell-v2,.esi-notification-btn,.notification-bell,.floating-notification-bell,[data-notification-bell],[aria-label="Notifications"],[title="Notifications"]';
+  var selectors='#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,#esi-notification-bell-v3,#esi-notification-bell-v3-badge,#esi-notification-bell-v2,.esi-notification-btn,.notification-bell,.floating-notification-bell,[data-notification-bell]';
   function removeFloatingBells(){
     document.querySelectorAll(selectors).forEach(function(node){node.remove();});
   }
