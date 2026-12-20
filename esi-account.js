@@ -1462,6 +1462,7 @@
   function refreshUI(user) {
     const root = document.getElementById('esiGoogleAccount');
     if (!root) return;
+    if (!isHomePage()) { root.hidden = true; lockPageScroll(false); return; }
     const signInButton = root.querySelector('.esi-google-signin');
     if ((!user || user.isAnonymous) && dismissedThisPage) {
       root.hidden = true;
