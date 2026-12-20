@@ -3655,6 +3655,25 @@ async function end(){
         if (ans[index] === question.answer) subjectTotals[subject].correct++;
     });
     lastSoloResult.subjectBreakdown=Object.entries(subjectTotals).map(([subject,value])=>({subject,correct:value.correct,total:value.total}));
+    // Preserve a self-contained answer audit for the downloadable analytical PDF.
+    // This is a read-only snapshot; it does not alter scoring, history, or review flow.
+    lastSoloResult.attempted=attempted;
+    lastSoloResult.incorrect=attempted-correct;
+    lastSoloResult.skipped=total-attempted;
+    lastSoloResult.completionRate=total?Math.round(attempted/total*100):0;
+    lastSoloResult.attemptedAccuracy=attempted?Math.round(correct/attempted*100):0;
+    lastSoloResult.topicBreakdown=Object.entries((()=>{const out={};Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!out[topic])out[topic]={correct:0,total:0};out[topic].total++;if(ans[index]===question.answer)out[topic].correct++;});return out;})()).map(([topic,value])=>({topic,correct:value.correct,total:value.total,accuracy:value.total?Math.round(value.correct/value.total*100):0}));
+    lastSoloResult.answerReview=Q.map((question,index)=>({
+        number:index+1,
+        question:String(question.q||question.question||'Question '+(index+1)),
+        options:Array.isArray(question.options)?question.options.map(option=>String(option)):[],
+        selected:ans[index]===null||ans[index]===undefined?null:Number(ans[index]),
+        correct:Number(question.answer),
+        explanation:String(question.explanation||''),
+        subject:String(question.subject||'General'),
+        topic:String(question.topic||'Unspecified topic'),
+        seconds:Number(sessionSpeedLogs[index])||0
+    }));
     const attempted=ans.filter(a=>a!==null&&a!==undefined).length;
     const skipped=total-attempted;
     const incorrect=attempted-correct;
@@ -4031,7 +4050,7 @@ function openSoloResultShareV2(){
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{close();try{toast('Preparing your result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}};
-  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Preparing your result PDF…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.pdf','Elite Scholar Institute — Single Player Result','pdf');}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF.');}};
+  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Building your analytical PDF report…');await shareSoloResultPdfV3();}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}};
 }
 function loadSoloShareLogoV2(){
  return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.jpg?v=36.2517';});
@@ -4082,6 +4101,201 @@ async function shareSoloCanvasV2(canvas,filename,title,kind){
  }
  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
  toast(kind==='pdf'?'Result PDF downloaded.':'Result image downloaded.');
+}
+ 
+
+/* ============================================================
+   SINGLE PLAYER ANALYTICAL PDF REPORT — V3
+   PDF-only upgrade. The share-image canvas remains unchanged.
+============================================================ */
+async function shareSoloResultPdfV3(){
+    const d=lastSoloResult;
+    if(!d)throw new Error('No completed result is available.');
+    if(!window.jspdf||!window.jspdf.jsPDF)throw new Error('PDF generator unavailable');
+    const jsPDF=window.jspdf.jsPDF;
+    const pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
+    const pageW=595.28,pageH=841.89,margin=42,contentW=pageW-margin*2;
+    const C={navy:[5,18,42],navy2:[12,37,72],blue:[25,75,132],gold:[232,184,55],white:[255,255,255],ink:[25,39,60],muted:[103,120,143],pale:[239,244,250],line:[218,226,237],green:[20,145,103],red:[194,65,79],amber:[194,137,28]};
+    const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
+    const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
+    const audit=Array.isArray(d.answerReview)?d.answerReview:[];
+    const attempted=Number(d.attempted??audit.filter(q=>q.selected!==null).length);
+    const incorrect=Number(d.incorrect??Math.max(0,attempted-Number(d.correct||0)));
+    const skipped=Number(d.skipped??Math.max(0,Number(d.total||0)-attempted));
+    const pct=Math.max(0,Math.min(100,Number(d.perc)||0));
+    const accuracy=Number(d.attemptedAccuracy??(attempted?Math.round(Number(d.correct||0)/attempted*100):0));
+    const completion=Number(d.completionRate??(d.total?Math.round(attempted/d.total*100):0));
+    const date=new Date(Number(d.when)||Date.now()).toLocaleString();
+    const lb=typeof getLBUser==='function'?getLBUser():null;
+    const student=(lb&&lb.name)||'ESI Scholar';
+    const mode=SOLO_SHARE_MODE[d.mode]||d.mode||'Practice';
+    const difficulty=SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice';
+    const safe=(v)=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+    const txt=(value,x,y,width,opts={})=>{
+        const text=safe(value)||'Not recorded';
+        pdf.setFont(opts.font||'helvetica',opts.style||'normal');
+        pdf.setFontSize(opts.size||9);
+        pdf.setTextColor(...(opts.color||C.ink));
+        const lines=pdf.splitTextToSize(text,width);
+        pdf.text(lines,x,y,{align:opts.align||'left',lineHeightFactor:opts.leading||1.25});
+        return lines.length*(opts.size||9)*(opts.leading||1.25);
+    };
+    const rounded=(x,y,w,h,fill=C.white,stroke=C.line,r=10)=>{
+        pdf.setFillColor(...fill);pdf.setDrawColor(...stroke);pdf.setLineWidth(.7);
+        pdf.roundedRect(x,y,w,h,r,r,'FD');
+    };
+    const header=(section,pageTitle)=>{
+        pdf.setFillColor(...C.navy);pdf.rect(0,0,pageW,116,'F');
+        pdf.setFillColor(...C.gold);pdf.rect(margin,24,4,58,'F');
+        pdf.setFont('helvetica','bold');pdf.setFontSize(8);pdf.setTextColor(...C.gold);
+        pdf.text('ELITE SCHOLAR INSTITUTE',margin+14,34);
+        pdf.setFontSize(19);pdf.setTextColor(...C.white);pdf.text(pageTitle,margin+14,59);
+        pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(190,207,230);
+        pdf.text(section.toUpperCase(),pageW-margin,34,{align:'right'});
+        pdf.text('SINGLE PLAYER PERFORMANCE DOSSIER',pageW-margin,52,{align:'right'});
+    };
+    const footer=(page,totalPages)=>{
+        pdf.setDrawColor(...C.line);pdf.setLineWidth(.6);pdf.line(margin,pageH-34,pageW-margin,pageH-34);
+        pdf.setFont('helvetica','normal');pdf.setFontSize(7);pdf.setTextColor(...C.muted);
+        pdf.text('ELITE SCHOLAR INSTITUTE  |  PRIVATE LEARNING REPORT',margin,pageH-20);
+        pdf.text('PAGE '+page+' OF '+totalPages,pageW-margin,pageH-20,{align:'right'});
+    };
+    const label=(value,x,y)=>{pdf.setFont('helvetica','bold');pdf.setFontSize(7);pdf.setTextColor(...C.muted);pdf.text(safe(value).toUpperCase(),x,y);};
+    const bar=(x,y,w,h,value,color=C.blue)=>{
+        pdf.setFillColor(...C.pale);pdf.roundedRect(x,y,w,h,3,3,'F');
+        const fill=Math.max(0,Math.min(1,Number(value)/100))*w;
+        if(fill>0){pdf.setFillColor(...color);pdf.roundedRect(x,y,Math.max(3,fill),h,3,3,'F');}
+    };
+    const metric=(x,y,w,title,value,sub,color=C.blue)=>{
+        rounded(x,y,w,76,C.white,C.line,9);label(title,x+12,y+18);
+        pdf.setFont('helvetica','bold');pdf.setFontSize(22);pdf.setTextColor(...color);pdf.text(String(value),x+12,y+45);
+        txt(sub,x+12,y+61,w-24,{size:7,color:C.muted});
+    };
+    // PAGE 1 — executive scorecard
+    header('01 / EXECUTIVE SUMMARY','Performance at a glance');
+    let y=143;
+    txt(student.toUpperCase(),margin,y,contentW,{size:13,style:'bold',color:C.navy});y+=17;
+    txt(date+'   |   '+mode+'   |   '+difficulty,margin,y,contentW,{size:8,color:C.muted});y+=25;
+    rounded(margin,y,contentW,132,C.navy,C.navy,13);
+    label('OVERALL PERFORMANCE',margin+18,y+23);
+    pdf.setFont('helvetica','bold');pdf.setFontSize(48);pdf.setTextColor(...(pct>=70?C.green:pct>=50?C.gold:C.red));
+    pdf.text(pct+'%',margin+18,y+78);
+    pdf.setFont('helvetica','bold');pdf.setFontSize(12);pdf.setTextColor(...C.white);
+    pdf.text(Number(d.correct||0)+' correct out of '+Number(d.total||0),margin+170,y+49);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(199,214,234);
+    pdf.text((pct>=80?'Excellent command demonstrated':pct>=70?'Strong progress with room to refine':pct>=50?'Developing performance; targeted revision will help':'A focused revision plan is recommended'),margin+170,y+67);
+    pdf.text('Overall score includes unanswered questions as not correct.',margin+170,y+87);
+    y+=148;
+    const gap=9,w=(contentW-gap*3)/4;
+    metric(margin,y,w,'ATTEMPTED',attempted+'/'+Number(d.total||0),completion+'% completion',C.blue);
+    metric(margin+w+gap,y,w,'ACCURACY',accuracy+'%','Correct / attempted',C.green);
+    metric(margin+(w+gap)*2,y,w,'INCORRECT',incorrect,'Needs review',C.red);
+    metric(margin+(w+gap)*3,y,w,'SKIPPED',skipped,'Not attempted',C.amber);
+    y+=94;
+    label('ANSWER DISTRIBUTION',margin,y);y+=13;
+    const distW=contentW,distH=13;
+    const totalN=Math.max(1,Number(d.total)||0);
+    const cw=distW*Number(d.correct||0)/totalN,iw=distW*incorrect/totalN,sw=distW*skipped/totalN;
+    pdf.setFillColor(...C.pale);pdf.roundedRect(margin,y,distW,distH,4,4,'F');
+    if(cw>0){pdf.setFillColor(...C.green);pdf.rect(margin,y,cw,distH,'F');}
+    if(iw>0){pdf.setFillColor(...C.red);pdf.rect(margin+cw,y,iw,distH,'F');}
+    if(sw>0){pdf.setFillColor(...C.amber);pdf.rect(margin+cw+iw,y,sw,distH,'F');}
+    y+=27;
+    const legend=[['CORRECT',d.correct||0,C.green],['INCORRECT',incorrect,C.red],['SKIPPED',skipped,C.amber]];
+    legend.forEach((item,index)=>{const x=margin+index*contentW/3;pdf.setFillColor(...item[2]);pdf.circle(x+4,y-2,3,'F');label(item[0],x+13,y);pdf.setFont('helvetica','bold');pdf.setFontSize(10);pdf.setTextColor(...C.ink);pdf.text(String(item[1]),x+13,y+15);});
+    y+=40;
+    label('TIME & PACE',margin,y);y+=12;
+    rounded(margin,y,contentW,70,C.pale,C.line,8);
+    const timeText=Math.floor(Number(d.totalSec||0)/60)+':'+String(Number(d.totalSec||0)%60).padStart(2,'0');
+    pdf.setFont('helvetica','bold');pdf.setFontSize(19);pdf.setTextColor(...C.navy);pdf.text(timeText,margin+14,y+29);
+    label('TOTAL SESSION TIME',margin+14,y+44);
+    pdf.setFont('helvetica','bold');pdf.setFontSize(14);pdf.setTextColor(...C.blue);pdf.text((Number(d.avgSec)||0)+' sec',margin+190,y+29);
+    label('AVERAGE RESPONSE TIME',margin+190,y+44);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(...C.muted);
+    pdf.text(d.mode==='free'?'Untimed practice session':'Pacing indicator; compare with your next attempt.',margin+350,y+29);
+    y+=88;
+    label('ANALYST NOTE',margin,y);y+=12;
+    const note=skipped>0
+      ?'You left '+skipped+' question(s) unanswered. The overall score reflects all '+Number(d.total||0)+' questions, while attempted accuracy reflects only the '+attempted+' you answered.'
+      :incorrect>0
+        ?'Every question was attempted. Prioritise the missed concepts shown in the topic diagnostics and answer audit before repeating the full assessment.'
+        :'You attempted every question and recorded no incorrect answers in this attempt. Use the topic breakdown to maintain consistency.';
+    rounded(margin,y,contentW,62,[248,250,253],C.line,8);
+    txt(note,margin+13,y+20,contentW-26,{size:8,color:C.ink,leading:1.35});
+    // PAGE 2 — subject and topic diagnostics
+    pdf.addPage();header('02 / DIAGNOSTICS','Subject & topic intelligence');
+    y=143;
+    txt('SUBJECT PERFORMANCE',margin,y,contentW,{size:10,style:'bold',color:C.navy});y+=17;
+    if(!rows.length){txt('No subject-level breakdown was recorded.',margin,y,contentW);y+=20;}
+    rows.slice().sort((a,b)=>(b.total?b.correct/b.total:0)-(a.total?a.correct/a.total:0)).forEach(r=>{
+        if(y>pageH-100){pdf.addPage();header('02 / DIAGNOSTICS','Subject & topic intelligence');y=143;}
+        const rate=r.total?Math.round(r.correct/r.total*100):0;
+        txt(r.subject,margin,y,contentW*.42,{size:8,style:'bold'});
+        txt(r.correct+'/'+r.total+'  |  '+rate+'%',margin+contentW*.43,y,contentW*.2,{size:8,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
+        bar(margin,y+7,contentW,7,rate,rate>=70?C.green:rate>=50?C.amber:C.red);
+        y+=29;
+    });
+    y+=10;label('TOPIC-LEVEL DIAGNOSTICS',margin,y);y+=16;
+    const sortedTopics=topics.slice().sort((a,b)=>(a.accuracy??0)-(b.accuracy??0));
+    if(!sortedTopics.length){txt('Topic-level data was not available for this attempt.',margin,y,contentW);y+=18;}
+    sortedTopics.forEach(t=>{
+        if(y>pageH-88){pdf.addPage();header('02 / DIAGNOSTICS','Topic-level diagnostics');y=143;}
+        const rate=Number(t.accuracy)||0;
+        rounded(margin,y-9,contentW,35,C.white,C.line,6);
+        txt(t.topic,margin+10,y+3,contentW*.57,{size:7.5,style:'bold'});
+        txt(t.correct+'/'+t.total+'  |  '+rate+'%',margin+contentW*.61,y+3,contentW*.32,{size:7.5,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
+        bar(margin+10,y+10,contentW-20,4,rate,rate>=70?C.green:rate>=50?C.amber:C.red);
+        y+=43;
+    });
+    if(sortedTopics.length){
+        y+=4;
+        const weak=sortedTopics.filter(t=>t.total>=2).slice(0,3);
+        if(weak.length&&y<pageH-100){
+            label('PRIORITY REVISION AREAS',margin,y);y+=13;
+            txt(weak.map(t=>t.topic+' ('+t.accuracy+'%)').join('  |  '),margin,y,contentW,{size:8,color:C.red});
+        }
+    }
+    // PAGE 3+ — transparent question-by-question audit
+    if(audit.length){
+        pdf.addPage();header('03 / ANSWER AUDIT','Question-by-question review');y=143;
+        txt('Each item shows your recorded response, the correct answer and the explanation saved with the question.',margin,y,contentW,{size:8,color:C.muted});y+=24;
+        audit.forEach(item=>{
+            const qText=safe(item.question);
+            const selected=item.selected===null?'Not answered':(String.fromCharCode(65+Math.max(0,item.selected))+'. '+safe(item.options[item.selected]||''));
+            const correctText=String.fromCharCode(65+Math.max(0,item.correct))+'. '+safe(item.options[item.correct]||'');
+            const isCorrect=item.selected!==null&&item.selected===item.correct;
+            const questionLines=pdf.splitTextToSize(item.number+'. '+qText,contentW-24);
+            const optionLines=pdf.splitTextToSize('YOUR RESPONSE: '+selected,contentW-36);
+            const correctLines=pdf.splitTextToSize('CORRECT ANSWER: '+correctText,contentW-36);
+            const explanationLines=item.explanation?pdf.splitTextToSize('EXPLANATION: '+safe(item.explanation),contentW-36):[];
+            const cardH=18+questionLines.length*10+optionLines.length*9+correctLines.length*9+(explanationLines.length?5+explanationLines.length*9:0)+14;
+            if(y+cardH>pageH-48){footer(pdf.getNumberOfPages(),0);pdf.addPage();header('03 / ANSWER AUDIT','Question-by-question review');y=143;}
+            rounded(margin,y,contentW,cardH,C.white,C.line,7);
+            pdf.setFillColor(...(isCorrect?C.green:item.selected===null?C.amber:C.red));pdf.roundedRect(margin,y,4,cardH,2,2,'F');
+            let qy=y+15;
+            pdf.setFont('helvetica','bold');pdf.setFontSize(8);pdf.setTextColor(...C.navy);pdf.text(questionLines,margin+12,qy);qy+=questionLines.length*10+2;
+            pdf.setFont('helvetica','normal');pdf.setFontSize(7.2);pdf.setTextColor(...(isCorrect?C.green:C.red));pdf.text(optionLines,margin+12,qy);qy+=optionLines.length*9;
+            pdf.setTextColor(...C.green);pdf.text(correctLines,margin+12,qy);qy+=correctLines.length*9;
+            if(explanationLines.length){qy+=4;pdf.setTextColor(...C.muted);pdf.text(explanationLines,margin+12,qy);}
+            y+=cardH+8;
+        });
+    }
+    // Add accurate page numbering only after all pages have been composed.
+    const pageCount=pdf.getNumberOfPages();
+    for(let page=1;page<=pageCount;page++){pdf.setPage(page);footer(page,pageCount);}
+    const blob=pdf.output('blob');
+    if(!blob||!blob.size)throw new Error('The PDF report was empty.');
+    const filename='ESI-Single-Player-Analytical-Report.pdf';
+    const file=new File([blob],filename,{type:'application/pdf'});
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+        try{await navigator.share({files:[file],title:'Elite Scholar Institute — Analytical Performance Report'});toast('Analytical result PDF shared.');return;}
+        catch(error){if(error&&error.name==='AbortError')return;}
+    }
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+    toast('Analytical result PDF downloaded.');
 }
  
 // ===== GRAPH RENDER - CURVED LINES + GLOWING DOTS =====
