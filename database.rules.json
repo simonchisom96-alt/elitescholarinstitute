@@ -2,36 +2,24 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "notificationSettings": {
+      ".read": "auth != null",
+      "communityOpen": {
+        ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'",
+        ".validate": "newData.isBoolean()"
+      },
+      "typing": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('notificationSettings/communityOpen').val() === true && newData.child('uid').val() === auth.uid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','at']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('at').isNumber())"
+        }
+      }
+    },
     "notifications": {
       ".read": "auth != null",
       "$notifId": {
-        "type": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "text": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "attachments": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "priority": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "pinned": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "authorName": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "timestamp": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "imageUrl": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
-        "edited": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-        },
+        ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || (!data.exists() && root.child('notificationSettings/communityOpen').val() === true && newData.child('uid').val() === auth.uid && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('authorRole').val() === 'member' && (newData.child('type').val() === 'message' || newData.child('type').val() === 'image' || newData.child('type').val() === 'poll' || newData.child('type').val() === 'quiz')))",
+        ".validate": "newData.hasChildren(['uid','authorName','type','timestamp']) && newData.child('authorName').isString() && newData.child('authorName').val().length <= 60 && (newData.child('type').val() === 'message' || newData.child('type').val() === 'image' || newData.child('type').val() === 'poll' || newData.child('type').val() === 'quiz')",
         "reactions": {
           "$uid": {
             ".write": "auth != null && auth.uid === $uid",
@@ -46,23 +34,11 @@
         },
         "responses": {
           "$respId": {
-            ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || (!data.exists() && newData.child('uid').val() === auth.uid))",
+            ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true) && (!data.exists() || auth.token.email === 'admin@elitescholarinstitute.app') && newData.child('uid').val() === auth.uid",
             ".validate": "newData.hasChildren(['authorName','text','timestamp','uid']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('authorName').isString() && newData.child('authorName').val().length <= 60 && newData.child('uid').val() === auth.uid"
           }
         },
         "poll": {
-          "question": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "options": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "allowMultiple": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "imageUrl": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
           "votes": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
@@ -71,21 +47,6 @@
           }
         },
         "quiz": {
-          "question": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "options": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "correctIndex": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "explanation": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
-          "imageUrl": {
-            ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'"
-          },
           "votes": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid && !data.exists()",
