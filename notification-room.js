@@ -90,7 +90,8 @@ function boot(){
   const tools=$('esiRoomTools');
 
   function canPost(){
-    return communityOpen===true || (typeof isCurrentEsiAdmin==='function' && isCurrentEsiAdmin());
+    const admin=typeof isCurrentEsiAdmin==='function'&&isCurrentEsiAdmin();
+    return admin || communityOpen===true;
   }
   function clearReply(){
     replyTarget=null;
@@ -99,7 +100,8 @@ function boot(){
     replyText.textContent='';
   }
   function setReply(item){
-    if(!communityOpen || !item || !canPost()) return;
+    // Admins may tag/reply while locked; members may do so only while open.
+    if(!item || !canPost()) return;
     replyTarget={
       id:item.id,
       authorName:item.authorName||'Scholar',
@@ -202,13 +204,14 @@ function boot(){
     if(typingRef){typingRef.remove().catch(err=>console.warn('[ESI typing cleanup]',err.code,err.message));}
   }
   function startTyping(){
-    if(!canPost()||!window.auth||!auth.currentUser||!input.value.trim()){
+    const admin=typeof isCurrentEsiAdmin==='function'&&isCurrentEsiAdmin();
+    if((!communityOpen&&!admin)||!window.auth||!auth.currentUser||!input.value.trim()){
       stopTyping();
       return;
     }
     const uid=auth.currentUser.uid;
     typingRef=db.ref('notificationSettings/typing/'+uid);
-    typingRef.set({uid:uid,name:displayName||'Scholar',at:Date.now()})
+    typingRef.set({uid:uid,name:displayName||'Scholar',role:admin?'admin':'member',at:Date.now()})
       .catch(err=>console.warn('[ESI typing]',err.code,err.message));
     typingRef.onDisconnect().remove().catch(err=>console.warn('[ESI typing disconnect]',err.code,err.message));
     if(typingTimer)clearTimeout(typingTimer);
@@ -222,13 +225,16 @@ function boot(){
   input.addEventListener('blur',stopTyping);
 
   function showTyping(snapshot){
-    const now=Date.now(),selfUid=(auth.currentUser&&auth.currentUser.uid)||'',names=[];
+    const now=Date.now(),selfUid=(auth.currentUser&&auth.currentUser.uid)||'',people=[];
     snapshot.forEach(child=>{
       const v=child.val()||{};
       const age=now-Number(v.at||0);
-      if(child.key!==selfUid&&v.name&&age>=0&&age<6000)names.push(String(v.name).trim());
+      if(child.key!==selfUid&&v.name&&age>=0&&age<6000){
+        const name=String(v.name).trim();
+        if(name)people.push((v.role==='admin'?'Admin · ':'')+name);
+      }
     });
-    const unique=[...new Set(names)].filter(Boolean);
+    const unique=[...new Set(people)];
     let label='';
     if(unique.length===1)label=unique[0]+' is typing…';
     else if(unique.length===2)label=unique[0]+' and '+unique[1]+' are typing…';
@@ -245,20 +251,22 @@ function boot(){
   if(window.auth)auth.onAuthStateChanged(updateComposer);
   updateComposer();
 
-  let sx=0,sy=0,sc=null;
+  let sx=0,sy=0,sc=null,swipePointerId=null;
   const feed=$('feedList');
   if(feed){
     feed.addEventListener('pointerdown',e=>{
-      if(!communityOpen)return;
+      if(!canPost()||e.button>0)return;
       const card=e.target.closest('.notif-card');
-      if(!card||e.target.closest('button,input,textarea,a'))return;
-      sx=e.clientX;sy=e.clientY;sc=card;
+      if(!card||e.target.closest('button,input,textarea,a,[data-action]'))return;
+      sx=e.clientX;sy=e.clientY;sc=card;swipePointerId=e.pointerId;
     },{passive:true});
-    feed.addEventListener('pointerup',e=>{
-      if(!sc)return;
+    // Track release on document so a swipe ending outside the card/feed still
+    // completes reliably on Android WebView and mobile browsers.
+    document.addEventListener('pointerup',e=>{
+      if(!sc||e.pointerId!==swipePointerId)return;
       const dx=e.clientX-sx,dy=e.clientY-sy,card=sc;
-      sc=null;
-      if(communityOpen&&dx>48&&Math.abs(dy)<65){
+      sc=null;swipePointerId=null;
+      if(canPost()&&dx>48&&Math.abs(dy)<65){
         const id=card.dataset.cardId,item=cache[id];
         if(item){
           setReply(item);
@@ -267,7 +275,9 @@ function boot(){
         }
       }
     },{passive:true});
-    feed.addEventListener('pointercancel',()=>{sc=null;},{passive:true});
+    document.addEventListener('pointercancel',e=>{
+      if(e.pointerId===swipePointerId){sc=null;swipePointerId=null;}
+    },{passive:true});
     const addQuotes=()=>{
       feed.querySelectorAll('.notif-card').forEach(card=>{
         const id=card.dataset.cardId,item=cache[id];
