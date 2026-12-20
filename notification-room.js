@@ -19,7 +19,7 @@ function boot(){
     #esiRoomText:focus{border-color:var(--blue-light)}
     #esiRoomAttach,#esiRoomSend{height:44px;min-width:44px;border:0;border-radius:50%;display:grid;place-items:center;font-size:20px}
     #esiRoomAttach{background:var(--card2);border:1px solid var(--border);color:var(--text)}
-    #esiRoomSend{min-width:48px;padding:0 15px;border-radius:23px;background:var(--orange);color:#201300;font-weight:800;font-size:18px}
+    #esiRoomSend{min-width:48px;padding:0 15px;border-radius:23px;background:var(--accent-color);color:var(--accent-contrast,#fff);font-weight:800;font-size:18px;transition:background .18s ease,color .18s ease}
     #esiRoomAttach:disabled,#esiRoomSend:disabled{opacity:.38}
     #esiRoomTools{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:760px;width:100%;margin:0 auto}
     #esiRoomTools.show{display:grid}
@@ -99,7 +99,8 @@ function boot(){
     replyText.textContent='';
   }
   function setReply(item){
-    if(!communityOpen || !item || !canPost()) return;
+    // Admins may tag/reply in either group mode. Members may do so only while open.
+    if(!item || !canPost()) return;
     replyTarget={
       id:item.id,
       authorName:item.authorName||'Scholar',
@@ -109,7 +110,13 @@ function boot(){
     replyBox.classList.add('show');
     window.ESI_REPLY_TARGET={id:replyTarget.id,authorName:replyTarget.authorName,text:replyTarget.text};
     input.value='@'+replyTarget.authorName+' ';
-    input.focus();
+    // Focus after the swipe event completes so Android opens the keyboard reliably.
+    requestAnimationFrame(()=>setTimeout(()=>{
+      if(!canPost()||!replyTarget)return;
+      input.focus({preventScroll:true});
+      const end=input.value.length;
+      try{input.setSelectionRange(end,end);}catch(_){}
+    },60));
   }
   function updateComposer(){
     const allowed=canPost();
@@ -248,26 +255,46 @@ function boot(){
   let sx=0,sy=0,sc=null;
   const feed=$('feedList');
   if(feed){
-    feed.addEventListener('pointerdown',e=>{
-      if(!communityOpen)return;
-      const card=e.target.closest('.notif-card');
-      if(!card||e.target.closest('button,input,textarea,a'))return;
-      sx=e.clientX;sy=e.clientY;sc=card;
-    },{passive:true});
-    feed.addEventListener('pointerup',e=>{
+    const beginSwipe=(target,x,y)=>{
+      if(!canPost())return;
+      const card=target&&target.closest?target.closest('.notif-card'):null;
+      if(!card||(target.closest&&target.closest('button,input,textarea,a,[contenteditable="true"]')))return;
+      sx=x;sy=y;sc=card;
+    };
+    const finishSwipe=(x,y)=>{
       if(!sc)return;
-      const dx=e.clientX-sx,dy=e.clientY-sy,card=sc;
+      const dx=x-sx,dy=y-sy,card=sc;
       sc=null;
-      if(communityOpen&&dx>48&&Math.abs(dy)<65){
+      // Right-swipe on a notification opens its WhatsApp-style reply/tag composer.
+      if(canPost()&&dx>42&&Math.abs(dy)<70){
         const id=card.dataset.cardId,item=cache[id];
         if(item){
           setReply(item);
           card.classList.add('esi-swipe-active');
-          setTimeout(()=>card.classList.remove('esi-swipe-active'),220);
+          setTimeout(()=>card.classList.remove('esi-swipe-active'),240);
         }
       }
+    };
+    // Pointer path for mouse/stylus; touch uses native touch events below so
+    // Android's scroll gesture handling cannot silently cancel the swipe.
+    feed.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='touch')return;
+      beginSwipe(e.target,e.clientX,e.clientY);
+    },{passive:true});
+    feed.addEventListener('pointerup',e=>{
+      if(e.pointerType==='touch')return;
+      finishSwipe(e.clientX,e.clientY);
     },{passive:true});
     feed.addEventListener('pointercancel',()=>{sc=null;},{passive:true});
+    feed.addEventListener('touchstart',e=>{
+      const t=e.changedTouches&&e.changedTouches[0];
+      if(t)beginSwipe(e.target,t.clientX,t.clientY);
+    },{passive:true});
+    feed.addEventListener('touchend',e=>{
+      const t=e.changedTouches&&e.changedTouches[0];
+      if(t)finishSwipe(t.clientX,t.clientY);
+    },{passive:true});
+    feed.addEventListener('touchcancel',()=>{sc=null;},{passive:true});
     const addQuotes=()=>{
       feed.querySelectorAll('.notif-card').forEach(card=>{
         const id=card.dataset.cardId,item=cache[id];
