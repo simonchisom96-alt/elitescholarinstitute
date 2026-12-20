@@ -79,7 +79,7 @@ function boot(){
     </div>
     <div id="esiRoomComposerRow">
       <button id="esiRoomAttach" type="button" aria-label="Open images, polls and quizzes" aria-expanded="false">📎</button>
-      <textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder=""></textarea>
+      <textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder="Enter message..."></textarea>
       <button id="esiRoomSend" type="button" aria-label="Send message">➤</button>
     </div>`;
   document.body.appendChild(composer);
@@ -141,7 +141,7 @@ function boot(){
     input.disabled=!allowed;
     sendBtn.disabled=!allowed;
     attachBtn.disabled=!allowed;
-    input.placeholder='';
+    input.placeholder='Enter message...';
     if(typeof window.ESI_ROOM_STATE_CHANGED==='function')window.ESI_ROOM_STATE_CHANGED(allowed,communityOpen===true);
   }
   window.ESI_UPDATE_ROOM_COMPOSER=updateComposer;
