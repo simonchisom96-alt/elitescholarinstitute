@@ -1074,7 +1074,11 @@ async function deleteNotif(id){
     if(!auth.currentUser || String(auth.currentUser.email||'').toLowerCase() !== String(ADMIN_EMAIL).toLowerCase()){
       throw new Error('Your Firebase admin session has expired. Sign in again and retry.');
     }
-    await auth.currentUser.getIdToken(true);
+    const tokenResult=await auth.currentUser.getIdTokenResult(true);
+    const tokenEmail=String((tokenResult.claims&&tokenResult.claims.email)||auth.currentUser.email||'').toLowerCase();
+    if(tokenEmail!==String(ADMIN_EMAIL).toLowerCase()){
+      throw new Error('This Firebase session is authenticated as '+(tokenEmail||'an account without an email claim')+', not '+ADMIN_EMAIL+'. Sign out and confirm the correct admin account.');
+    }
     const attachmentUrls=Array.isArray(cache[id].attachments)
       ? cache[id].attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||'')))
       : [];
@@ -1096,7 +1100,8 @@ async function deleteNotif(id){
     console.error('[ESI delete broadcast]', {code:e.code||'', message:e.message||String(e)});
     let message = e.message || String(e);
     if(e.code === 'PERMISSION_DENIED' || /permission_denied|permission denied/i.test(message)){
-      message = 'Firebase denied deletion of /notifications/'+id+'. Check that the signed-in Firebase account is admin@elitescholarinstitute.app and the published rules allow that email to delete notifications.';
+      const tokenEmail=String(auth.currentUser&&auth.currentUser.email||'not signed in');
+      message = 'Firebase rejected DELETE /notifications/'+id+'. The active Firebase account is '+tokenEmail+'. The live Realtime Database rules for project elite-notification must grant this exact email write permission at /notifications/$notifId. The repository rules already contain that admin condition; if this email matches, the rules currently published in Firebase Console are different or are attached to another database.';
     }
     toast('Delete failed: '+message,'orange');
   }finally{
@@ -1601,7 +1606,7 @@ async function refreshSettingsAdminSection(){
   if(!el)return;
   if(!isAdmin){
     if($('settingsAdminPw'))return;
-    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password" onkeydown="if(event.key===\'Enter\')trySettingsAdminLogin()"></div><button class="admin-control admin-full" onclick="trySettingsAdminLogin()"><strong>Unlock Admin Controls</strong><span>Only the ESI administrator can manage group access and announcements.</span></button><p class="admin-hint">Admin access locks again when this page is refreshed.</p>';
+    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password"></div><button type="button" class="admin-control admin-full admin-confirm-btn" onclick="trySettingsAdminLogin()"><strong>Confirm Password & Unlock</strong><span>Tap here after entering the administrator password.</span></button><p class="admin-hint">Admin access locks again when this page is refreshed.</p>';
     return;
   }
   el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Administrator unlocked on this device</strong><span>Group is currently '+(communityOpen?'OPEN':'LOCKED')+'. This shared state survives refreshes for everyone.</span></div></div><div class="settings-row"><span><strong>Open Group</strong><br><small>When off, only authenticated admins can send. Members cannot post or reply. This setting is saved for everyone.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Lock Admin Controls</strong><span>End admin access on this device without changing the group setting.</span></button></div>';
