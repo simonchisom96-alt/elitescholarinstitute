@@ -804,7 +804,7 @@ function renderCard(it){
             mark = ' ✗ (Your Answer)';
           }
         }
-        return `<div class="${optClass}" ${hasAnswered ? '' : 'data-action="quiz-ans"'} data-id="${it.id}" data-opt="${idx}" style="${hasAnswered ? 'pointer-events: none; opacity: 0.9;' : ''}">            
+        return `<div class="${optClass}" ${hasAnswered||!canWriteCommunity ? '' : 'data-action="quiz-ans"'} data-id="${it.id}" data-opt="${idx}" style="${hasAnswered||!canWriteCommunity ? 'pointer-events: none; opacity: 0.72;' : ''}">            
           <span>${String.fromCharCode(65+idx)}. ${esc(opt)}${mark}</span>
         </div>`;
       }).join('') +
@@ -832,7 +832,7 @@ function renderCard(it){
   const reactionChips = Object.keys(counts).map(e => {
     const reactedNamesStr = (namesMap[e] || []).map(n => n.mine ? `${esc(n.text)} (you)` : esc(n.text)).join(' · ');
     const namesTooltipHtml = canSeeMemberActivity ? `<div class="reaction-names-tooltip">Reacted by: ${reactedNamesStr || 'No names available'}</div>` : '';
-    return `<button class="reaction-chip ${myReaction===e?'mine':''}" data-action="react" data-id="${it.id}" data-emoji="${e}" aria-label="${e}, ${counts[e]} reactions">
+    return `<button class="reaction-chip ${myReaction===e?'mine':''}" ${canWriteCommunity?`data-action="react" data-id="${it.id}" data-emoji="${e}"`:'disabled'} aria-label="${e}, ${counts[e]} reactions">
       ${e} ${counts[e]}${namesTooltipHtml}
     </button>`;
   }).join('');
@@ -842,7 +842,7 @@ function renderCard(it){
     return `<span style="white-space:normal"><strong>${e}</strong> ${shown}${list.length>5?` +${list.length-5} more`:''}</span>`;
   }).join(' <span aria-hidden="true">·</span> ') : '';
 
-  const emojiPickerBtns = ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}">${e}</button>`).join('');
+  const emojiPickerBtns = canWriteCommunity?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}">${e}</button>`).join(''):'';
 
   // WhatsApp-style responses
   const responses = it.responses || {};
@@ -852,15 +852,15 @@ function renderCard(it){
     return `<div class="response-item">
       <div class="response-author">${esc(r.authorName)}${r.deviceId===deviceId?' (you)':''} ${r.replyTo ? '↩ replied to '+esc(r.replyTo) : ''}</div>
       <div class="response-text">${esc(r.text)}</div>
-      <button class="tool-btn" style="margin-top:4px" onclick="replyToResponse('${it.id}','${esc(r.authorName)}')">💬 Reply to this</button>
+      ${canWriteCommunity?`<button class="tool-btn" style="margin-top:4px" onclick="replyToResponse('${it.id}','${esc(r.authorName)}')">💬 Reply to this</button>`:''}
     </div>`;
   }).join('');
 
   const responsesSectionHtml = `<div class="responses-section">
     <div class="response-list">${responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>'}</div>
     <div class="response-reply-bar">
-      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="Type a response..." onkeydown="if(event.key==='Enter')sendResponse('${it.id}')">
-      <button class="response-send-btn" onclick="sendResponse('${it.id}')">Send</button>
+      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canWriteCommunity?'Type a response...':'Group is locked'}" ${canWriteCommunity?'':'disabled'} onkeydown="if(event.key==='Enter')sendResponse('${it.id}')">
+      <button class="response-send-btn" ${canWriteCommunity?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
     </div>
   </div>`;
 
@@ -1002,7 +1002,7 @@ document.addEventListener('click', e=>{
 
 function communityWriteAllowed(){return !!(communityOpen||isAdmin||isCurrentEsiAdmin());}
 function vote(notifId, optIdx){
-  if(!communityWriteAllowed()){toast('The community is locked. Members cannot vote right now.','orange');return;}
+  if(!communityWriteAllowed())return;
   const it = cache[notifId];
   if(!it || !it.poll) return;
   const isMultiple = !!effectivePostData(it).poll.allowMultiple;
@@ -1029,7 +1029,7 @@ function vote(notifId, optIdx){
 }
 
 function answerQuiz(notifId, optIdx){
-  if(!communityWriteAllowed()){toast('The community is locked. Members cannot answer right now.','orange');return;}
+  if(!communityWriteAllowed())return;
   const myName = displayName || ('Scholar'+deviceId.slice(-4));
   getUid().then(uid => {
     db.ref(`notifications/${notifId}/quiz/votes/${uid}`)
@@ -1079,7 +1079,7 @@ function openViewsViewer(itemId){
 function closeViewsViewer(){ $('viewsViewerModal').classList.remove('show'); }
 
 function toggleReaction(notifId, emoji){
-  if(!communityWriteAllowed()){toast('The community is locked.','orange');return;}
+  if(!communityWriteAllowed())return;
   getUid().then(uid => {
     const path = `notifications/${notifId}/reactions/${uid}`;
     const currentObj = cache[notifId] && cache[notifId].reactions && cache[notifId].reactions[uid];
@@ -1095,7 +1095,7 @@ function toggleReaction(notifId, emoji){
 }
 
 function sendResponse(notifId){
-  if(!communityWriteAllowed()){toast('The community is locked. Members cannot reply right now.','orange');return;}
+  if(!communityWriteAllowed())return;
   const inputEl = $(`respInput-${notifId}`);
   if(!inputEl) return;
   const text = inputEl.value.trim();
@@ -1176,8 +1176,8 @@ async function deleteNotif(id){
     await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
   }catch(error){
     deletedNotificationIds.delete(String(id));console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
-    if(String(error.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||''))toast('This deletion is not authorised by the live Firebase rules.','orange');
-    else toast('Could not confirm deletion. Check the connection and try again.','orange');
+    if(String(error.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||''))console.warn('[ESI delete] Firebase rejected the delete; verify the published database rules and owner UID.');
+    toast('Could not delete this post right now. Please try again.','orange');
   }finally{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='🗑️ Delete';}}
 }
 function removeNotificationFromLocalCache(id){
@@ -1198,25 +1198,29 @@ let editingOwnMessage=false,editingNotificationType='message';
 function canEditOwnMessage(it){return !!(it&&it.uid&&myUid()===it.uid);}
 function editEsc(v){return esc(v==null?'':String(v));}
 function editField(label,id,value,area=false){return '<div class="field"><label>'+editEsc(label)+'</label>'+(area?'<textarea id="'+id+'">'+editEsc(value)+'</textarea>':'<input id="'+id+'" type="text" value="'+editEsc(value)+'">')+'</div>';}
-function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field"><label>Options</label><div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row" data-edit-row><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'">'+(quiz?'<select class="edit-correct-select"><option value="wrong" '+(i===Number(correctIndex)?'':'selected')+'>Wrong</option><option value="correct" '+(i===Number(correctIndex)?'selected':'')+'>Correct</option></select>':'')+'<button type="button" class="opt-remove" onclick="this.parentElement.remove()">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
-function addEditOption(){const wrap=$('editOptionsContainer');if(!wrap||wrap.children.length>=6){toast('Maximum 6 options','orange');return;}const row=document.createElement('div');row.className='poll-opt-row';row.setAttribute('data-edit-row','');const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(wrap.children.length+1);row.appendChild(input);if(editingNotificationType==='quiz'){const sel=document.createElement('select');sel.className='edit-correct-select';sel.innerHTML='<option value="wrong" selected>Wrong</option><option value="correct">Correct</option>';row.appendChild(sel);}const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.textContent='✕';rm.onclick=()=>row.remove();row.appendChild(rm);wrap.appendChild(row);}
-function openEditModal(id){const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
-function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editingOwnMessage=false;editingNotificationType='message';}
+function editFormMessage(message){const el=$('editValidationMessage');if(!el)return;el.textContent=message||'';el.style.display=message?'block':'none';}
+function editCorrectControl(index,correct){return '<label class="edit-correct-wrap"><span>Answer key</span><select class="edit-correct-select" aria-label="Is option '+(index+1)+' the correct answer?"><option value="wrong" '+(correct?'':'selected')+'>Not correct</option><option value="correct" '+(correct?'selected':'')+'>✓ Correct answer</option></select></label>';}
+function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field edit-options-field"><label>Options</label>'+(quiz?'<p class="edit-help">Choose “Correct answer” on exactly one option.</p>':'')+'<div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row edit-option-row" data-edit-row><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'" aria-label="Option '+(i+1)+' text">'+(quiz?editCorrectControl(i,i===Number(correctIndex)):'')+'<button type="button" class="opt-remove" aria-label="Remove option '+(i+1)+'" onclick="this.parentElement.remove();editFormMessage(\'\')">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
+function addEditOption(){const wrap=$('editOptionsContainer');if(!wrap)return;if(wrap.children.length>=6){editFormMessage('A poll or quiz can have at most 6 options.');return;}const index=wrap.children.length,row=document.createElement('div');row.className='poll-opt-row edit-option-row';row.setAttribute('data-edit-row','');const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(index+1);input.setAttribute('aria-label','Option '+(index+1)+' text');row.appendChild(input);if(editingNotificationType==='quiz'){const holder=document.createElement('label');holder.className='edit-correct-wrap';const label=document.createElement('span');label.textContent='Answer key';const sel=document.createElement('select');sel.className='edit-correct-select';sel.setAttribute('aria-label','Is option '+(index+1)+' the correct answer?');sel.innerHTML='<option value="wrong" selected>Not correct</option><option value="correct">✓ Correct answer</option>';holder.append(label,sel);row.appendChild(holder);}const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.setAttribute('aria-label','Remove option '+(index+1));rm.textContent='✕';rm.onclick=()=>{row.remove();editFormMessage('');};row.appendChild(rm);wrap.appendChild(row);editFormMessage('');}
+function openEditModal(id){const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label class="edit-multiple-wrap"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
+function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}editingOwnMessage=false;editingNotificationType='message';}
 async function saveEditedNotification(){
   const id=$('editNotifId').value,it=cache[id];
   if(!id||!it)return;
   const admin=isAdmin||isCurrentEsiAdmin(),own=editingOwnMessage;
   if(!admin&&!own)return;
   if(own&&!communityWriteAllowed())return;
-  const uid=myUid(),overlay={editedAt:firebase.database.ServerValue.TIMESTAMP},payload={edited:true};
+  const uid=myUid(),saveButton=$('editModal').querySelector('.btn-send');
+  if(saveButton){if(saveButton.disabled)return;saveButton.disabled=true;saveButton.textContent='Saving…';}
+  editFormMessage('');
+  const overlay={editedAt:firebase.database.ServerValue.TIMESTAMP},payload={edited:true};
   try{
     if(editingNotificationType==='poll'||editingNotificationType==='quiz'){
       const question=$('editQuestion').value.trim();
       const rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]'));
       const options=rows.map(row=>row.querySelector('.edit-option-input').value.trim());
-      // Keep option indexes stable: blank rows are rejected, never silently removed.
       if(!question||rows.length<2||rows.length>6||options.some(option=>!option)){
-        toast('Enter a question and complete all 2–6 options.','orange');return;
+        editFormMessage('Enter the question and complete every option. Use 2–6 options.');return;
       }
       if(editingNotificationType==='poll'){
         const data={question,options,allowMultiple:$('editAllowMultiple').checked};
@@ -1224,41 +1228,40 @@ async function saveEditedNotification(){
         else{payload['poll/question']=question;payload['poll/options']=options;payload['poll/allowMultiple']=data.allowMultiple;}
       }else{
         const correctRows=rows.filter(row=>row.querySelector('.edit-correct-select')&&row.querySelector('.edit-correct-select').value==='correct');
-        if(correctRows.length!==1){toast('Mark exactly one correct answer.','orange');return;}
+        if(correctRows.length!==1){editFormMessage('Choose exactly one option as the correct answer.');return;}
         const correctIndex=rows.indexOf(correctRows[0]),explanation=$('editExplanation').value.trim();
-        if(!explanation){toast('Add an explanation for the quiz.','orange');return;}
+        if(!explanation){editFormMessage('Add an explanation for the correct answer.');return;}
         const data={question,options,correctIndex,explanation};
         if(own)overlay.quiz=data;
         else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;}
       }
     }else{
       const text=$('editTextContent').value.trim();
-      if(!text){toast('Enter the updated text or caption.','orange');return;}
+      if(!text){editFormMessage('Enter the updated text or image caption.');return;}
       if(own)overlay.text=text;else payload.text=text;
     }
+    const recordRef=db.ref('notifications/'+id);
     if(own){
       if(!uid||!canEditOwnMessage(it))return;
-      // This shared owner-edit record is read by every client, so the existing post
-      // updates in place for everyone instead of creating a duplicate notification.
-      await db.ref('notifications/'+id+'/memberEdits/'+uid).set(overlay);
-      it.memberEdits=it.memberEdits||{};
-      it.memberEdits[uid]={...overlay,editedAt:Date.now()};
+      // Update the existing post's shared owner-edit overlay; do not create a duplicate post.
+      await recordRef.child('memberEdits').child(uid).set(overlay);
     }else{
       if(!admin)return;
-      await db.ref('notifications/'+id).update(payload);
-      Object.assign(it,payload);
+      await recordRef.update(payload);
     }
+    const latest=await recordRef.once('value');
+    if(!latest.exists()){delete cache[id];closeEditModal();renderFeed();return;}
+    cache[id]={...latest.val(),id};
     closeEditModal();
     renderFeed();
   }catch(e){
-    console.error('[ESI edit notification]',e);
-    if(String(e.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied|not authorized/i.test(e.message||'')){
-      console.warn('[ESI edit] Firebase rules rejected this edit; no access warning shown to members.');
-      return;
-    }
-    toast('Could not save the edit. Check your connection and try again.','orange');
+    console.error('[ESI edit notification]',{code:e.code||'',message:e.message||String(e)});
+    editFormMessage('Could not save the changes right now. Check your connection and try again.');
+  }finally{
+    if(saveButton&&saveButton.isConnected){saveButton.disabled=false;saveButton.textContent='Save Changes';}
   }
 }
+
 document.addEventListener('DOMContentLoaded', ()=>{
   const feedEl = document.getElementById('feedList');
   feedEl.addEventListener('click', e=>{
