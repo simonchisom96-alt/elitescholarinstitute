@@ -1130,13 +1130,15 @@ function toggleSavePost(id){
 function copyCardText(id){
   const it = cache[id];
   if(!it) return;
-  const txt = it.text || (it.poll && it.poll.question) || (it.quiz && it.quiz.question) || 'Notification';
+  const post=effectivePostData(it);
+  const txt = post.text || (post.poll && post.poll.question) || (post.quiz && post.quiz.question) || 'Notification';
   navigator.clipboard.writeText(txt).then(()=>toast('Copied to clipboard ✓', 'blue'));
 }
 function shareCard(id){
   const it = cache[id];
   if(!it) return;
-  const txt = it.text || (it.poll && it.poll.question) || (it.quiz && it.quiz.question) || 'Elite Scholar Institute Notification';
+  const post=effectivePostData(it);
+  const txt = post.text || (post.poll && post.poll.question) || (post.quiz && post.quiz.question) || 'Elite Scholar Institute Notification';
   if(navigator.share){
     navigator.share({ title: 'Elite Scholar Institute', text: txt, url: window.location.href }).catch(()=>{});
   } else {
