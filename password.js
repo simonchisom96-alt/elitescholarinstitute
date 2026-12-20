@@ -1036,32 +1036,6 @@ function copyCardText(id){
   const txt = it.text || (it.poll && it.poll.question) || (it.quiz && it.quiz.question) || 'Notification';
   navigator.clipboard.writeText(txt).then(()=>toast('Copied to clipboard ✓', 'blue'));
 }
-async function shareAttachment(url,filename){
-  if(!/^https:\/\//i.test(String(url||'')))return;
-  const title=filename||'ESI attachment';
-  try{
-    if(navigator.share) await navigator.share({title,text:title,url});
-    else if(navigator.clipboard){await navigator.clipboard.writeText(url);toast('File link copied ✓','blue');}
-    else window.open(url,'_blank','noopener');
-  }catch(error){if(error&&error.name!=='AbortError')toast('Could not share this file.','orange');}
-}
-async function deleteAttachment(id,index){
-  if(!isAdmin){toast('Only an ESI admin can delete an attachment.','orange');return;}
-  const item=cache[id];
-  if(!item||!Array.isArray(item.attachments)||!Number.isInteger(index)||!item.attachments[index])return;
-  if(!confirm('Remove this PDF/video from the announcement for everyone?'))return;
-  const removed=item.attachments[index];
-  const next=item.attachments.filter((_,i)=>i!==index);
-  try{
-    await db.ref('notifications/'+id).update({attachments:next});
-    item.attachments=next;
-    try{
-      if(removed.url && storage.refFromURL) await storage.refFromURL(removed.url).delete();
-    }catch(storageError){console.warn('[ESI attachment cleanup]',storageError);}
-    renderFeed();
-    toast('Attachment removed from the announcement ✓','blue');
-  }catch(error){toast('Could not remove attachment: '+(error.message||String(error)),'orange');}
-}
 function shareCard(id){
   const it = cache[id];
   if(!it) return;
@@ -1420,6 +1394,17 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
 async function fileToBase64Payload(file){
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read '+file.name));reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');if(comma<0)return reject(new Error('Invalid file data: '+file.name));resolve({filename:file.name,mimeType:file.type||'application/octet-stream',contentBase64:value.slice(comma+1)});};reader.readAsDataURL(file);});
 }
+async function sendMessage(){
+  const field=$('composeText');
+  const text=field?field.value.trim():'';
+  if(!text){toast('Write a message first.','orange');return;}
+  const button=document.querySelector('#composeSection-message .btn-send');
+  if(button){button.disabled=true;button.textContent='Sending…';}
+  try{
+    await pushNotif({type:'message',text,priority:($('composePriority')&&$('composePriority').value)||'normal',pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
+  }finally{if(button){button.disabled=false;button.textContent='Broadcast Message';}}
+}
+
 async function sendImage(){
   const caption=$('composeImgCaption').value.trim();
   const priority=$('composeImgPriority').value;
