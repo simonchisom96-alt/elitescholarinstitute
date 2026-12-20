@@ -50,10 +50,10 @@ auth.onAuthStateChanged(user => {
 });
 // Do not retain an administrator sign-in across page reloads. Community
 // visibility is stored separately in Realtime Database and is not reset here.
-const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.NONE).catch(err=>{
-  console.warn('[ESI auth persistence]',err.code||err.message);
-});
-authPersistenceReady.then(()=>auth.signInAnonymously()).catch(err=>{
+const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.NONE).then(()=>{
+  const current=auth.currentUser;
+  return current&&current.email===ADMIN_EMAIL?auth.signOut():null;
+}).then(()=>auth.signInAnonymously()).catch(err=>{
   console.error('[firebase-config] anonymous sign-in failed',err.code,err.message);
   toast('Sign-in error: '+err.code,'orange');
 });
@@ -1169,8 +1169,6 @@ document.addEventListener('DOMContentLoaded', ()=>{
     else if(action==='save') toggleSavePost(id);
     else if(action==='copy') copyCardText(id);
     else if(action==='share') shareCard(id);
-    else if(action==='share-attachment') shareAttachment(target.dataset.url,target.dataset.filename);
-    else if(action==='delete-attachment') deleteAttachment(id,parseInt(target.dataset.index,10));
     else if(action==='lightbox') openLightbox(target.dataset.url);
   });
 
@@ -1422,145 +1420,6 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
 async function fileToBase64Payload(file){
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read '+file.name));reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');if(comma<0)return reject(new Error('Invalid file data: '+file.name));resolve({filename:file.name,mimeType:file.type||'application/octet-stream',contentBase64:value.slice(comma+1)});};reader.readAsDataURL(file);});
 }
-const ESI_ANNOUNCEMENT_MAX_BYTES=2*1024*1024;
-async function compressPdfAnnouncement(file){
-  if(!file || file.size<=ESI_ANNOUNCEMENT_MAX_BYTES) return file;
-  if(!window.PDFLib) throw new Error('The PDF optimiser is still loading. Refresh the page and try again.');
-  try{
-    const doc=await window.PDFLib.PDFDocument.load(await file.arrayBuffer(),{ignoreEncryption:false});
-    const bytes=await doc.save({useObjectStreams:true,addDefaultPage:false});
-    // PDF re-serialisation preserves page content; retain only a smaller result.
-    if(bytes.byteLength>=file.size) return file;
-    return new File([bytes],file.name,{type:'application/pdf',lastModified:Date.now()});
-  }catch(error){
-    console.warn('[ESI PDF compression] optimisation failed:',error);
-    throw new Error('This PDF could not be safely optimised. No file was uploaded.');
-  }
-}
-async function compressVideoAnnouncement(file){
-  if(!file || file.size<=ESI_ANNOUNCEMENT_MAX_BYTES) return file;
-  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return file;
-  const sourceUrl=URL.createObjectURL(file);
-  let video,canvas,ctx,sourceStream,canvasStream,recorder,rafId=0;
-  try{
-    video=document.createElement('video');
-    video.muted=true;video.playsInline=true;video.preload='metadata';video.src=sourceUrl;
-    await new Promise((resolve,reject)=>{
-      video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error('Could not read the selected video.'));
-    });
-    if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>900) return file;
-    const maxW=854,maxH=480,scale=Math.min(1,maxW/video.videoWidth,maxH/video.videoHeight);
-    canvas=document.createElement('canvas');
-    canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
-    canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
-    ctx=canvas.getContext('2d',{alpha:false});
-    if(!ctx)return file;
-    canvasStream=canvas.captureStream(24);
-    try{sourceStream=video.captureStream?video.captureStream():video.mozCaptureStream?video.mozCaptureStream():null;}catch(_){}
-    if(sourceStream) sourceStream.getAudioTracks().forEach(track=>canvasStream.addTrack(track));
-    const supported=['video/webm;codecs=vp8,opus','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
-    if(!supported)return file;
-    const duration=Math.max(1,video.duration);
-    const videoBits=Math.max(160000,Math.min(900000,Math.floor((ESI_ANNOUNCEMENT_MAX_BYTES*8*0.86/duration)-48000)));
-    recorder=new MediaRecorder(canvasStream,{mimeType:supported,videoBitsPerSecond:videoBits,audioBitsPerSecond:48000});
-    const chunks=[];
-    const recorded=new Promise((resolve,reject)=>{
-      recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-      recorder.onerror=()=>reject(new Error('Video compression failed.'));
-      recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||'video/webm'}));
-    });
-    const draw=()=>{
-      if(video.ended||video.paused)return;
-      ctx.drawImage(video,0,0,canvas.width,canvas.height);
-      rafId=requestAnimationFrame(draw);
-    };
-    await video.play();
-    recorder.start(500);
-    draw();
-    await new Promise(resolve=>{video.onended=resolve;});
-    if(recorder.state!=='inactive')recorder.stop();
-    const blob=await recorded;
-    if(blob.size>=file.size)return file;
-    const name=file.name.replace(/\.[^.]+$/,'')+'.webm';
-    return new File([blob],name,{type:'video/webm',lastModified:Date.now()});
-  }catch(error){
-    console.warn('[ESI video compression] keeping original file:',error);
-    try{if(recorder&&recorder.state!=='inactive')recorder.stop();}catch(_){}
-    return file;
-  }finally{
-    if(rafId)cancelAnimationFrame(rafId);
-    if(sourceStream)sourceStream.getTracks().forEach(track=>track.stop());
-    if(canvasStream)canvasStream.getTracks().forEach(track=>track.stop());
-    if(video){video.pause();video.removeAttribute('src');video.load();}
-    URL.revokeObjectURL(sourceUrl);
-  }
-}
-async function prepareAnnouncementFile(file,kind){
-  if(!file)return null;
-  let prepared=kind==='pdf'?await compressPdfAnnouncement(file):await compressVideoAnnouncement(file);
-  validateAnnouncementFile(prepared,kind);
-  return prepared;
-}
-function validateAnnouncementFile(file,kind){
-  if(!file)return;
-  if(!file.size)throw new Error(file.name+' is empty.');
-  if(file.size>ESI_ANNOUNCEMENT_MAX_BYTES)throw new Error((kind==='pdf'?'PDF':'Video')+' is still larger than 2 MB after compression. This file was rejected before upload.');
-  const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|m4v|3gp|ogv)$/i.test(file.name));
-  if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
-}
-function updateMessageUploadProgress(tracker,label){
-  const wrap=$('messageUploadProgressWrap'),bar=$('messageUploadProgressBar'),caption=$('messageUploadProgressLabel');
-  if(!wrap||!bar||!caption)return;
-  wrap.style.display='block';
-  const sent=Object.values(tracker.transferred).reduce((sum,value)=>sum+value,0);
-  const pct=tracker.totalBytes?Math.min(100,Math.floor(sent/tracker.totalBytes*100)):100;
-  const isPublishing=/publishing|gmail|sending/i.test(String(label||''));
-  const isPreparing=/preparing/i.test(String(label||''));
-  const progressText=isPublishing?'Sending announcement to Gmail…':(isPreparing?'Preparing secure upload…':'Uploading '+pct+'%');
-  bar.style.width=pct+'%';
-  bar.setAttribute('aria-valuemin','0');
-  bar.setAttribute('aria-valuemax','100');
-  bar.setAttribute('aria-valuenow',String(pct));
-  bar.setAttribute('role','progressbar');
-  caption.textContent=label||progressText;
-  const sendButton=document.querySelector('#composeSection-message .btn-send');
-  if(sendButton&&sendButton.disabled)sendButton.textContent=isPublishing?'Sending to Gmail…':(isPreparing?'Preparing upload…':'Uploading '+pct+'%…');
-}
-async function uploadAnnouncementFile(file,kind,tracker){
-  if(!file)return null;
-  validateAnnouncementFile(file,kind);
-  const videoTypes=['video/mp4','video/webm','video/quicktime','video/3gpp','video/ogg'];
-  const ext=(file.name.split('.').pop()||'').toLowerCase();
-  const fallbackVideoType=ext==='webm'?'video/webm':(ext==='mov'?'video/quicktime':(ext==='3gp'?'video/3gpp':(ext==='ogv'?'video/ogg':'video/mp4')));
-  const mimeType=kind==='pdf'?'application/pdf':(videoTypes.includes(file.type)?file.type:fallbackVideoType);
-  const folder=kind==='pdf'?'pdf':'video';
-  const safeName=file.name.replace(/[^a-z0-9._-]/gi,'_');
-  const uid=auth.currentUser&&auth.currentUser.uid;
-  if(!uid)throw new Error('Secure sign-in is not ready. Please retry the upload.');
-  const path='esi-announcement-attachments/'+uid+'/'+folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'-'+safeName;
-  const task=storage.ref(path).put(file,{contentType:mimeType,cacheControl:'public,max-age=31536000'});
-  const url=await new Promise((resolve,reject)=>{
-    task.on(firebase.storage.TaskEvent.STATE_CHANGED,snapshot=>{
-      tracker.transferred[kind]=snapshot.bytesTransferred||0;
-      const sent=Object.values(tracker.transferred).reduce((sum,value)=>sum+value,0);
-      const pct=tracker.totalBytes?Math.min(100,Math.floor(sent/tracker.totalBytes*100)):100;
-      updateMessageUploadProgress(tracker,'Uploading '+(kind==='pdf'?'PDF':'video')+' — '+pct+'%');
-    },reject,async()=>{
-      try{
-        tracker.transferred[kind]=file.size;
-        updateMessageUploadProgress(tracker,'Uploading files — 100%');
-        const downloadUrl=await task.snapshot.ref.getDownloadURL();
-        if(!/^https:\/\//i.test(downloadUrl))throw new Error('ESI Storage did not return a secure file link.');
-        resolve(downloadUrl);
-      }catch(error){reject(error);}
-    });
-  });
-  // Avoid building a second base64 copy in the browser while Gmail automation is deferred.
-  const emailFile=window.ESI_EMAIL_AUTOMATION_ENABLED===true
-    ? await fileToBase64Payload(new File([file],file.name,{type:mimeType}))
-    : null;
-  return {emailFile,publicFile:{filename:file.name,mimeType,url,size:file.size,caption:''}};
-}
 async function sendImage(){
   const caption=$('composeImgCaption').value.trim();
   const priority=$('composeImgPriority').value;
@@ -1746,7 +1605,7 @@ async function refreshSettingsAdminSection(){
     el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><button class="admin-control admin-full" onclick="closeSettings();openAdminLogin()"><strong>Unlock Admin Dashboard</strong><span>Sign in with the ESI administrator account to publish announcements.</span></button>';
     return;
   }
-  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Open Group</strong><br><small>Members can send messages, photos, PDFs, videos, polls and quizzes. This setting stays saved after refresh.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
+  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Open Group</strong><br><small>Members can send messages, photos, polls and quizzes. This setting stays saved after refresh.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
 }
 function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');}
 function closeSettings(){$('settingsModal').classList.remove('show');}
