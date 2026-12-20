@@ -3585,36 +3585,38 @@ async function end(){
     let totalOps=total; // total questions answered this session
     let confIdx=((correct+1)/(total+2)).toFixed(2); // same Wilson-style formula as the live in-quiz metric, settled on the final tally
 
-    if(mode!=='free' && !IS_REDO){
+    // Never hold the result screen behind sign-in. A signed-in ESI account may
+    // save history/performance; anonymous practice still gets its full result,
+    // but is deliberately not written to any account history or leaderboard.
+    const hasNamedAccount=!!(auth.currentUser && !auth.currentUser.isAnonymous);
+    if(hasNamedAccount && mode!=='free' && !IS_REDO){
         updateGlobalLB(perc,avgSec,totalOps).catch(error=>
             console.warn('[Single Player] leaderboard update deferred:',error)
         );
     }
 
-    let store=getStore();if(!store[mode])store[mode]=[];
-    let rec={date:new Date().toLocaleDateString()+' '+new Date().toLocaleTimeString(),score:perc,correct,total,mode,avgTime:avgSec};
-    store[mode].push(rec);if(store[mode].length>20)store[mode].shift();saveStore(store);
-    try{
-        let key=QS_KEY_PREFIX+mode;
-        let hist=JSON.parse(localStorage.getItem(key)||'[]');
-        hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
-        if(hist.length>20)hist.shift();
-        localStorage.setItem(key,JSON.stringify(hist));
-        // Explicitly flush the completed quiz record after both performance
-        // summary and detailed question history have been written. The account
-        // layer also watches storage writes; this is the reliable completion
-        // checkpoint for a second phone/browser restore.
-        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            try{
-                const syncPromise=window.ESIAccount.syncSinglePlayerData();
-                if(syncPromise&&typeof syncPromise.catch==='function')syncPromise.catch(error=>
-                    console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error)
-                );
-            }catch(error){
-                console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error);
-            }
-        }
-    }catch(e){}
+    if(hasNamedAccount){
+      let store=getStore();if(!store[mode])store[mode]=[];
+      let rec={date:new Date().toLocaleDateString()+' '+new Date().toLocaleTimeString(),score:perc,correct,total,mode,avgTime:avgSec};
+      store[mode].push(rec);if(store[mode].length>20)store[mode].shift();saveStore(store);
+      try{
+          let key=QS_KEY_PREFIX+mode;
+          let hist=JSON.parse(localStorage.getItem(key)||'[]');
+          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
+          if(hist.length>20)hist.shift();
+          localStorage.setItem(key,JSON.stringify(hist));
+          if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+              try{
+                  const syncPromise=window.ESIAccount.syncSinglePlayerData();
+                  if(syncPromise&&typeof syncPromise.catch==='function')syncPromise.catch(error=>
+                      console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error)
+                  );
+              }catch(error){
+                  console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error);
+              }
+          }
+      }catch(e){}
+    }
 
     // Snapshot everything the Share Result card needs right now, while sel/mode/curDiff
     // still describe THIS session — Retake/New Quiz can change them a moment later.
