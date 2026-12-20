@@ -17,7 +17,7 @@ const APP_SHELL = [
   '/ulp.html', '/picture.html', '/motivation4.html', '/unn.html', '/physicsp.html',
   '/chemp.html', '/crsp.html', '/englishp.html', '/literaturep.html', '/mathematicsp.html',
   '/governmentp.html', '/economicsp.html', '/accountingp.html', '/oau.html',
-  '/notification.html', '/abu.html', '/futa.html', '/unilorin.html', '/unizik.html',
+  '/notification.html', '/notification-room.js', '/abu.html', '/futa.html', '/unilorin.html', '/unizik.html',
   '/password.js', '/credit.html', '/timetable1.jpg', '/timetable2.jpg', '/quiz1.html',
   '/quiz.html', '/video.mp4', '/firebase-config.js', '/multiplayer.js', '/multiplayer-core.js', '/singleplay.js', '/esi-account.js', '/esi-question-validator.js'
 ];
