@@ -770,7 +770,7 @@ function renderCard(it){
     const isMultiple = !!it.poll.allowMultiple;
     const pollImg = it.poll.imageUrl ? `<img class="card-img" src="${esc(it.poll.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.poll.imageUrl)}" data-action="lightbox" data-url="${esc(it.poll.imageUrl)}" alt="poll image">` : '';
     
-    bodyHtml = pollImg + `<div class="poll-q" style="margin-top:${pollImg?'8px':'0'}">${esc(it.poll.question)}</div>` +
+    bodyHtml = pollImg + `<div class="poll-q" style="margin-top:${pollImg?'8px':'0'}">${esc(messageText||it.poll.question)}</div>` +
       it.poll.options.map((opt,idx)=>{
         const count = voterEntries.filter(e=>e.choices.includes(idx)).length;
         const pct = total>0 ? Math.round(count/total*100) : 0;
@@ -788,7 +788,7 @@ function renderCard(it){
     const hasAnswered = myQuizAns !== undefined;
     const quizImg = it.quiz.imageUrl ? `<img class="card-img" src="${esc(it.quiz.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.quiz.imageUrl)}" data-action="lightbox" data-url="${esc(it.quiz.imageUrl)}" alt="quiz image">` : '';
 
-    bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(it.quiz.question)}</div>` +
+    bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(messageText||it.quiz.question)}</div>` +
       it.quiz.options.map((opt, idx) => {
         let optClass = 'quiz-opt';
         let mark = '';
@@ -867,7 +867,7 @@ function renderCard(it){
   const viewsHtml = isAdmin ? `<div class="card-views-counter" style="cursor:pointer" onclick="openViewsViewer('${it.id}')">${viewCount} 👁️ Views, Click to see viewers</div>` : '';
 
   const adminMode=isAdmin||isCurrentEsiAdmin();
-  const ownMessage=it.type==='message'&&it.uid&&myUid()===it.uid;
+  const ownMessage=it.uid&&myUid()===it.uid;
   const adminRow = adminMode ? `<div class="admin-row">
       <button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>
       <button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button>
@@ -1149,7 +1149,7 @@ function shareCard(id){
 }
 async function deleteNotif(id){
   const it=cache[id],user=auth.currentUser,adminMode=isAdmin||isCurrentEsiAdmin();
-  const ownMessage=!!(it&&it.type==='message'&&user&&it.uid===user.uid);
+  const ownMessage=!!(it&&user&&it.uid===user.uid);
   if(!adminMode&&!ownMessage){toast('You can only delete your own message.','orange');return;}
   if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
   if(!confirm(adminMode?'Delete this notification for everyone?':'Delete your message for everyone?'))return;
@@ -1188,7 +1188,7 @@ function togglePin(id){
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
 let editingOwnMessage=false;
-function canEditOwnMessage(it){return !!(it && it.type==='message' && it.uid && myUid()===it.uid);}
+function canEditOwnMessage(it){return !!(it && it.uid && myUid()===it.uid);}
 function openEditModal(id){
   const it=cache[id];if(!it)return;
   const admin=isAdmin||isCurrentEsiAdmin();
