@@ -8425,16 +8425,23 @@ function replayMPQuizSolo(id){
     openSoloReview();
 }
 async function deleteOneMPHistory(id){
-    if(!confirm('Remove this match from your history?'))return;
-    await mdb.ref('mp_match_history/'+MY_UID+'/'+id).remove().catch(()=>{});
-    mpHistoryCache=(mpHistoryCache||[]).filter(h=>h.id!==id);
-    renderMPHistory();
-    toast('Removed from history.');
+    if(!MY_UID||!id){toast('Your Multiplayer account is not ready.');return;}
+    if(!confirm('Permanently remove this match from your history?'))return;
+    try{
+        await mdb.ref('mp_match_history/'+MY_UID+'/'+id).remove();
+        mpHistoryCache=(mpHistoryCache||[]).filter(h=>h.id!==id);
+        renderMPHistory();
+        toast('Match permanently removed from your history.');
+    }catch(error){
+        console.error('[Multiplayer] delete history record failed:',error);
+        toast('The match could not be deleted from the server. Please retry while online.');
+    }
 }
 async function clearAllMPHistory(){
-    if(!confirm('Clear ALL your multiplayer history, performance and flagged questions? This cannot be undone.'))return;
-    if(!MY_UID){toast('Connect your Google account before clearing synced Multiplayer records.');return;}
+    if(!confirm('Permanently clear ALL your Multiplayer history, performance and flagged questions? This cannot be undone.'))return;
+    if(!MY_UID){toast('Your Multiplayer account is not ready. Sign in and retry.');return;}
     try{
+        // Await the authoritative Firebase removals before changing the visible cache.
         await Promise.all([
             mdb.ref('mp_match_history/'+MY_UID).remove(),
             mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').remove(),
@@ -8442,10 +8449,14 @@ async function clearAllMPHistory(){
         localStorage.removeItem(FLAG_KEY);
         mpHistoryCache=[];
         renderMPHistory();
-        toast('Multiplayer history, performance and flagged questions cleared.');
+        ['spak','speed','free'].forEach(mode=>{
+            const canvas=$('g_mp_'+mode);
+            if(canvas){const ctx=canvas.getContext('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);}
+        });
+        toast('Multiplayer history, performance and flagged questions permanently deleted.');
     }catch(error){
-        console.error('[Multiplayer] clear history/flags failed:',error);
-        toast('Could not finish clearing cloud records. Please retry while online.');
+        console.error('[Multiplayer] permanent history/flags deletion failed:',error);
+        toast('Server deletion failed. Nothing was hidden; please retry while online.');
     }
 }
 
