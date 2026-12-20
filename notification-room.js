@@ -10,14 +10,24 @@ function boot(){
    const back=headerRow.querySelector('.home-nav-btn');
    const brand=headerRow.querySelector('.header-title');
    const actions=headerRow.querySelector('.header-actions');
-   if(back&&brand&&actions){headerRow.insertBefore(back,headerRow.firstChild);headerRow.appendChild(actions);headerRow.appendChild(brand);}
+   if(back&&brand&&actions){
+     headerRow.insertBefore(back,headerRow.firstChild);
+     headerRow.insertBefore(actions,brand);
+     brand.style.marginLeft='auto';
+     brand.style.marginRight='0';
+   }
  }
  const messageSection=$('composeSection-message');
  if(messageSection){
-   messageSection.innerHTML='<div class="field"><label>Choose PDF file (maximum 2 MB after optimisation)</label><input type="file" id="composePdfFiles" accept="application/pdf,.pdf" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composePdfCaption" placeholder="PDF caption (optional)" rows="2" style="margin-top:7px;width:100%"></textarea></div><div class="field"><label>Choose video file (maximum 2 MB after optimisation)</label><input type="file" id="composeVideoFile" accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/ogg,.mp4,.webm,.mov,.m4v,.3gp,.ogv" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composeVideoCaption" placeholder="Video caption (optional)" rows="2" style="margin-top:7px;width:100%"></textarea></div><textarea id="composeText" aria-hidden="true" tabindex="-1" style="display:none"></textarea><div id="messageUploadProgressWrap" aria-live="polite" style="display:none;margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2)"><div id="messageUploadProgressTrack" style="height:9px;border-radius:99px;background:var(--bg);overflow:hidden;border:1px solid var(--border)"><div id="messageUploadProgressBar" style="height:100%;width:0%;background:linear-gradient(90deg,#1a73e8,#ff9800)"></div></div><div id="messageUploadProgressLabel" style="font-size:10px;color:var(--muted);margin-top:6px;font-weight:700">Ready to upload.</div></div><label class="sr-only" for="composePriority">Priority</label><select id="composePriority" style="display:none"><option value="normal" selected>Normal</option><option value="urgent">Urgent</option></select><button class="btn-send" type="button" onclick="sendMessage()">Upload and Share Selected Files</button>';
-   const tab=document.querySelector('.compose-tab-btn[data-ct="message"]');if(tab)tab.textContent='📎 PDF / Video';
+   const textField=$('composeText')&&$('composeText').closest('.field');
+   if(textField)textField.style.display='none';
+   const tab=document.querySelector('.compose-tab-btn[data-ct="message"]');
+   if(tab)tab.textContent='📎 PDF / Video';
+   const submit=messageSection.querySelector('.btn-send');
+   if(submit)submit.textContent='Upload and Share Selected Files';
  }
- const title=document.querySelector('#composeModal .modal-head h2');if(title)title.textContent='＋ Share with the community';
+ const title=document.querySelector('#composeModal .modal-head h2');
+ if(title)title.textContent='＋ Share with the community';
  const composer=document.createElement('section');composer.id='esiRoomComposer';composer.innerHTML='<div id="esiRoomTyping" aria-live="polite"></div><div id="esiRoomReply"><span>↪</span><span id="esiRoomReplyText"></span><button type="button" id="esiRoomCancelReply" aria-label="Cancel reply">×</button></div><div id="esiRoomComposerRow"><textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder="Message the community…"></textarea><button id="esiRoomSend" type="button">➤</button></div>';document.body.appendChild(composer);
  let replyTarget=null,typingTimer=null,typingRef=null;const replyBox=$('esiRoomReply'),replyText=$('esiRoomReplyText'),input=$('esiRoomText'),sendBtn=$('esiRoomSend');
  function clearReply(){replyTarget=null;window.ESI_REPLY_TARGET=null;replyBox.classList.remove('show');replyText.textContent='';}
