@@ -8,7 +8,7 @@ FULLY UPGRADED VERSION
 <html lang="en">
 
 <head>
-<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
+<script id="esi-theme-prepaint">(function(){var t='dark';try{var s=localStorage.getItem('esi_global_theme_v1');if(s==='light'||s==='dark')t=s;}catch(_){}document.documentElement.setAttribute('data-theme',t);})();</script>
 <!-- Keep existing Android app installations on the live ESI site when online.
      The same installed app/WebView is reused; offline launches stay bundled. -->
 
