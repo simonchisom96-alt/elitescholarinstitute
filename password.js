@@ -1180,13 +1180,20 @@ document.addEventListener('DOMContentLoaded', ()=>{
 /* ============================================================
    COMPOSE & BASE64 IMAGE UPLOAD WORKAROUND
 ============================================================ */
-function onFabClick(){
+async function onFabClick(){
   if(isAdminBanned()) return;
+  if(!isAdmin){
+    try{
+      const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
+      communityOpen=modeSnap.val()===true;
+      updateAdminUI();
+    }catch(error){toast('Could not check group access. Please try again.','orange');return;}
+  }
   if(isAdmin || communityOpen){ openCompose(); return; }
   toast('The community is locked. Only the admin can open it in Settings.','orange');
 }
-function openCompose(){ $('composeModal').classList.add('show'); }
-function closeCompose(){ $('composeModal').classList.remove('show'); resetComposeForm(); }
+function openCompose(){const modal=$('composeModal');if(modal)modal.classList.add('show');}
+function closeCompose(){const modal=$('composeModal');if(modal)modal.classList.remove('show');try{resetComposeForm();}catch(error){console.warn('[ESI compose reset]',error);}}
 function switchComposeTab(tab){
   document.querySelectorAll('.compose-tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.ct===tab));
   document.querySelectorAll('.compose-section').forEach(s=>s.classList.remove('active'));
@@ -1374,6 +1381,7 @@ async function sendEsiEmailBroadcast(data, notificationId, emailAttachments=[]){
 }
 
 async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
+  let savedId='';
   try{
     const user=auth.currentUser;
     if(!user)throw new Error('Your secure session is not ready. Please refresh and try again.');
@@ -1382,36 +1390,42 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       communityOpen=modeSnap.val()===true;
       if(!communityOpen)throw new Error('The admin has locked community posting.');
     }
-    // Every post carries its Firebase UID so database rules can enforce ownership.
     const replyTarget=window.ESI_REPLY_TARGET||null;
     const payload={...data,...(!data.replyTo&&replyTarget?{replyTo:replyTarget}:{}),uid:user.uid,authorRole:isAdmin?'admin':'member'};
-    const ref = db.ref('notifications').push();
+    const ref=db.ref('notifications').push();
     await ref.set(payload);
-    data=payload;
-
-    const savedTimestamp = typeof data.timestamp === 'number' ? data.timestamp : Date.now();
-    cache[ref.key] = { ...data, id: ref.key, timestamp: savedTimestamp };
+    savedId=ref.key;
+    const savedTimestamp=typeof payload.timestamp==='number'?payload.timestamp:Date.now();
+    cache[savedId]={...payload,id:savedId,timestamp:savedTimestamp};
     if(replyTarget)window.ESI_REPLY_TARGET=null;
-    // For URL-based images, build the local offline copy in the background.
-    const pushImageUrl = data.type==='image' ? data.imageUrl : (data.type==='poll' ? data.poll?.imageUrl : (data.type==='quiz' ? data.quiz?.imageUrl : ''));
-    if(pushImageUrl) cacheNotificationImageUrl(pushImageUrl);
-    if(!keepComposeOpen) closeCompose();
-    renderFeed();
-    const feedEl=$('feedList');
-    if(feedEl)feedEl.scrollTop=0;
-    window.scrollTo({top:0,behavior:'smooth'});
-    updateUnreadBadge();
-    toast('Message sent ✓', 'blue');
+    const pushImageUrl=payload.type==='image'?payload.imageUrl:(payload.type==='poll'?payload.poll?.imageUrl:(payload.type==='quiz'?payload.quiz?.imageUrl:''));
+    if(pushImageUrl)void cacheNotificationImageUrl(pushImageUrl);
 
-    // Gmail automation is intentionally deferred. Firebase remains the live source of truth.
-    if(window.ESI_EMAIL_AUTOMATION_ENABLED===true){
-      await sendEsiEmailBroadcast(data, ref.key, emailAttachments);
-    }
-    if(keepComposeOpen) closeCompose();
+    // Render the saved post immediately. UI cleanup is deliberately separate
+    // from the database write so a missing optional field cannot report a
+    // successful Firebase save as a failed message.
+    try{
+      renderFeed();
+      const feedEl=$('feedList');
+      if(feedEl)feedEl.scrollTop=0;
+      if(typeof window.scrollTo==='function')window.scrollTo({top:0,behavior:'smooth'});
+      updateUnreadBadge();
+    }catch(uiError){console.error('[ESI immediate message render]',uiError);}
+    toast('Message sent ✓','blue');
+    if(!keepComposeOpen)closeCompose();
+    if(window.ESI_EMAIL_AUTOMATION_ENABLED===true)await sendEsiEmailBroadcast(payload,savedId,emailAttachments);
+    if(keepComposeOpen)closeCompose();
     return true;
-  }catch(e){
-    console.error('[ESI broadcast save]', {code:e.code||'',message:e.message||String(e),serverResponse:e.serverResponse||null});
-    toast('Send failed ['+(e.code||'unknown')+']: ' + (e.message||String(e)), 'orange');
+  }catch(error){
+    console.error('[ESI broadcast save]',{id:savedId,code:error.code||'',message:error.message||String(error),serverResponse:error.serverResponse||null});
+    if(savedId){
+      // Firebase already confirmed the write; never tell the sender it failed.
+      try{renderFeed();updateUnreadBadge();}catch(uiError){console.error('[ESI post recovery render]',uiError);}
+      if(!keepComposeOpen)closeCompose();
+      toast('Message sent ✓','blue');
+      return true;
+    }
+    toast('Send failed ['+(error.code||'unknown')+']: '+(error.message||String(error)),'orange');
     return false;
   }
 }
@@ -1797,7 +1811,7 @@ async function refreshSettingsAdminSection(){
   }
   el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Open Group</strong><br><small>Members can send messages, photos, PDFs, videos, polls and quizzes. This setting stays saved after refresh.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
 }
-function openSettings(){$('soundToggle').checked=soundOn;refreshSettingsAdminSection();$('settingsModal').classList.add('show');}
+function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');}
 function closeSettings(){$('settingsModal').classList.remove('show');}
 function toggleSound(e){soundOn=!!e.target.checked;localStorage.setItem('notif_sound_on',soundOn?'1':'0');}
 function clearReadHistory(){
