@@ -7048,6 +7048,28 @@ function notifyOpponentPowerups(matchId, m){
     });
 }
 
+async function forceTimedQuestionAdvance(matchId,qIdx,totalQ){
+    if(!matchId || !Number.isInteger(qIdx) || isSpectating)return;
+    try{
+        const snap=await mdb.ref('mp_matches/'+matchId).get();
+        const live=snap.val();
+        if(!live || live.currentQ!==qIdx || !Array.isArray(live.questions))return;
+        const already=(live.answers&&live.answers[qIdx]&&live.answers[qIdx][MY_UID]);
+        if(!already){
+            const draft=(matchLocalState.selectedAnswers||{})[qIdx];
+            await lockAnswer(Number.isInteger(draft)?draft:-1);
+        }
+        // The reveal is a shared match-state change, not dependent on every opponent
+        // posting an answer. All connected clients receive it and render the same next Q.
+        await mdb.ref('mp_matches/'+matchId+'/reveal/'+qIdx).transaction(value=>value===true?undefined:true);
+        setTimeout(()=>attemptAdvanceQuestion(matchId,qIdx,totalQ),1900);
+    }catch(error){
+        console.warn('[Match] timed question advance retry:',error);
+        // A transient read/write failure must not permanently stop this client's timer.
+        setTimeout(()=>forceTimedQuestionAdvance(matchId,qIdx,totalQ),900);
+    }
+}
+
 function startOrUpdateTimer(matchId, m, qIdx){
     clearInterval(matchLocalState.timerHandle);
     let s=m.settings;
@@ -7091,11 +7113,7 @@ function startOrUpdateTimer(matchId, m, qIdx){
         if(remainMs<=0){
             clearInterval(matchLocalState.timerHandle);
             if(isSpectating)return;
-            let myLocked=m.answers && m.answers[qIdx] && m.answers[qIdx][MY_UID];
-            if(!myLocked){
-                const draft=(matchLocalState.selectedAnswers||{})[qIdx];
-                lockAnswer(Number.isInteger(draft)?draft:-1);
-            }
+            forceTimedQuestionAdvance(matchId,qIdx,(m.questions||[]).length);
         }
     };
     tick();
@@ -8520,6 +8538,29 @@ async function keepCanonicalMPNames(entries){
     return entries.filter(entry=>!hidden.has(entry.id));
 }
 
+function startMultiplayerLeaderboardAutoSlide(){
+    const wrap=document.querySelector('#lbModal .lb-table-wrap');
+    if(!wrap)return;
+    if(wrap._esiSlideTimer)clearInterval(wrap._esiSlideTimer);
+    let direction=1,paused=false;
+    const pause=()=>{paused=true;};
+    const resume=()=>{paused=false;};
+    wrap.addEventListener('touchstart',pause,{passive:true});
+    wrap.addEventListener('touchend',resume,{passive:true});
+    wrap.addEventListener('pointerdown',pause);
+    wrap.addEventListener('pointerup',resume);
+    wrap.addEventListener('mouseenter',pause);
+    wrap.addEventListener('mouseleave',resume);
+    wrap._esiSlideTimer=setInterval(()=>{
+        const modal=document.getElementById('lbModal');
+        const max=wrap.scrollWidth-wrap.clientWidth;
+        if(!modal || !modal.classList.contains('active') || paused || max<=0)return;
+        wrap.scrollLeft+=direction*1.1;
+        if(wrap.scrollLeft>=max-1)direction=-1;
+        else if(wrap.scrollLeft<=1)direction=1;
+    },35);
+}
+
 async function openLB(){
     openModal('lbModal');
     $('lbPodium').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px">Calculating rankings...</div>';
@@ -8629,6 +8670,7 @@ async function openLB(){
         return `<tr class="${isMe?'me':''}"><td>${e.rank}</td><td>${nameCell}</td><td>${e.elo}</td><td><span class="elo-tier" style="background:${t[2]}33;color:${t[2]};border:1px solid ${t[2]}">${t[3]} ${t[1]}</span></td><td>${e.wins}</td><td>${e.losses}</td><td>${wr}%</td><td>${matches}</td><td title="Average share of correct answers within this player's team battles">${contribTxt}</td></tr>`;
     }).join('') || '<tr><td colspan="9" style="text-align:center;padding:12px;color:var(--muted)">No players ranked yet this month — play a match!</td></tr>';
 
+    startMultiplayerLeaderboardAutoSlide();
     checkTrophyBadge();
 }
 async function sendFriendRequestByUid(targetUid, targetName){
