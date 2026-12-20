@@ -275,13 +275,13 @@ document.addEventListener('keydown', function(e) {
 </div>
 </section>
 <!-- Suggestion -->
-<button id="openSuggestionBtn" class="suggest-btn"> Ask Anonymously</button>
+<button id="openSuggestionBtn" class="suggest-btn"> Make Suggestions</button>
 
 <!-- Suggestion Modal -->
 <div id="suggestionModal" class="modal-overlay">
   <div class="modal-box">
     <button id="closeModalBtn" class="close-btn">&times;</button>
-    <h2>Ask Anonymously</h2>
+    <h2>Make Suggestions</h2>
     <p class="subtext">Help us improve Elite Scholar Institute.</p>
 
     <form id="suggestionForm">
@@ -480,7 +480,7 @@ form.addEventListener("submit", (e) => {
     return;
   }
 
-  const text = `*Ask Anonymously*\n\n*Category:* ${category}\n*Message:* ${message}`;
+  const text = `*Make Suggestions*\n\n*Category:* ${category}\n*Message:* ${message}`;
   const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 
   const newWindow = window.open(url, "_blank");
