@@ -1528,14 +1528,19 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     }
   }
 }
-function adminLogout(){
+async function adminLogout(){
   window.__esiAdminUnlockedThisPage=false;
-  auth.signOut();
-  isAdmin = false;
+  isAdmin=false;
   sessionStorage.removeItem('notif_is_admin');
+  try{
+    await auth.signOut();
+    await auth.signInAnonymously();
+  }catch(error){
+    console.warn('[ESI admin logout/member session]',error.code,error.message);
+  }
   updateAdminUI();
   renderFeed();
-  toast('Admin mode logged out','blue');
+  toast('Admin controls locked on this device. Group access was not changed.','blue');
 }
 // Firebase Auth sessions persist across reloads on their own. If this device
 // previously proved it was the admin, re-sync isAdmin with what Firebase
