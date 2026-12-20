@@ -106,7 +106,7 @@
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
     "manifest.json": "0fe119318386205111db98fb9687a8466bf0fd79",
     "offline.html": "037c75c56a8710085318591b36690b1b8c38c5c1",
-    "app.js": "2018f769f660f8c722f77c0e1aff785ef43a6bb2",
+    "app.js": "abef582c2691e0fe0bd646fe1f1aa6ccaf4a452e",
     "downloader.js": "6df96942797aed484fe075c030f0811fff4deb80",
     "Textbooks.html": "fe889128316ca41804d813d93b77cadaf9224ec1",
     "uniben.html": "51e3fb2a049b2115477d2cbb2f7ef3b5474fd147",
@@ -189,10 +189,10 @@
     "singleplay.js": "3c34173e97de2ebe7ce848738f7f8553edf3feb4",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
     "esi-account.js": "cee06114c975fefe968199f26eea26bc273d98b4",
-    "sw.js": "b12d2298e9f98e489138e6fe529c9fff95a1dbd1",
+    "sw.js": "7259b3f41a64f035e565d3b60c7b447972aa62ec",
     "onesignal.js": "b07e7eff63d5876894e4951102e78c3083eb7872",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da",
     "esi-ngl-redirect.js": "e741964f16cf53357575b3cb45d5733e475dfbe2",
-    "reset-password.html": "ace82bd20c3c3296c63c457bb4d3609f6ec998d6"
+    "reset-password.html": "76986e991a9c6b5cedd0f97f83581f422f646ad2"
   }
 }
