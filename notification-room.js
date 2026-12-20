@@ -19,7 +19,8 @@ function boot(){
     #esiRoomText:focus{border-color:var(--blue-light)}
     #esiRoomAttach,#esiRoomSend{height:44px;min-width:44px;border:0;border-radius:50%;display:grid;place-items:center;font-size:20px}
     #esiRoomAttach{background:var(--card2);border:1px solid var(--border);color:var(--text)}
-    #esiRoomSend{min-width:48px;padding:0 15px;border-radius:23px;background:var(--accent-color);color:var(--accent-contrast,#fff);font-weight:800;font-size:18px;transition:background .18s ease,color .18s ease}
+    #esiRoomSend{min-width:48px;padding:0 15px;border-radius:23px;background:var(--accent-color)!important;background-image:none!important;color:var(--accent-contrast,#fff)!important;font-weight:800;font-size:18px;opacity:1!important;transition:background-color .18s ease,color .18s ease}
+    #esiRoomSend:disabled{opacity:1!important;filter:saturate(.75)}
     #esiRoomAttach:disabled,#esiRoomSend:disabled{opacity:.38}
     #esiRoomTools{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:760px;width:100%;margin:0 auto}
     #esiRoomTools.show{display:grid}
@@ -87,6 +88,15 @@ function boot(){
   const input=$('esiRoomText');
   const sendBtn=$('esiRoomSend');
   const attachBtn=$('esiRoomAttach');
+  function syncRoomSendAccent(){
+    const color=getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim()||localStorage.getItem('notif_theme')||'#1565ff';
+    const contrast=getComputedStyle(document.documentElement).getPropertyValue('--accent-contrast').trim()||'#fff';
+    sendBtn.style.setProperty('background-color',color,'important');
+    sendBtn.style.setProperty('background-image','none','important');
+    sendBtn.style.setProperty('color',contrast,'important');
+  }
+  syncRoomSendAccent();
+  window.addEventListener('esi-accent-change',syncRoomSendAccent);
   const tools=$('esiRoomTools');
 
   function canPost(){
