@@ -4313,23 +4313,25 @@ function renderFlag(){
 }
 
 async function clrH(){
-    if(!confirm('Are you sure you want to clear all history, performance and flagged questions? This cannot be undone.'))return;
+    if(!confirm('Are you sure you want to permanently delete all Single Player history, performance and flagged questions? This cannot be undone.'))return;
+    let cloudCleared=false;
+    try{
+        if(window.ESIAccount && typeof window.ESIAccount.clearSinglePlayerHistory==='function'){
+            cloudCleared=await window.ESIAccount.clearSinglePlayerHistory()===true;
+        }
+    }catch(error){
+        console.error('[Single Player] permanent cloud history deletion failed:',error);
+    }
+    // Clear the visible device only after the cloud deletion attempt. The account
+    // service also removes its cloud copy and offline snapshot to prevent resurrection.
     localStorage.removeItem(STORE_KEY);
     localStorage.removeItem(FLAG_KEY);
     localStorage.removeItem(SEEN_KEY);
     ['spak','speed','free'].forEach(m=>localStorage.removeItem(QS_KEY_PREFIX+m));
-    let cloudFlagsCleared=false;
-    try{
-        if(window.ESIAccount && typeof window.ESIAccount.clearFlaggedQuestionHistory==='function'){
-            cloudFlagsCleared=await window.ESIAccount.clearFlaggedQuestionHistory()===true;
-        }
-    }catch(error){
-        console.warn('[Single Player] cloud flagged-question cleanup deferred:',error);
-    }
     renderHistory();renderFlag();
-    toast(cloudFlagsCleared
-        ? 'History, performance and flagged questions cleared from this device and your Google account.'
-        : 'Local history and flags cleared. Reconnect to Google to finish cloud flag cleanup.');
+    toast(cloudCleared
+        ? 'Single Player history, performance and flags permanently deleted from this account.'
+        : 'Deleted on this device. Cloud deletion could not be confirmed; reconnect and retry to finish permanently.');
 }
 
 // ===== CALCULATOR ENGINE =====
