@@ -16,6 +16,8 @@ on:
       - 'app-update-manifest.json'
       - 'functions/**'
       - 'sw.js'
+      - 'esi-ngl-redirect.js'
+      - 'tests/**'
       - '.github/workflows/validate-js.yml'
   pull_request:
     paths:
@@ -31,6 +33,8 @@ on:
       - 'app-update-manifest.json'
       - 'functions/**'
       - 'sw.js'
+      - 'esi-ngl-redirect.js'
+      - 'tests/**'
       - '.github/workflows/validate-js.yml'
 
 jobs:
@@ -46,6 +50,7 @@ jobs:
       - name: Validate application and multiplayer JavaScript
         run: |
           node --check app.js
+          node --check esi-ngl-redirect.js
           node --check onesignal.js
           node --check password.js
           node --check singleplay.js
@@ -55,6 +60,8 @@ jobs:
           node --check functions/index.js
           node --check functions/_lib/onesignal.js
           node --check functions/api/onesignal/send.js
+      - name: Run ESI CBT regression tests
+        run: node --test tests/esi-regression.test.js
       - name: Validate Firebase function configuration
         run: |
           node -e "JSON.parse(require('fs').readFileSync('functions/package.json','utf8'))"
