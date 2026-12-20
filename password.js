@@ -81,8 +81,13 @@ const $ = id => document.getElementById(id);
 let deviceId = null, displayName = null;
 let isAdmin = false, soundOn = true, communityOpen = false;
 function isCurrentEsiAdmin(){
-  return !!(window.__esiAdminUnlockedThisPage && auth.currentUser &&
-    String(auth.currentUser.email||'').toLowerCase()===String(ADMIN_EMAIL||'').toLowerCase());
+  const user=auth.currentUser;
+  const email=String(user&&user.email||'').trim().toLowerCase();
+  // Admin identity is granted only after the password flow succeeds AND the
+  // Firebase session belongs to the configured admin account. Members remain
+  // members even though they have anonymous Firebase authentication.
+  return !!(user && email===String(ADMIN_EMAIL||'').trim().toLowerCase() &&
+    (window.__esiAdminUnlockedThisPage===true || isAdmin===true));
 }
 let readIds = new Set();
 let viewedIds = new Set();
@@ -1086,45 +1091,69 @@ function shareCard(id){
   }
 }
 async function deleteNotif(id){
-  if(!isAdmin){ toast('Delete blocked: sign in with the ESI admin account first.','orange'); return; }
-  if(!id || !cache[id]){ toast('Delete failed: this broadcast is no longer in the current feed. Refresh and try again.','orange'); return; }
-  if(!confirm('Delete this broadcast for everyone?')) return;
-  const btn = document.querySelector('[data-action="delete"][data-id="'+CSS.escape(String(id))+'"]');
-  if(btn){ btn.disabled = true; btn.textContent = 'Deleting…'; }
+  if(!isCurrentEsiAdmin()){
+    toast('Admin password required to delete notifications.','orange');
+    return;
+  }
+  if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
+  if(!confirm('Delete this notification for everyone?'))return;
+  const btn=document.querySelector('[data-action="delete"][data-id="'+CSS.escape(String(id))+'"]');
+  if(btn){btn.disabled=true;btn.textContent='Deleting…';}
+  const recordRef=db.ref('notifications/'+id);
   try{
-    if(!auth.currentUser || String(auth.currentUser.email||'').toLowerCase() !== String(ADMIN_EMAIL).toLowerCase()){
-      throw new Error('Your Firebase admin session has expired. Sign in again and retry.');
+    const user=auth.currentUser;
+    if(!user || String(user.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase()){
+      throw new Error('admin-session');
     }
-    const tokenResult=await auth.currentUser.getIdTokenResult(true);
-    const tokenEmail=String((tokenResult.claims&&tokenResult.claims.email)||auth.currentUser.email||'').toLowerCase();
-    if(tokenEmail!==String(ADMIN_EMAIL).toLowerCase()){
-      throw new Error('This Firebase session is authenticated as '+(tokenEmail||'an account without an email claim')+', not '+ADMIN_EMAIL+'. Sign out and confirm the correct admin account.');
+    // Match the previously working Firebase deletion flow: refresh the ID token,
+    // then remove the canonical notification record directly. No client-side
+    // tombstone write or second database path is involved.
+    await user.getIdToken(true);
+    const before=await recordRef.once('value');
+    if(!before.exists()){
+      deletedNotificationIds.add(String(id));
+      delete cache[id];
+      removeNotificationFromLocalCache(id);
+      renderFeed();
+      updateUnreadBadge();
+      toast('This notification was already deleted for everyone.','blue');
+      return;
     }
-    const attachmentUrls=Array.isArray(cache[id].attachments)
-      ? cache[id].attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||'')))
-      : [];
-    // Use the existing admin-only permission on the actual notification record.
-    // No additional Firebase path or rule publication is required.
+    const item=cache[id]||{...before.val(),id};
+    const attachmentUrls=Array.isArray(item.attachments)
+      ?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
     deletedNotificationIds.add(String(id));
-    await db.ref('notifications/'+id).remove();
-    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
+    await recordRef.remove();
+    // Verify the canonical Firebase record is truly gone before reporting success.
+    const after=await recordRef.once('value');
+    if(after.exists())throw new Error('delete-not-confirmed');
     delete cache[id];
-    try{
-      const raw = JSON.parse(localStorage.getItem(NOTIFICATION_CACHE_KEY)||'[]');
-      localStorage.setItem(NOTIFICATION_CACHE_KEY, JSON.stringify(raw.filter(item=>String(item.id)!==String(id))));
-    }catch(_){}
+    removeNotificationFromLocalCache(id);
     renderFeed();
     updateUnreadBadge();
-    toast('Broadcast deleted for everyone ✓','blue');
-  }catch(e){
+    toast('Notification deleted for everyone ✓','blue');
+    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
+  }catch(error){
     deletedNotificationIds.delete(String(id));
-    console.error('[ESI delete broadcast]', {code:e.code||'', message:e.message||String(e)});
-    // Keep Firebase permission details out of the visible UI.
-    // The operation remains admin-only; a failed delete is reported generically.
-    toast('Could not delete this notification. Please check admin access and try again.','orange');
+    console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
+    const code=String(error.code||'');
+    if(code==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||'')){
+      toast('Admin deletion is not authorised by the live Firebase rules.','orange');
+    }else{
+      toast('Could not confirm deletion. Check the connection and try again.','orange');
+    }
   }finally{
-    if(btn && btn.isConnected){ btn.disabled = false; btn.textContent = '🗑️ Delete'; }
+    if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='🗑️ Delete';}
   }
+}
+function removeNotificationFromLocalCache(id){
+  const key=String(id);
+  delete cache[key];
+  try{
+    const raw=JSON.parse(localStorage.getItem(NOTIFICATION_CACHE_KEY)||'[]');
+    const list=Array.isArray(raw)?raw.filter(item=>String(item&&item.id||'')!==key):[];
+    localStorage.setItem(NOTIFICATION_CACHE_KEY,JSON.stringify(list));
+  }catch(error){console.warn('[ESI local notification cleanup]',error);}
 }
 function togglePin(id){
   if(!isAdmin) return;
