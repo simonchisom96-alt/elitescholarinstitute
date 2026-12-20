@@ -430,25 +430,6 @@ const changedHtml = [];
   ].join('\n') + '\n';
   write('tests/esi-regression.test.js', testSource);
 
-  let workflow = read('.github/workflows/validate-js.yml');
-  workflow = workflow.replace(/      - 'sw\.js'\n/g, "      - 'sw.js'\n      - 'esi-ngl-redirect.js'\n      - 'tests/**'\n");
-  if (!workflow.includes("node --check esi-ngl-redirect.js")) {
-    workflow = mustReplaceText(
-      workflow,
-      "          node --check app.js\n",
-      "          node --check app.js\n          node --check esi-ngl-redirect.js\n",
-      'add NGL helper syntax validation'
-    );
-  }
-  if (!workflow.includes('node --test tests/esi-regression.test.js')) {
-    workflow = mustReplaceText(
-      workflow,
-      "      - name: Validate Firebase function configuration\n",
-      "      - name: Run ESI CBT regression tests\n        run: node --test tests/esi-regression.test.js\n      - name: Validate Firebase function configuration\n",
-      'add CBT regression test step'
-    );
-  }
-  write('.github/workflows/validate-js.yml', workflow);
 }
 
 /* 10. Run syntax checks, focused regression tests and whitespace validation before committing. */
@@ -463,7 +444,6 @@ execFileSync('git', ['diff', '--check'], { stdio: 'inherit' });
 
 /* 11. Remove this one-time runner and commit the tested product changes to main. */
 fs.rmSync('.github/scripts/esi-repair-once.js', { force: true });
-fs.rmSync('.github/workflows/esi-repair-once.yml', { force: true });
 execFileSync('git', ['config', 'user.name', 'github-actions[bot]'], { stdio: 'inherit' });
 execFileSync('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com'], { stdio: 'inherit' });
 execFileSync('git', ['add', '-A'], { stdio: 'inherit' });
