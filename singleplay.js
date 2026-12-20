@@ -3989,7 +3989,6 @@ function openSoloResultShareV2(){
     <p style="font-size:13px;color:#b7c7dc;margin:10px 0 18px">Your result is ready. Choose how you want to share it.</p>
     <button id="soloShareV2Image" style="width:100%;padding:14px;border:0;border-radius:13px;background:linear-gradient(110deg,#ffd700,#f4b400);color:#10203a;font-weight:900;font-size:14px">🖼️ Share result as image</button>
     <button id="soloShareV2Pdf" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">📄 Share result as PDF</button>
-    <button id="soloShareV2Text" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">✉️ Share result as text</button>
     <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Your score and subject breakdown are included.</div>
   </section>`;
   document.body.appendChild(overlay);
@@ -3998,20 +3997,6 @@ function openSoloResultShareV2(){
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{close();try{toast('Preparing your result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}};
   overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Preparing your result PDF…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.pdf','Elite Scholar Institute — Single Player Result','pdf');}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF.');}};
-  overlay.querySelector('#soloShareV2Text').onclick=async()=>{close();await shareSoloResultTextV2();};
-}
-function soloShareTextV2(){
- const d=lastSoloResult;if(!d)return '';
- const subjects=(d.subjectBreakdown||[]).map(x=>x.subject+': '+x.correct+'/'+x.total).join(' | ');
- return 'ELITE SCHOLAR INSTITUTE — SINGLE PLAYER RESULT\nScore: '+d.correct+'/'+d.total+' ('+d.perc+'%)\nSubjects: '+(d.subjects||[]).join(', ')+'\nDifficulty: '+(SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+'\nMode: '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')+'\nAverage time: '+(d.avgSec||0)+' seconds per question'+(subjects?'\nSubject breakdown: '+subjects:'')+'\nPractise with ESI.';
-}
-async function shareSoloResultTextV2(){
- const textValue=soloShareTextV2();if(!textValue){toast('No result to share yet.');return;}
- try{
-  if(navigator.share){await navigator.share({title:'Elite Scholar Institute — Quiz Result',text:textValue});return;}
- }catch(e){if(e&&e.name==='AbortError')return;}
- try{await navigator.clipboard.writeText(textValue);toast('Result summary copied. Paste it into your message.');}
- catch(e){const area=document.createElement('textarea');area.value=textValue;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();try{document.execCommand('copy');toast('Result summary copied.');}catch(_){toast('Could not copy the result summary.');}area.remove();}
 }
 function loadSoloShareLogoV2(){
  return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.jpg?v=36.2517';});
