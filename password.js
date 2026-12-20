@@ -1175,7 +1175,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 ============================================================ */
 function onFabClick(){
   if(isAdminBanned()) return;
-  if(!isAdmin&&!communityOpen){ openAdminLogin(); return; }
+  if(!isAdmin&&!communityOpen){ toast('The admin has locked community posting.','orange'); return; }
   openCompose();
 }
 function openCompose(){ $('composeModal').classList.add('show'); }
