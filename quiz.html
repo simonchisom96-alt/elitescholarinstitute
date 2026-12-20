@@ -972,15 +972,24 @@ html[data-theme="light"] #gateScreen .mode-btn .txt b{color:#202124!important}
 html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!important;opacity:1!important}
 
 </style>
+
+<style id="esi-quiz-header-order">
+.esi-quiz-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;box-sizing:border-box!important}
+.esi-quiz-header>.back-btn{order:0!important;flex:0 0 auto!important;margin:0 auto 0 0!important}
+.esi-quiz-header-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:4px!important;flex:0 1 auto!important;min-width:0!important}
+.esi-quiz-header>.esi-quiz-brand{order:2!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;flex:0 0 auto!important;margin:0 0 0 auto!important;min-width:0!important}
+.esi-quiz-header .logo-img{flex:0 0 auto!important}
+@media(max-width:420px){.esi-quiz-header{gap:5px!important}.esi-quiz-header .back-btn{padding:7px 9px!important}.esi-quiz-header .logo-img{width:34px!important;height:34px!important}.esi-quiz-header-actions{gap:3px!important}}
+</style>
 </head>
 <body>
     <div id="gateScreen">
-    <header>
-        <div class="left">
-            <img src="logo.jpg" class="logo-img" onerror="this.src='https://i.imgur.com/8Km9tLL.png'" alt="Logo">
-            <div class="logo-t">ELITE SCHOLAR INSTITUTE</div>
-        </div>
+    <header class="esi-quiz-header">
         <a href="index.html" class="back-btn">← Back</a>
+        <div class="left esi-quiz-brand">
+            <div class="logo-t">ELITE SCHOLAR INSTITUTE</div>
+            <img src="logo.jpg" class="logo-img" onerror="this.src='https://i.imgur.com/8Km9tLL.png'" alt="Logo">
+        </div>
     </header>
 
     <div class="hero">
