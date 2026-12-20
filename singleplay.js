@@ -3486,7 +3486,7 @@ function draw(){
         opDiv.appendChild(d);
     });
     let ex=$('ex');
-    if((reviewMode||$('se').checked)&&ans[i]!==null&&q.explanation){
+    if((reviewMode||($('se').checked&&ans[i]!==null))&&q.explanation){
         ex.style.display='block';
         ex.innerHTML=`<b style="color:var(--accent)">Read Explanation:</b> ${q.explanation}`;
     }else{ex.style.display='none';}
@@ -3497,7 +3497,7 @@ function draw(){
     $('submitBtn').style.display=reviewMode?'none':isLast?'inline-flex':'none';
     const flagButton=document.querySelector('#quiz button[onclick="flag()"]');if(flagButton)flagButton.style.display=reviewMode?'none':'';
     const previousButton=document.querySelector('#quiz button[onclick="mv(-1)"]');if(previousButton)previousButton.style.display=reviewMode&&i===0?'none':'';
-    if(reviewMode)$('qc').textContent=`QUESTION REVIEW ${i+1}/${Q.length} · ${q.subject||'General'}${q.topic?' · '+q.topic:''}`;
+    if(reviewMode){const reviewStatus=ans[i]===null?'SKIPPED':ans[i]===q.answer?'CORRECT':'INCORRECT';$('qc').textContent=`QUESTION REVIEW ${i+1}/${Q.length} · ${reviewStatus} · ${q.subject||'General'}${q.topic?' · '+q.topic:''}`;}
     calculateEngineTelemetry();updPal();
 }
 
@@ -3656,7 +3656,10 @@ async function end(){
     const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
         `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
     ).join('');
-    $('res').innerHTML=`<h2>Your Result</h2>
+    const topicTotals={};
+    Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!topicTotals[topic])topicTotals[topic]={correct:0,total:0};topicTotals[topic].total++;if(ans[index]===question.answer)topicTotals[topic].correct++;});
+    const topicRows=Object.entries(topicTotals).map(([topic,value])=>`<div class="esi-result-subject"><span>${topic}</span><b>${value.correct}/${value.total} · ${Math.round(value.correct/value.total*100)}%</b></div>`).join('');
+    $('res').innerHTML=`<h2>Performance Analysis</h2>
 <div class="esi-result-score">
   <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#4f7762">Your score</div>
   <div style="display:flex;align-items:baseline;gap:9px;margin-top:8px"><strong>${correct} / ${total}</strong><span style="font-size:18px;font-weight:800;color:#268b56">${perc}%</span></div>
@@ -3674,8 +3677,9 @@ async function end(){
   <div class="esi-result-stat">Total time<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
 </div>
 <div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Subject breakdown</h3>${subjectRows}</div>
+<div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Topic-level performance</h3>${topicRows}</div>
 <div class="row" style="margin-top:18px;display:flex;gap:8px">
-<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review explanations →</button>
+<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review answers &amp; explanations →</button>
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
