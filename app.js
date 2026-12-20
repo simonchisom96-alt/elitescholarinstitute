@@ -781,11 +781,11 @@
   function normalizeESIPageHeader(){
     if(!document.getElementById('esiHeaderOrderCSS')){
       const style=document.createElement('style');style.id='esiHeaderOrderCSS';
-      style.textContent='header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}header>.back-btn,header>.back-textbook-btn{order:0!important;margin-right:auto!important;margin-left:0!important;flex-shrink:0!important}header>.logo,header>.logo-box,header>.left{order:1!important;margin-left:auto!important;margin-right:0!important;display:flex!important;align-items:center!important;gap:10px!important}header>.logo img,header>.logo-box img,header>.left img{flex-shrink:0!important}';
+      style.textContent='header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}header>.back-btn,header>.back-textbook-btn{order:0!important;margin-right:auto!important;margin-left:0!important;flex-shrink:0!important}header>.logo,header>.logo-box,header>.left{order:1!important;margin-left:auto!important;margin-right:0!important;display:flex!important;align-items:center!important;gap:10px!important}header>.header-right{order:0!important;margin-right:auto!important;display:flex!important;align-items:center!important;gap:8px!important}header>.logo img,header>.logo-box img,header>.left img{flex-shrink:0!important}';
       document.head.appendChild(style);
     }
     document.querySelectorAll('header').forEach(header=>{
-      const back=header.querySelector(':scope > .back-btn, :scope > .back-textbook-btn');
+      const back=header.querySelector(':scope > .back-btn, :scope > .back-textbook-btn, :scope > .header-right .back-textbook-btn');
       const brand=header.querySelector(':scope > .logo, :scope > .logo-box, :scope > .left');
       if(back&&brand){header.insertBefore(back,header.firstChild);header.appendChild(brand);}
     });
