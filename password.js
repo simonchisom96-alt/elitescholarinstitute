@@ -1372,7 +1372,7 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       if(!communityOpen)throw new Error('The admin has locked community posting.');
     }
     // Every post carries its Firebase UID so database rules can enforce ownership.
-    const payload={...data,uid:user.uid};
+    const payload={...data,uid:user.uid,authorRole:isAdmin?'admin':'member'};
     const ref = db.ref('notifications').push();
     await ref.set(payload);
     data=payload;
