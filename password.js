@@ -1175,8 +1175,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
 ============================================================ */
 function onFabClick(){
   if(isAdminBanned()) return;
-  if(!isAdmin&&!communityOpen){ toast('The admin has locked community posting.','orange'); return; }
-  openCompose();
+  if(isAdmin){ openCompose(); return; }
+  // The plus button is the administrator entry point: always request the password.
+  openAdminLogin();
 }
 function openCompose(){ $('composeModal').classList.add('show'); }
 function closeCompose(){ $('composeModal').classList.remove('show'); resetComposeForm(); }
@@ -1683,9 +1684,12 @@ function recordFailedAdminAttempt(){
   }
   return false;
 }
-async function tryAdminLogin(){
+async async function tryAdminLogin(){
   const pw = $('adminPwInput').value;
-  await attemptAdminSignIn(pw, closeAdminLogin);
+  await attemptAdminSignIn(pw, ()=>{
+    closeAdminLogin();
+    openCompose();
+  });
 }
 async function trySettingsAdminLogin(){
   const pw = $('settingsAdminPw').value;
