@@ -1292,7 +1292,7 @@ async function saveEditedNotification(){
         if(!explanation){editFormMessage('Add an explanation for the correct answer.');return;}
         const currentQuiz=effectivePostData(it).quiz||{};const data={question,options,correctIndex,explanation,revision:(Number(currentQuiz.revision)||0)+1};
         if(own)overlay.quiz=data;
-        else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;}
+        else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;payload['quiz/revision']=data.revision;}
       }
     }else{
       const text=$('editTextContent').value.trim();
