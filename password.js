@@ -1200,10 +1200,65 @@ function editEsc(v){return esc(v==null?'':String(v));}
 function editField(label,id,value,area=false){return '<div class="field"><label>'+editEsc(label)+'</label>'+(area?'<textarea id="'+id+'">'+editEsc(value)+'</textarea>':'<input id="'+id+'" type="text" value="'+editEsc(value)+'">')+'</div>';}
 function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field"><label>Options</label><div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row" data-edit-row><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'">'+(quiz?'<select class="edit-correct-select"><option value="wrong" '+(i===Number(correctIndex)?'':'selected')+'>Wrong</option><option value="correct" '+(i===Number(correctIndex)?'selected':'')+'>Correct</option></select>':'')+'<button type="button" class="opt-remove" onclick="this.parentElement.remove()">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
 function addEditOption(){const wrap=$('editOptionsContainer');if(!wrap||wrap.children.length>=6){toast('Maximum 6 options','orange');return;}const row=document.createElement('div');row.className='poll-opt-row';row.setAttribute('data-edit-row','');const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(wrap.children.length+1);row.appendChild(input);if(editingNotificationType==='quiz'){const sel=document.createElement('select');sel.className='edit-correct-select';sel.innerHTML='<option value="wrong" selected>Wrong</option><option value="correct">Correct</option>';row.appendChild(sel);}const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.textContent='✕';rm.onclick=()=>row.remove();row.appendChild(rm);wrap.appendChild(row);}
-function openEditModal(id){const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage){toast('You can only edit your own post.','orange');return;}if(editingOwnMessage&&!communityWriteAllowed()){toast('The community is locked. Members cannot edit posts right now.','orange');return;}editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
+function openEditModal(id){const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
 function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editingOwnMessage=false;editingNotificationType='message';}
-async function saveEditedNotification(){const id=$('editNotifId').value,it=cache[id];if(!id||!it)return;const admin=isAdmin||isCurrentEsiAdmin(),own=editingOwnMessage;if(!admin&&!own){toast('You are not allowed to edit this post.','orange');return;}if(own&&!communityWriteAllowed()){toast('The community is locked. Members cannot edit posts right now.','orange');return;}const uid=myUid(),overlay={editedAt:firebase.database.ServerValue.TIMESTAMP},payload={edited:true};try{if(editingNotificationType==='poll'||editingNotificationType==='quiz'){const question=$('editQuestion').value.trim(),rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]')),options=rows.map(row=>row.querySelector('.edit-option-input').value.trim()).filter(Boolean);if(!question||options.length<2||options.length>6){toast('Enter a question and between 2 and 6 options.','orange');return;}if(editingNotificationType==='poll'){const data={question,options,allowMultiple:$('editAllowMultiple').checked};if(own)overlay.poll=data;else{payload['poll/question']=question;payload['poll/options']=options;payload['poll/allowMultiple']=data.allowMultiple;}}else{const correctRows=rows.filter(row=>row.querySelector('.edit-correct-select')&&row.querySelector('.edit-correct-select').value==='correct');if(correctRows.length!==1){toast('Mark exactly one correct answer.','orange');return;}const correctIndex=rows.indexOf(correctRows[0]),explanation=$('editExplanation').value.trim();if(!explanation){toast('Add an explanation for the quiz.','orange');return;}const data={question,options,correctIndex,explanation};if(own)overlay.quiz=data;else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;}}}else{const text=$('editTextContent').value.trim();if(!text){toast('Enter the updated text or caption.','orange');return;}if(own)overlay.text=text;else payload.text=text;}if(own){if(!uid||!canEditOwnMessage(it))throw new Error('You can only edit your own post.');await db.ref('notifications/'+id+'/memberEdits/'+uid).set(overlay);it.memberEdits=it.memberEdits||{};it.memberEdits[uid]={...overlay,editedAt:Date.now()};}else{if(!isAdmin&&!isCurrentEsiAdmin())throw new Error('Admin access is required.');await db.ref('notifications/'+id).update(payload);}closeEditModal();renderFeed();toast('Post updated successfully ✓','blue');}catch(e){console.error('[ESI edit notification]',e);toast('Update failed: '+e.message,'orange');}}
-
+async function saveEditedNotification(){
+  const id=$('editNotifId').value,it=cache[id];
+  if(!id||!it)return;
+  const admin=isAdmin||isCurrentEsiAdmin(),own=editingOwnMessage;
+  if(!admin&&!own)return;
+  if(own&&!communityWriteAllowed())return;
+  const uid=myUid(),overlay={editedAt:firebase.database.ServerValue.TIMESTAMP},payload={edited:true};
+  try{
+    if(editingNotificationType==='poll'||editingNotificationType==='quiz'){
+      const question=$('editQuestion').value.trim();
+      const rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]'));
+      const options=rows.map(row=>row.querySelector('.edit-option-input').value.trim());
+      // Keep option indexes stable: blank rows are rejected, never silently removed.
+      if(!question||rows.length<2||rows.length>6||options.some(option=>!option)){
+        toast('Enter a question and complete all 2–6 options.','orange');return;
+      }
+      if(editingNotificationType==='poll'){
+        const data={question,options,allowMultiple:$('editAllowMultiple').checked};
+        if(own)overlay.poll=data;
+        else{payload['poll/question']=question;payload['poll/options']=options;payload['poll/allowMultiple']=data.allowMultiple;}
+      }else{
+        const correctRows=rows.filter(row=>row.querySelector('.edit-correct-select')&&row.querySelector('.edit-correct-select').value==='correct');
+        if(correctRows.length!==1){toast('Mark exactly one correct answer.','orange');return;}
+        const correctIndex=rows.indexOf(correctRows[0]),explanation=$('editExplanation').value.trim();
+        if(!explanation){toast('Add an explanation for the quiz.','orange');return;}
+        const data={question,options,correctIndex,explanation};
+        if(own)overlay.quiz=data;
+        else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;}
+      }
+    }else{
+      const text=$('editTextContent').value.trim();
+      if(!text){toast('Enter the updated text or caption.','orange');return;}
+      if(own)overlay.text=text;else payload.text=text;
+    }
+    if(own){
+      if(!uid||!canEditOwnMessage(it))return;
+      // This shared owner-edit record is read by every client, so the existing post
+      // updates in place for everyone instead of creating a duplicate notification.
+      await db.ref('notifications/'+id+'/memberEdits/'+uid).set(overlay);
+      it.memberEdits=it.memberEdits||{};
+      it.memberEdits[uid]={...overlay,editedAt:Date.now()};
+    }else{
+      if(!admin)return;
+      await db.ref('notifications/'+id).update(payload);
+      Object.assign(it,payload);
+    }
+    closeEditModal();
+    renderFeed();
+  }catch(e){
+    console.error('[ESI edit notification]',e);
+    if(String(e.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied|not authorized/i.test(e.message||'')){
+      console.warn('[ESI edit] Firebase rules rejected this edit; no access warning shown to members.');
+      return;
+    }
+    toast('Could not save the edit. Check your connection and try again.','orange');
+  }
+}
 document.addEventListener('DOMContentLoaded', ()=>{
   const feedEl = document.getElementById('feedList');
   feedEl.addEventListener('click', e=>{
