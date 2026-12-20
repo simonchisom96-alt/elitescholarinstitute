@@ -47,13 +47,19 @@ const authReady = new Promise(res => { authReadyResolve = res; });
 let authResolved = false;
 auth.onAuthStateChanged(user => {
   if (user && !authResolved) { authResolved = true; authReadyResolve(user.uid); }
+  // Keep the same Firebase UID across refreshes: this is the immutable identity
+  // used by all one-time interaction records and their database rules.
+  const adminUser=!!(user&&String(user.email||'').trim().toLowerCase()==='admin@elitescholarinstitute.app');
+  isAdmin=adminUser;
+  window.__esiAdminUnlockedThisPage=adminUser;
+  if(adminUser)sessionStorage.setItem('notif_is_admin','true');
+  else sessionStorage.removeItem('notif_is_admin');
 });
-// Do not retain an administrator sign-in across page reloads. Community
-// visibility is stored separately in Realtime Database and is not reset here.
-const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.NONE).then(()=>{
-  const current=auth.currentUser;
-  return current&&current.email===ADMIN_EMAIL?auth.signOut():null;
-}).then(()=>auth.signInAnonymously()).catch(err=>{
+// LOCAL persistence prevents anonymous UIDs changing on every refresh and
+// keeps an authenticated administrator on the same UID after reload.
+const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(()=>{
+  return auth.currentUser ? auth.currentUser : auth.signInAnonymously();
+}).catch(err=>{
   console.error('[firebase-config] anonymous sign-in failed',err.code,err.message);
   toast('Sign-in error: '+err.code,'orange');
 });
@@ -110,6 +116,8 @@ let dbRefHandle = null, dbRefCb = null;
 let observer = null;
 
 const ALL_REACTIONS = ['😴','🙇','😂','🥳','📚','😭','🤓','😄','👀', '🧠', '🎓', '⚡', '🏆','🥺','🥶','🥵','👍','❤️', '🔥', '😘', '🎉', '😮', '👏', '💯', '🚀', '💡', '🤔', '🎯', '🙌','💪','📌','🌚','🤭','😁','☺️'];
+// Multi-select polls are staged locally, then submitted as one immutable vote.
+const pendingPollSelections = Object.create(null);
 
 /* ============================================================
    NOTIFICATION IMAGE CACHE
@@ -770,7 +778,9 @@ function renderCard(it){
     const voterEntries = Object.keys(votes).map(dId=>({dId, ...normalizeVote(votes[dId])})).filter(e=>e.choices.length);
     const total = voterEntries.length;
     const myVote = normalizeVote(votes[myUid()]).choices;
+    const hasVoted = !!(myUid() && votes[myUid()]);
     const isMultiple = !!postData.poll.allowMultiple;
+    const pending = pendingPollSelections[it.id] || [];
     const pollImg = postData.poll.imageUrl ? `<img class="card-img" src="${esc(postData.poll.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.poll.imageUrl)}" data-action="lightbox" data-url="${esc(postData.poll.imageUrl)}" alt="poll image">` : '';
     
     bodyHtml = pollImg + `<div class="poll-q" style="margin-top:${pollImg?'8px':'0'}">${esc(messageText||postData.poll.question)}</div>` +
@@ -778,12 +788,15 @@ function renderCard(it){
         const count = voterEntries.filter(e=>e.choices.includes(idx)).length;
         const pct = total>0 ? Math.round(count/total*100) : 0;
         const mine = myVote.includes(idx);
-        return `<div class="poll-opt" ${canWriteCommunity ? "data-action=\"vote\"" : ""} data-id="${it.id}" data-opt="${idx}" data-multiple="${isMultiple}">
+        const selected=isMultiple&&pending.includes(idx);
+        const action=!canWriteCommunity||hasVoted?'':(isMultiple?'poll-select':'vote');
+        return `<div class="poll-opt ${mine?'mine':''} ${selected?'pending-selected':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${hasVoted||!canWriteCommunity?'pointer-events:none;opacity:.78;':''}${selected?'border:1px solid var(--accent-color);':''}">
           <div class="poll-fill ${mine?'mine':''}" style="width:${pct}%"></div>
-          <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)} ${isMultiple?'':''}</span><span>${pct}% · ${count}</span></div>
+          <div class="poll-opt-label"><span>${mine?'✓ ':selected?'☑ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
         </div>`;
       }).join('') +
-      `<div class="poll-total">${total} vote${total===1?'':'s'} total${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
+      `${isMultiple&&!hasVoted&&canWriteCommunity?`<button class="response-send-btn poll-submit-btn" data-action="poll-submit" data-id="${it.id}" ${pending.length?'':'disabled'}>Submit vote${pending.length?` (${pending.length})`:''}</button>`:''}`+
+      `<div class="poll-total">${total} vote${total===1?'':'s'} total${hasVoted?' · You voted':''}${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
   } else if(it.type==='quiz' && postData.quiz){
     const quizVotes = postData.quiz.votes || {};
     const quizVoterEntries = Object.keys(quizVotes).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
@@ -832,7 +845,7 @@ function renderCard(it){
   const reactionChips = Object.keys(counts).map(e => {
     const reactedNamesStr = (namesMap[e] || []).map(n => n.mine ? `${esc(n.text)} (you)` : esc(n.text)).join(' · ');
     const namesTooltipHtml = canSeeMemberActivity ? `<div class="reaction-names-tooltip">Reacted by: ${reactedNamesStr || 'No names available'}</div>` : '';
-    return `<button class="reaction-chip ${myReaction===e?'mine':''}" ${canWriteCommunity?`data-action="react" data-id="${it.id}" data-emoji="${e}"`:'disabled'} aria-label="${e}, ${counts[e]} reactions">
+    return `<button class="reaction-chip ${myReaction===e?'mine':''}" disabled aria-label="${e}, ${counts[e]} reactions">
       ${e} ${counts[e]}${namesTooltipHtml}
     </button>`;
   }).join('');
@@ -842,11 +855,13 @@ function renderCard(it){
     return `<span style="white-space:normal"><strong>${e}</strong> ${shown}${list.length>5?` +${list.length-5} more`:''}</span>`;
   }).join(' <span aria-hidden="true">·</span> ') : '';
 
-  const emojiPickerBtns = canWriteCommunity?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}">${e}</button>`).join(''):'';
+  const hasReacted=!!myReaction;
+  const emojiPickerBtns = canWriteCommunity&&!hasReacted?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}">${e}</button>`).join(''):'';
 
   // WhatsApp-style responses
   const responses = it.responses || {};
   const responseIds = Object.keys(responses);
+  const myResponse = myUid() ? (responses[myUid()] || responseIds.map(k=>responses[k]).find(r=>r&&r.uid===myUid())) : null;
   const responseListHtml = responseIds.map(rId => {
     const r = responses[rId];
     return `<div class="response-item">
@@ -859,8 +874,8 @@ function renderCard(it){
   const responsesSectionHtml = `<div class="responses-section">
     <div class="response-list">${responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>'}</div>
     <div class="response-reply-bar">
-      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canWriteCommunity?'Type a response...':'Group is locked'}" ${canWriteCommunity?'':'disabled'} onkeydown="if(event.key==='Enter')sendResponse('${it.id}')">
-      <button class="response-send-btn" ${canWriteCommunity?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
+      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${myResponse?'You have already responded':canWriteCommunity?'Type a response...':'Group is locked'}" ${(canWriteCommunity&&!myResponse)?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
+      <button class="response-send-btn" ${canWriteCommunity&&!myResponse?'':'disabled'} onclick="sendResponse('${it.id}')">${myResponse?'Responded':'Send'}</button>
     </div>
   </div>`;
 
@@ -898,8 +913,7 @@ function renderCard(it){
     <div class="reaction-row">
       ${reactionChips}
       <div style="position:relative">
-        <button class="reaction-add" ${canWriteCommunity ? "" : "disabled"} onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button>
-        <div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>
+        ${canWriteCommunity&&!hasReacted?`<button class="reaction-add" onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button><div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>`:hasReacted?'<span class="reaction-already">You reacted</span>':''}
       </div>
     </div>
     ${reactionNamesSummary?`<div class="reaction-names-summary" style="display:flex;flex-wrap:wrap;gap:5px 9px;margin:2px 0 8px;padding:6px 9px;border-radius:8px;background:var(--card2);color:var(--muted);font-size:10px;line-height:1.5">${reactionNamesSummary}</div>`:''}
@@ -1001,32 +1015,49 @@ document.addEventListener('click', e=>{
 });
 
 function communityWriteAllowed(){return !!(communityOpen||isAdmin||isCurrentEsiAdmin());}
-function vote(notifId, optIdx){
+async function vote(notifId, optIdx){
   if(!communityWriteAllowed())return;
-  const it=cache[notifId];
-  if(!it||!it.poll)return;
-  const isMultiple=!!effectivePostData(it).poll.allowMultiple;
-  const myName=displayName||('Scholar'+deviceId.slice(-4));
-  getUid().then(uid=>{
-    const votesRef=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
-    if(isMultiple){
-      return votesRef.once('value').then(snap=>{
-        const cur=normalizeVote(snap.val()),arr=cur.choices.slice(),pos=arr.indexOf(optIdx);
-        if(pos>=0)arr.splice(pos,1);else arr.push(optIdx);
-        if(!arr.length)return votesRef.remove();
-        return votesRef.set({opts:arr,name:myName,uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
-      });
-    }
-    return votesRef.set({opt:optIdx,name:myName,uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
-  }).catch(err=>console.warn('[ESI poll vote] write did not complete:',err.code||err.message||err));
+  const it=cache[notifId],post=it&&effectivePostData(it);
+  if(!it||!post||!post.poll||post.poll.allowMultiple)return;
+  try{
+    const uid=await getUid();if(!uid)return;
+    const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
+    const result=await ref.transaction(current=>current===null?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}:undefined,undefined,false);
+    if(!result.committed)toast('You have already voted in this poll.','orange');
+  }catch(err){console.warn('[ESI poll vote]',err.code||err.message||err);toast('Your vote could not be saved. Please try again.','orange');}
 }
-
-function answerQuiz(notifId,optIdx){
+function toggleMultiplePollChoice(notifId,optIdx){
   if(!communityWriteAllowed())return;
-  const myName=displayName||('Scholar'+deviceId.slice(-4));
-  getUid().then(uid=>db.ref(`notifications/${notifId}/quiz/votes/${uid}`)
-    .set({opt:optIdx,name:myName,uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}))
-    .catch(err=>console.warn('[ESI quiz answer] write did not complete:',err.code||err.message||err));
+  const it=cache[notifId],poll=it&&effectivePostData(it).poll,uid=myUid();
+  if(!poll||!poll.allowMultiple||!uid)return;
+  if(poll.votes&&poll.votes[uid]){toast('You have already voted in this poll.','orange');return;}
+  const selected=pendingPollSelections[notifId]||(pendingPollSelections[notifId]=[]);
+  const pos=selected.indexOf(optIdx);if(pos>=0)selected.splice(pos,1);else selected.push(optIdx);
+  renderFeed();
+}
+async function submitMultiplePollVote(notifId){
+  if(!communityWriteAllowed())return;
+  const it=cache[notifId],poll=it&&effectivePostData(it).poll;
+  const choices=[...(pendingPollSelections[notifId]||[])].sort((a,b)=>a-b);
+  if(!poll||!poll.allowMultiple||!choices.length)return;
+  try{
+    const uid=await getUid();if(!uid)return;
+    const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
+    const result=await ref.transaction(current=>current===null?{opts:choices,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}:undefined,undefined,false);
+    delete pendingPollSelections[notifId];
+    if(!result.committed)toast('You have already voted in this poll.','orange');
+  }catch(err){console.warn('[ESI multi poll vote]',err.code||err.message||err);toast('Your vote could not be saved. Please try again.','orange');}
+  renderFeed();
+}
+async function answerQuiz(notifId,optIdx){
+  if(!communityWriteAllowed())return;
+  const it=cache[notifId];if(!it||!effectivePostData(it).quiz)return;
+  try{
+    const uid=await getUid();if(!uid)return;
+    const ref=db.ref(`notifications/${notifId}/quiz/votes/${uid}`);
+    const result=await ref.transaction(current=>current===null?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}:undefined,undefined,false);
+    if(!result.committed)toast('Your quiz answer has already been submitted.','orange');
+  }catch(err){console.warn('[ESI quiz answer]',err.code||err.message||err);toast('Your answer could not be saved. Please try again.','orange');}
 }
 
 // WhatsApp-style "View responses" — lists every option with who picked it and when,
@@ -1069,42 +1100,31 @@ function openViewsViewer(itemId){
 }
 function closeViewsViewer(){ $('viewsViewerModal').classList.remove('show'); }
 
-function toggleReaction(notifId, emoji){
+async function toggleReaction(notifId, emoji){
   if(!communityWriteAllowed())return;
-  getUid().then(uid => {
-    const path = `notifications/${notifId}/reactions/${uid}`;
-    const currentObj = cache[notifId] && cache[notifId].reactions && cache[notifId].reactions[uid];
-    const curEmoji = typeof currentObj === 'string' ? currentObj : (currentObj && currentObj.emoji);
-
-    if(curEmoji === emoji){
-      db.ref(path).remove().catch(err=>console.warn('[reaction] remove failed', err.code));
-    } else {
-      db.ref(path).set({ emoji: emoji, name: displayName || ('Scholar'+deviceId.slice(-4)), uid: uid, deviceId: deviceId }).catch(err=>console.warn('[reaction] set failed', err.code));
-    }
-  });
   document.querySelectorAll('.emoji-picker').forEach(p=>p.classList.remove('show'));
+  try{
+    const uid=await getUid();if(!uid)return;
+    const ref=db.ref(`notifications/${notifId}/reactions/${uid}`);
+    const result=await ref.transaction(current=>current===null?{emoji,name:displayName||('Scholar'+deviceId.slice(-4)),uid,deviceId}:undefined,undefined,false);
+    if(!result.committed)toast('You have already reacted to this post.','orange');
+  }catch(err){console.warn('[ESI reaction]',err.code||err.message||err);toast('Your reaction could not be saved. Please try again.','orange');}
 }
 
-function sendResponse(notifId){
+async function sendResponse(notifId){
   if(!communityWriteAllowed())return;
-  const inputEl=$(`respInput-${notifId}`);
-  if(!inputEl)return;
-  const text=inputEl.value.trim();
-  if(!text)return;
-  getUid().then(uid=>{
-    const respRef=db.ref(`notifications/${notifId}/responses`).push();
-    return respRef.set({
-      authorName:displayName||('Scholar'+deviceId.slice(-4)),
-      text,
-      timestamp:firebase.database.ServerValue.TIMESTAMP,
-      deviceId,
-      uid,
-      ...(replyTargetName?{replyTo:replyTargetName}:{})
-    }).then(()=>{
-      replyTargetName='';
-      inputEl.value='';
-    });
-  }).catch(error=>console.warn('[ESI response] send did not complete:',error.code||error.message||error));
+  const inputEl=$(`respInput-${notifId}`);if(!inputEl)return;
+  const text=inputEl.value.trim();if(!text)return;
+  const sendBtn=inputEl.parentElement&&inputEl.parentElement.querySelector('.response-send-btn');
+  if(sendBtn){if(sendBtn.disabled)return;sendBtn.disabled=true;sendBtn.textContent='Sending…';}
+  try{
+    const uid=await getUid();if(!uid)return;
+    const ref=db.ref(`notifications/${notifId}/responses/${uid}`);
+    const result=await ref.transaction(current=>current===null?{authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})}:undefined,undefined,false);
+    if(result.committed){replyTargetName='';inputEl.value='';renderFeed();}
+    else{inputEl.value='';toast('You have already responded to this post.','orange');renderFeed();}
+  }catch(error){console.warn('[ESI response]',error.code||error.message||error);toast('Your response could not be saved. Please try again.','orange');}
+  finally{if(sendBtn&&sendBtn.isConnected){sendBtn.disabled=false;sendBtn.textContent='Send';}}
 }
 
 let replyTargetName = '';
@@ -1193,7 +1213,7 @@ function editFormMessage(message){const el=$('editValidationMessage');if(!el)ret
 function editCorrectControl(index,correct){return '<label class="edit-correct-wrap"><span>Answer key</span><select class="edit-correct-select" aria-label="Is option '+(index+1)+' the correct answer?"><option value="wrong" '+(correct?'':'selected')+'>Not correct</option><option value="correct" '+(correct?'selected':'')+'>✓ Correct answer</option></select></label>';}
 function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field edit-options-field"><label>Options</label>'+(quiz?'<p class="edit-help">Choose “Correct answer” on exactly one option.</p>':'')+'<div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row edit-option-row" data-edit-row><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'" aria-label="Option '+(i+1)+' text">'+(quiz?editCorrectControl(i,i===Number(correctIndex)):'')+'<button type="button" class="opt-remove" aria-label="Remove option '+(i+1)+'" onclick="this.parentElement.remove();editFormMessage(\'\')">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
 function addEditOption(){const wrap=$('editOptionsContainer');if(!wrap)return;if(wrap.children.length>=6){editFormMessage('A poll or quiz can have at most 6 options.');return;}const index=wrap.children.length,row=document.createElement('div');row.className='poll-opt-row edit-option-row';row.setAttribute('data-edit-row','');const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(index+1);input.setAttribute('aria-label','Option '+(index+1)+' text');row.appendChild(input);if(editingNotificationType==='quiz'){const holder=document.createElement('label');holder.className='edit-correct-wrap';const label=document.createElement('span');label.textContent='Answer key';const sel=document.createElement('select');sel.className='edit-correct-select';sel.setAttribute('aria-label','Is option '+(index+1)+' the correct answer?');sel.innerHTML='<option value="wrong" selected>Not correct</option><option value="correct">✓ Correct answer</option>';holder.append(label,sel);row.appendChild(holder);}const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.setAttribute('aria-label','Remove option '+(index+1));rm.textContent='✕';rm.onclick=()=>{row.remove();editFormMessage('');};row.appendChild(rm);wrap.appendChild(row);editFormMessage('');}
-function openEditModal(id){const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label class="edit-multiple-wrap"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
+async function openEditModal(id){try{await getUid();}catch(error){console.warn('[ESI edit auth]',error);return;}const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label class="edit-multiple-wrap"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
 function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}editingOwnMessage=false;editingNotificationType='message';}
 async function saveEditedNotification(){
   const id=$('editNotifId').value,it=cache[id];
@@ -1201,11 +1221,12 @@ async function saveEditedNotification(){
   const admin=isAdmin||isCurrentEsiAdmin(),own=editingOwnMessage;
   if(!admin&&!own)return;
   if(own&&!communityWriteAllowed())return;
-  const uid=myUid(),saveButton=$('editModal').querySelector('.btn-send');
+  const saveButton=$('editModal').querySelector('.btn-send');
   if(saveButton){if(saveButton.disabled)return;saveButton.disabled=true;saveButton.textContent='Saving…';}
   editFormMessage('');
   const overlay={editedAt:firebase.database.ServerValue.TIMESTAMP},payload={edited:true};
   try{
+    const uid=await getUid();if(!uid)throw new Error('Authentication is not ready.');
     if(editingNotificationType==='poll'||editingNotificationType==='quiz'){
       const question=$('editQuestion').value.trim();
       const rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]'));
@@ -1238,9 +1259,9 @@ async function saveEditedNotification(){
       await recordRef.child('memberEdits').child(uid).set(overlay);
     }else{
       if(!admin)return;
+      // Apply the admin edit and clear old member overlays in one atomic update.
+      payload.memberEdits=null;
       await recordRef.update(payload);
-      // An admin's later edit is authoritative; clear an older sender overlay so it cannot mask it.
-      await recordRef.child('memberEdits').remove();
     }
     const latest=await recordRef.once('value');
     if(!latest.exists()){delete cache[id];closeEditModal();renderFeed();return;}
@@ -1249,7 +1270,8 @@ async function saveEditedNotification(){
     renderFeed();
   }catch(e){
     console.error('[ESI edit notification]',{code:e.code||'',message:e.message||String(e)});
-    editFormMessage('Could not save the changes right now. Check your connection and try again.');
+    const code=String(e&&e.code||'');
+    editFormMessage(code==='PERMISSION_DENIED'||code==='permission_denied'?'Firebase rejected this edit. The original post has been kept unchanged.':code==='NETWORK_ERROR'||!navigator.onLine?'Connection was lost before the edit was saved. The original post has been kept unchanged.':'The edit was not saved ('+(code||'unknown error')+'). The original post has been kept unchanged.');
   }finally{
     if(saveButton&&saveButton.isConnected){saveButton.disabled=false;saveButton.textContent='Save Changes';}
   }
@@ -1263,7 +1285,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const action = target.dataset.action;
     const id = target.dataset.id;
     if(action==='vote') vote(id, parseInt(target.dataset.opt,10));
-        else if(action==='quiz-ans') {
+    else if(action==='poll-select') toggleMultiplePollChoice(id,parseInt(target.dataset.opt,10));
+    else if(action==='poll-submit') submitMultiplePollVote(id);
+    else if(action==='quiz-ans') {
       const it = cache[id];
       if (it && it.quiz && it.quiz.votes && it.quiz.votes[myUid()] !== undefined) {
         toast('Your answer is final and cannot be changed!', 'orange');
