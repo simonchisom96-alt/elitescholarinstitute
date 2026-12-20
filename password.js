@@ -883,7 +883,7 @@ function renderCard(it){
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
             <span class="chip-mini chip-admin">${it.authorRole==='admin'?'ADMIN':'MEMBER'}</span>
           </div>
-          <div class="card-meta">${relTime(it.timestamp)} ${it.edited?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
+          <div class="card-meta">${relTime(it.timestamp)} ${(it.edited||memberEdited)?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
         </div>
       </div>
       <div style="display:flex;gap:5px;align-items:center">
