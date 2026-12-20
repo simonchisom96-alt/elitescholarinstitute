@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2510 */
+/* Elite Scholar Institute — application controller 36.2511 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2510';
+  const BUILD = '36.2511';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -23,6 +23,7 @@
     if(meta)meta.content=value==='light'?'#f8fafd':'#071426';
     try { localStorage.setItem(ESI_THEME_KEY, value); } catch (_) {}
     const control=document.getElementById('esiGlobalThemeToggle');
+    const path=String(location.pathname||'').toLowerCase();
     if(/(?:^|\/)notification\.html$/i.test(path)) return;
     // Password reset is a standalone flow; keep its styling untouched.
     if(path.endsWith('/reset-password.html'))return;
