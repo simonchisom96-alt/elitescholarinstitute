@@ -84,7 +84,7 @@ function boot(){
     </div>`;
   document.body.appendChild(composer);
 
-  let replyTarget=null,typingTimer=null,typingHeartbeatTimer=null,typingRef=null,typingUid=null,typingWatchRef=null,typingWatchCb=null,typingExpiryTimer=null,typingEntries={};
+  let replyTarget=null,typingTimer=null,typingHeartbeatTimer=null,typingRef=null,typingUid=null,typingWatchRef=null,typingWatchCb=null,typingRemovedCb=null,typingExpiryTimer=null,typingEntries={},lastStoppedName='',lastStoppedTimer=null;
   const replyBox=$('esiRoomReply');
   const replyText=$('esiRoomReplyText');
   const input=$('esiRoomText');
@@ -239,6 +239,7 @@ function boot(){
     if(unique.length===1)label=unique[0]+' is typing';
     else if(unique.length===2)label=unique[0]+' and '+unique[1]+' are typing';
     else if(unique.length>2)label=unique.slice(0,2).join(', ')+' +'+(unique.length-2)+' others are typing';
+    if(!label&&lastStoppedName)label=lastStoppedName+' is no longer typing';
     $('esiRoomTyping').textContent=label;
     if(typingExpiryTimer)clearTimeout(typingExpiryTimer);
     if(label)typingExpiryTimer=setTimeout(renderTyping,Math.max(100,Math.min(700,nextExpiry+20)));
@@ -246,7 +247,7 @@ function boot(){
   function attachTypingListener(){
     if(!window.auth||!window.auth.currentUser||typeof db==='undefined')return;
     if(typingWatchRef&&typingWatchCb){
-      ['child_added','child_changed','child_removed'].forEach(event=>typingWatchRef.off(event,typingWatchCb));
+      ['child_added','child_changed'].forEach(event=>typingWatchRef.off(event,typingWatchCb));if(typingRemovedCb)typingWatchRef.off('child_removed',typingRemovedCb);
     }
     typingEntries={};
     typingWatchRef=db.ref('notificationSettings/typing');
@@ -259,7 +260,8 @@ function boot(){
     };
     typingWatchRef.on('child_added',typingWatchCb,err=>console.warn('[ESI typing listener]',err.code,err.message));
     typingWatchRef.on('child_changed',typingWatchCb);
-    typingWatchRef.on('child_removed',typingWatchCb);
+    typingRemovedCb=snap=>{const uid=snap.key,entry=typingEntries[uid]||snap.val()||{};delete typingEntries[uid];const selfUid=(window.auth&&window.auth.currentUser&&window.auth.currentUser.uid)||'';if(uid!==selfUid&&entry.name){lastStoppedName=String(entry.name).trim();if(lastStoppedTimer)clearTimeout(lastStoppedTimer);lastStoppedTimer=setTimeout(()=>{lastStoppedName='';renderTyping();},1500);}renderTyping();};
+    typingWatchRef.on('child_removed',typingRemovedCb);
   }
   function publishTyping(){
     const user=window.auth&&window.auth.currentUser;
@@ -295,7 +297,7 @@ function boot(){
       scheduleTypingHeartbeat();
     }
     if(typingTimer)clearTimeout(typingTimer);
-    typingTimer=setTimeout(stopTyping,2200);
+    typingTimer=setTimeout(stopTyping,1100);
   }
   input.addEventListener('input',()=>{
     input.style.height='44px';
