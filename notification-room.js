@@ -26,7 +26,7 @@ function boot(){
      const pathName=decodeURIComponent(parsed.pathname.split('/').pop()||'');
      const filename=name||pathName||(kind==='pdf'?'document.pdf':'video.mp4');
      if(kind==='pdf'&&!/\.pdf$/i.test(filename))throw new Error('The PDF filename must end in .pdf.');
-     if(kind==='video&&!/\.(mp4|webm|mov|m4v|3gp|ogv)$/i.test(filename))throw new Error('Use an MP4, WebM, MOV, M4V, 3GP or OGV video filename.');
+     if(kind==='video'&&!/\.(mp4|webm|mov|m4v|3gp|ogv)$/i.test(filename))throw new Error('Use an MP4, WebM, MOV, M4V, 3GP or OGV video filename.');
      attachments.push({filename,mimeType:kind==='pdf'?'application/pdf':(filename.toLowerCase().endsWith('.webm')?'video/webm':filename.toLowerCase().endsWith('.mov')?'video/quicktime':'video/mp4'),url:parsed.href,source:'external-url',caption});
    }
    try{makeAttachment(pdfUrl,'pdf',pdfName,pdfCaption);makeAttachment(videoUrl,'video',videoName,videoCaption);}catch(error){toast(error.message,'orange');return;}
