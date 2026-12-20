@@ -1907,22 +1907,26 @@
     }
   }
 
-  async function persistSinglePlayerHistory(modeName, historyRows) {
+  async function persistSinglePlayerHistory(modeName, historyRows, performanceStore) {
     const mode = ['spak', 'speed', 'free'].includes(String(modeName)) ? String(modeName) : '';
     if (!mode) throw new Error('Invalid Single Player history mode.');
     const centralAuth = getCentralAuth();
     if (!centralAuth) return false;
     const user = await waitForAuthReady(centralAuth);
     if (!user) return false;
-    const key = 'elite_qs_history_v55_' + mode;
-    const value = JSON.stringify(Array.isArray(historyRows) ? historyRows : []);
-    // Await the authoritative write; the caller must not report a permanent
-    // deletion until the account-owned copy has accepted the updated list.
-    await centralAuth.app.database().ref('esi_account_data/' + user.uid + '/singlePlayer/' + key).set(value);
+    const updates = {
+      ['elite_qs_history_v55_' + mode]: JSON.stringify(Array.isArray(historyRows) ? historyRows : [])
+    };
+    if (performanceStore && typeof performanceStore === 'object' && !Array.isArray(performanceStore)) {
+      updates.elite_store_v55 = JSON.stringify(performanceStore);
+    }
+    const root = centralAuth.app.database().ref('esi_account_data/' + user.uid + '/singlePlayer');
+    // Await both the detailed record list and its matching performance summary.
+    await Promise.all(Object.entries(updates).map(([key,value])=>root.child(key).set(value)));
     try {
       const snapshotKey = LOCAL_ACCOUNT_SNAPSHOT_PREFIX + user.uid;
       const snapshot = JSON.parse(localStorage.getItem(snapshotKey) || '{}');
-      snapshot[key] = value;
+      Object.assign(snapshot, updates);
       localStorage.setItem(snapshotKey, JSON.stringify(snapshot));
     } catch (error) {
       console.warn('[ESI Account] history snapshot write failed', error);
