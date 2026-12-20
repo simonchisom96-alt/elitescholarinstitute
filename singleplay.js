@@ -4108,6 +4108,7 @@ async function shareSoloCanvasV2(canvas,filename,title,kind){
    SINGLE PLAYER ANALYTICAL PDF REPORT — V3
    PDF-only upgrade. The share-image canvas remains unchanged.
 ============================================================ */
+// Reapplied after rollback: keep the upgraded analytical PDF confined to Single Player sharing.
 async function shareSoloResultPdfV3(){
     const d=lastSoloResult;
     if(!d)throw new Error('No completed result is available.');
