@@ -680,11 +680,11 @@ function handleNewItem(item){
 /* ============================================================
    RENDER FEED
 ============================================================ */
-function effectiveMessageText(it){
-  const edit=it&&it.memberEdits&&it.uid&&it.memberEdits[it.uid];
-  if(edit&&typeof edit.text==='string')return edit.text;
-  return (it&&it.text)||(it&&it.poll&&it.poll.question)||(it&&it.quiz&&it.quiz.question)||'';
+function effectivePostData(it){
+  const edit=it&&it.memberEdits&&it.uid&&it.memberEdits[it.uid]||{};
+  return {text:typeof edit.text==='string'?edit.text:(it&&it.text)||'',poll:it&&it.poll?{...it.poll,...(edit.poll||{})}:null,quiz:it&&it.quiz?{...it.quiz,...(edit.quiz||{})}:null};
 }
+function effectiveMessageText(it){const post=effectivePostData(it);return post.text||(post.poll&&post.poll.question)||(post.quiz&&post.quiz.question)||'';}
 function matchesSearch(it, q){
   const hay = [effectiveMessageText(it), it.authorName, it.poll && it.poll.question, it.quiz && it.quiz.question, it.poll && it.poll.options && it.poll.options.join(' ')]
     .filter(Boolean).join(' ').toLowerCase();
@@ -754,47 +754,49 @@ function renderCard(it){
   const urgent = it.priority==='urgent';
   const unread = !readIds.has(it.id);
   const isSaved = savedIds.has(it.id);
-  const canSeeMemberActivity = communityOpen || isAdmin || isCurrentEsiAdmin();
+  const canSeeMemberActivity = true;
+  const canWriteCommunity = communityOpen || isAdmin || isCurrentEsiAdmin();
   const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
-  const messageText=memberEdited&&typeof memberEdited.text==='string'?memberEdited.text:(it.text||'');
+  const postData=effectivePostData(it);
+  const messageText=postData.text;
   let bodyHtml = '';
   if(it.type==='message'){
     bodyHtml = `<div class="card-body">${esc(messageText)}</div>`;
   } else if(it.type==='image'){
     bodyHtml = (messageText ? `<div class="card-body">${esc(messageText)}</div>` : '') +
       `<img class="card-img" src="${esc(it.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.imageUrl)}" data-action="lightbox" data-url="${esc(it.imageUrl)}" alt="broadcast image">`;
-  } else if(it.type==='poll' && it.poll){
-    const votes = it.poll.votes || {};
+  } else if(it.type==='poll' && postData.poll){
+    const votes = postData.poll.votes || {};
     const voterEntries = Object.keys(votes).map(dId=>({dId, ...normalizeVote(votes[dId])})).filter(e=>e.choices.length);
     const total = voterEntries.length;
     const myVote = normalizeVote(votes[myUid()]).choices;
-    const isMultiple = !!it.poll.allowMultiple;
-    const pollImg = it.poll.imageUrl ? `<img class="card-img" src="${esc(it.poll.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.poll.imageUrl)}" data-action="lightbox" data-url="${esc(it.poll.imageUrl)}" alt="poll image">` : '';
+    const isMultiple = !!postData.poll.allowMultiple;
+    const pollImg = postData.poll.imageUrl ? `<img class="card-img" src="${esc(postData.poll.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.poll.imageUrl)}" data-action="lightbox" data-url="${esc(postData.poll.imageUrl)}" alt="poll image">` : '';
     
-    bodyHtml = pollImg + `<div class="poll-q" style="margin-top:${pollImg?'8px':'0'}">${esc(messageText||it.poll.question)}</div>` +
-      it.poll.options.map((opt,idx)=>{
+    bodyHtml = pollImg + `<div class="poll-q" style="margin-top:${pollImg?'8px':'0'}">${esc(messageText||postData.poll.question)}</div>` +
+      postData.poll.options.map((opt,idx)=>{
         const count = voterEntries.filter(e=>e.choices.includes(idx)).length;
         const pct = total>0 ? Math.round(count/total*100) : 0;
         const mine = myVote.includes(idx);
-        return `<div class="poll-opt" data-action="vote" data-id="${it.id}" data-opt="${idx}" data-multiple="${isMultiple}">
+        return `<div class="poll-opt" ${canWriteCommunity ? "data-action=\"vote\"" : ""} data-id="${it.id}" data-opt="${idx}" data-multiple="${isMultiple}">
           <div class="poll-fill ${mine?'mine':''}" style="width:${pct}%"></div>
           <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)} ${isMultiple?'':''}</span><span>${pct}% · ${count}</span></div>
         </div>`;
       }).join('') +
       `<div class="poll-total">${total} vote${total===1?'':'s'} total${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
-  } else if(it.type==='quiz' && it.quiz){
-    const quizVotes = it.quiz.votes || {};
+  } else if(it.type==='quiz' && postData.quiz){
+    const quizVotes = postData.quiz.votes || {};
     const quizVoterEntries = Object.keys(quizVotes).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
     const myQuizAns = normalizeVote(quizVotes[myUid()]).choices[0]; // index chosen by user
     const hasAnswered = myQuizAns !== undefined;
-    const quizImg = it.quiz.imageUrl ? `<img class="card-img" src="${esc(it.quiz.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.quiz.imageUrl)}" data-action="lightbox" data-url="${esc(it.quiz.imageUrl)}" alt="quiz image">` : '';
+    const quizImg = postData.quiz.imageUrl ? `<img class="card-img" src="${esc(postData.quiz.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.quiz.imageUrl)}" data-action="lightbox" data-url="${esc(postData.quiz.imageUrl)}" alt="quiz image">` : '';
 
-    bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(messageText||it.quiz.question)}</div>` +
-      it.quiz.options.map((opt, idx) => {
+    bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(messageText||postData.quiz.question)}</div>` +
+      postData.quiz.options.map((opt, idx) => {
         let optClass = 'quiz-opt';
         let mark = '';
         if(hasAnswered){
-          if(idx === it.quiz.correctIndex){
+          if(idx === postData.quiz.correctIndex){
             optClass += ' correct';
             mark = ' ✓ (Correct)';
           } else if(myQuizAns === idx){
@@ -806,7 +808,7 @@ function renderCard(it){
           <span>${String.fromCharCode(65+idx)}. ${esc(opt)}${mark}</span>
         </div>`;
       }).join('') +
-      (hasAnswered ? `<div class="quiz-explanation"><strong>Explanation:</strong> ${esc(it.quiz.explanation)}</div>` : '') +
+      (hasAnswered ? `<div class="quiz-explanation"><strong>Explanation:</strong> ${esc(postData.quiz.explanation)}</div>` : '') +
       ((quizVoterEntries.length && canSeeMemberActivity) ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View responses</span></div>` : '');
   }
 
@@ -896,7 +898,7 @@ function renderCard(it){
     <div class="reaction-row">
       ${reactionChips}
       <div style="position:relative">
-        <button class="reaction-add" onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button>
+        <button class="reaction-add" ${canWriteCommunity ? "" : "disabled"} onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button>
         <div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>
       </div>
     </div>
@@ -998,10 +1000,12 @@ document.addEventListener('click', e=>{
   }
 });
 
+function communityWriteAllowed(){return !!(communityOpen||isAdmin||isCurrentEsiAdmin());}
 function vote(notifId, optIdx){
+  if(!communityWriteAllowed()){toast('The community is locked. Members cannot vote right now.','orange');return;}
   const it = cache[notifId];
   if(!it || !it.poll) return;
-  const isMultiple = !!it.poll.allowMultiple;
+  const isMultiple = !!effectivePostData(it).poll.allowMultiple;
   const myName = displayName || ('Scholar'+deviceId.slice(-4));
 
   getUid().then(uid => {
@@ -1025,6 +1029,7 @@ function vote(notifId, optIdx){
 }
 
 function answerQuiz(notifId, optIdx){
+  if(!communityWriteAllowed()){toast('The community is locked. Members cannot answer right now.','orange');return;}
   const myName = displayName || ('Scholar'+deviceId.slice(-4));
   getUid().then(uid => {
     db.ref(`notifications/${notifId}/quiz/votes/${uid}`)
@@ -1036,10 +1041,9 @@ function answerQuiz(notifId, optIdx){
 // WhatsApp-style "View responses" — lists every option with who picked it and when,
 // newest first. Works for both polls and quizzes off the same normalized vote shape.
 function openVoteViewer(itemId, kind){
-  if(!isAdmin && !isCurrentEsiAdmin() && !communityOpen){toast('Voter details are available while the community is open.','orange');return;}
   const it = cache[itemId];
   if(!it) return;
-  const data = kind==='poll' ? it.poll : it.quiz;
+  const effective=effectivePostData(it);const data=kind==='poll'?effective.poll:effective.quiz;
   if(!data) return;
   const votesRaw = data.votes || {};
   const entries = Object.keys(votesRaw).map(dId=>({dId, ...normalizeVote(votesRaw[dId])})).filter(e=>e.choices.length);
@@ -1075,6 +1079,7 @@ function openViewsViewer(itemId){
 function closeViewsViewer(){ $('viewsViewerModal').classList.remove('show'); }
 
 function toggleReaction(notifId, emoji){
+  if(!communityWriteAllowed()){toast('The community is locked.','orange');return;}
   getUid().then(uid => {
     const path = `notifications/${notifId}/reactions/${uid}`;
     const currentObj = cache[notifId] && cache[notifId].reactions && cache[notifId].reactions[uid];
@@ -1090,6 +1095,7 @@ function toggleReaction(notifId, emoji){
 }
 
 function sendResponse(notifId){
+  if(!communityWriteAllowed()){toast('The community is locked. Members cannot reply right now.','orange');return;}
   const inputEl = $(`respInput-${notifId}`);
   if(!inputEl) return;
   const text = inputEl.value.trim();
@@ -1188,40 +1194,15 @@ function togglePin(id){
   const cur = !!(cache[id] && cache[id].pinned);
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
-let editingOwnMessage=false;
-function canEditOwnMessage(it){return !!(it && it.uid && myUid()===it.uid);}
-function openEditModal(id){
-  const it=cache[id];if(!it)return;
-  const admin=isAdmin||isCurrentEsiAdmin();
-  editingOwnMessage=!admin&&canEditOwnMessage(it);
-  if(!admin&&!editingOwnMessage){toast('You can only edit your own message.','orange');return;}
-  $('editNotifId').value=id;
-  $('editTextContent').value=editingOwnMessage?effectiveMessageText(it):(it.text||(it.poll&&it.poll.question)||(it.quiz&&it.quiz.question)||'');
-  $('editModal').classList.add('show');
-}
-function closeEditModal(){
-  $('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';editingOwnMessage=false;
-}
-async function saveEditedNotification(){
-  const id=$('editNotifId').value,val=$('editTextContent').value.trim(),it=cache[id];
-  if(!id||!val||!it)return;
-  try{
-    if(editingOwnMessage){
-      const uid=myUid();
-      if(!uid||!canEditOwnMessage(it))throw new Error('You can only edit your own message.');
-      await db.ref('notifications/'+id+'/memberEdits/'+uid).set({text:val,editedAt:firebase.database.ServerValue.TIMESTAMP});
-      it.memberEdits=it.memberEdits||{};it.memberEdits[uid]={text:val,editedAt:Date.now()};
-    }else{
-      if(!isAdmin&&!isCurrentEsiAdmin())throw new Error('Admin access is required.');
-      const payload={edited:true};
-      if(it.type==='poll')payload['poll/question']=val;
-      else if(it.type==='quiz')payload['quiz/question']=val;
-      else payload.text=val;
-      await db.ref('notifications/'+id).update(payload);
-    }
-    closeEditModal();renderFeed();toast('Message updated successfully ✓','blue');
-  }catch(e){toast('Update failed: '+e.message,'orange');}
-}
+let editingOwnMessage=false,editingNotificationType='message';
+function canEditOwnMessage(it){return !!(it&&it.uid&&myUid()===it.uid);}
+function editEsc(v){return esc(v==null?'':String(v));}
+function editField(label,id,value,area=false){return '<div class="field"><label>'+editEsc(label)+'</label>'+(area?'<textarea id="'+id+'">'+editEsc(value)+'</textarea>':'<input id="'+id+'" type="text" value="'+editEsc(value)+'">')+'</div>';}
+function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field"><label>Options</label><div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row" data-edit-row><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'">'+(quiz?'<select class="edit-correct-select"><option value="wrong" '+(i===Number(correctIndex)?'':'selected')+'>Wrong</option><option value="correct" '+(i===Number(correctIndex)?'selected':'')+'>Correct</option></select>':'')+'<button type="button" class="opt-remove" onclick="this.parentElement.remove()">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
+function addEditOption(){const wrap=$('editOptionsContainer');if(!wrap||wrap.children.length>=6){toast('Maximum 6 options','orange');return;}const row=document.createElement('div');row.className='poll-opt-row';row.setAttribute('data-edit-row','');const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(wrap.children.length+1);row.appendChild(input);if(editingNotificationType==='quiz'){const sel=document.createElement('select');sel.className='edit-correct-select';sel.innerHTML='<option value="wrong" selected>Wrong</option><option value="correct">Correct</option>';row.appendChild(sel);}const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.textContent='✕';rm.onclick=()=>row.remove();row.appendChild(rm);wrap.appendChild(row);}
+function openEditModal(id){const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage){toast('You can only edit your own post.','orange');return;}if(editingOwnMessage&&!communityWriteAllowed()){toast('The community is locked. Members cannot edit posts right now.','orange');return;}editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
+function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editingOwnMessage=false;editingNotificationType='message';}
+async function saveEditedNotification(){const id=$('editNotifId').value,it=cache[id];if(!id||!it)return;const admin=isAdmin||isCurrentEsiAdmin(),own=editingOwnMessage;if(!admin&&!own){toast('You are not allowed to edit this post.','orange');return;}if(own&&!communityWriteAllowed()){toast('The community is locked. Members cannot edit posts right now.','orange');return;}const uid=myUid(),overlay={editedAt:firebase.database.ServerValue.TIMESTAMP},payload={edited:true};try{if(editingNotificationType==='poll'||editingNotificationType==='quiz'){const question=$('editQuestion').value.trim(),rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]')),options=rows.map(row=>row.querySelector('.edit-option-input').value.trim()).filter(Boolean);if(!question||options.length<2||options.length>6){toast('Enter a question and between 2 and 6 options.','orange');return;}if(editingNotificationType==='poll'){const data={question,options,allowMultiple:$('editAllowMultiple').checked};if(own)overlay.poll=data;else{payload['poll/question']=question;payload['poll/options']=options;payload['poll/allowMultiple']=data.allowMultiple;}}else{const correctRows=rows.filter(row=>row.querySelector('.edit-correct-select')&&row.querySelector('.edit-correct-select').value==='correct');if(correctRows.length!==1){toast('Mark exactly one correct answer.','orange');return;}const correctIndex=rows.indexOf(correctRows[0]),explanation=$('editExplanation').value.trim();if(!explanation){toast('Add an explanation for the quiz.','orange');return;}const data={question,options,correctIndex,explanation};if(own)overlay.quiz=data;else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;}}}else{const text=$('editTextContent').value.trim();if(!text){toast('Enter the updated text or caption.','orange');return;}if(own)overlay.text=text;else payload.text=text;}if(own){if(!uid||!canEditOwnMessage(it))throw new Error('You can only edit your own post.');await db.ref('notifications/'+id+'/memberEdits/'+uid).set(overlay);it.memberEdits=it.memberEdits||{};it.memberEdits[uid]={...overlay,editedAt:Date.now()};}else{if(!isAdmin&&!isCurrentEsiAdmin())throw new Error('Admin access is required.');await db.ref('notifications/'+id).update(payload);}closeEditModal();renderFeed();toast('Post updated successfully ✓','blue');}catch(e){console.error('[ESI edit notification]',e);toast('Update failed: '+e.message,'orange');}}
 
 document.addEventListener('DOMContentLoaded', ()=>{
   const feedEl = document.getElementById('feedList');
