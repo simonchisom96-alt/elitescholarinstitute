@@ -54,6 +54,13 @@ auth.onAuthStateChanged(user => {
   window.__esiAdminUnlockedThisPage=adminUser;
   if(adminUser)sessionStorage.setItem('notif_is_admin','true');
   else sessionStorage.removeItem('notif_is_admin');
+
+  // Cached cards can render before Firebase restores the persisted session.
+  // Re-render as soon as the real UID is available so the original sender's
+  // Edit/Delete controls return after a refresh.
+  if(user && typeof renderFeed === 'function'){
+    requestAnimationFrame(()=>{ try{ renderFeed(); }catch(error){ console.warn('[ESI post ownership refresh]',error); } });
+  }
 });
 // LOCAL persistence prevents anonymous UIDs changing on every refresh and
 // keeps an authenticated administrator on the same UID after reload.
@@ -925,7 +932,7 @@ function renderCard(it){
     <div class="reaction-row">
       ${reactionChips}
       <div style="position:relative">
-        ${canWriteCommunity&&!hasReacted?`<button class="reaction-add" onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button><div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>`:hasReacted?'<span class="reaction-already">You reacted</span>':''}
+        ${canWriteCommunity&&!hasReacted?`<button class="reaction-add" onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button><div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>`:hasReacted?'':''}
       </div>
     </div>
     ${reactionNamesSummary?`<div class="reaction-names-summary" style="display:flex;flex-wrap:wrap;gap:5px 9px;margin:2px 0 8px;padding:6px 9px;border-radius:8px;background:var(--card2);color:var(--muted);font-size:10px;line-height:1.5">${reactionNamesSummary}</div>`:''}
