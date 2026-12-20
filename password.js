@@ -1224,14 +1224,20 @@ async function deleteNotif(id){
   try{
     if(adminMode){const current=auth.currentUser;if(!current||String(current.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase())throw new Error('admin-session');}
     else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid)throw new Error('owner-session');}
-    const before=await recordRef.once('value');
-    if(!before.exists()){deletedNotificationIds.add(String(id));delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();toast('This message was already deleted for everyone.','blue');return;}
-    const item=cache[id]||{...before.val(),id};
-    const attachmentUrls=Array.isArray(item.attachments)?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
-    deletedNotificationIds.add(String(id));await recordRef.remove();
+    // The local feed already contains the post. Avoid an extra Firebase read
+    // before deletion; the remove operation is the authoritative server check.
+    const item=it;
+    const attachmentUrls=Array.isArray(item&&item.attachments)?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
+    deletedNotificationIds.add(String(id));
+    await recordRef.remove();
     delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();
     toast(adminMode?'Notification deleted for everyone ✓':'Your message was deleted for everyone ✓','blue');
-    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
+    // Attachment cleanup is secondary; never keep the Delete button busy waiting
+    // for Storage round-trips after the database has confirmed deletion.
+    if(attachmentUrls.length){
+      Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()))
+        .then(results=>results.forEach(result=>{if(result.status==='rejected')console.warn('[ESI attachment cleanup]',result.reason);}));
+    }
   }catch(error){
     deletedNotificationIds.delete(String(id));console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
     if(String(error.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||''))console.warn('[ESI delete] Firebase rejected the delete; verify the published database rules and owner UID.');
@@ -1340,9 +1346,19 @@ async function saveEditedNotification(){
       payload.memberEdits=null;
       await recordRef.update(payload);
     }
-    const latest=await recordRef.once('value');
-    if(!latest.exists()){delete cache[id];closeEditModal();renderFeed();return;}
-    cache[id]={...latest.val(),id};
+    // The successful Firebase write is the confirmation. Avoid a second full
+    // record read; update this device's cached card immediately and let the
+    // realtime listener reconcile the canonical record.
+    if(own){
+      const memberEdits={...(it.memberEdits||{}),[uid]:{...(it.memberEdits&&it.memberEdits[uid]||{}),...overlay}};
+      cache[id]={...it,memberEdits,edited:true};
+    }else{
+      const next={...it,edited:true,memberEdits:null};
+      if(Object.prototype.hasOwnProperty.call(payload,'text'))next.text=payload.text;
+      if(payload['poll/question']!==undefined)next.poll={...(it.poll||{}),question:payload['poll/question'],options:payload['poll/options'],allowMultiple:payload['poll/allowMultiple']};
+      if(payload['quiz/question']!==undefined)next.quiz={...(it.quiz||{}),question:payload['quiz/question'],options:payload['quiz/options'],correctIndex:payload['quiz/correctIndex'],explanation:payload['quiz/explanation'],revision:payload['quiz/revision']};
+      cache[id]=next;
+    }
     closeEditModal();
     renderFeed();
   }catch(e){
