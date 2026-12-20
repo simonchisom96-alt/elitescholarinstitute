@@ -189,8 +189,11 @@ function boot(){
     }
   }
   sendBtn.addEventListener('click',sendRoomMessage);
+  // Enter inserts a new line in the textarea. Sending is button-only.
   input.addEventListener('keydown',e=>{
-    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendRoomMessage();}
+    if(e.key==='Enter'){
+      e.stopPropagation();
+    }
   });
   input.addEventListener('input',()=>{
     input.style.height='44px';
