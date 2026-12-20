@@ -4491,20 +4491,26 @@ function replayQuiz(modeName,id){
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
     setMode(modeName);
 
-    // Each history row owns its timer settings. Never borrow another quiz's
-    // timer when this row already contains a saved value.
-    let lastTiming={};
-    try{lastTiming=JSON.parse(localStorage.getItem('esi_singleplayer_last_timing_v1')||'{}')||{};}catch(_){}
+    // A redo must use the exact timer saved with THIS history row.
+    // Never substitute today's setup value or another quiz's last-used timer.
     const savedPerRaw=item.timerSettings&&item.timerSettings.perQuestionSeconds!=null
       ? item.timerSettings.perQuestionSeconds : item.perVal;
     const savedTotalRaw=item.timerSettings&&item.timerSettings.totalMinutes!=null
       ? item.timerSettings.totalMinutes : item.totVal;
     const savedPer=Number(savedPerRaw);
     const savedTotal=Number(savedTotalRaw);
-    const fallbackPer=Number(lastTiming.spak)||Number($('per').value)||30;
-    const fallbackTotal=Number(lastTiming.speed)||Number($('tot').value)||15;
-    sessionPerVal=Math.max(1,Number.isFinite(savedPer)&&savedPerRaw!==null&&savedPerRaw!==undefined&&savedPerRaw!==''?savedPer:fallbackPer);
-    sessionTotVal=Math.max(1,Number.isFinite(savedTotal)&&savedTotalRaw!==null&&savedTotalRaw!==undefined&&savedTotalRaw!==''?savedTotal:fallbackTotal);
+    const hasSavedPer=savedPerRaw!==null&&savedPerRaw!==undefined&&String(savedPerRaw).trim()!==''&&Number.isFinite(savedPer)&&savedPer>0;
+    const hasSavedTotal=savedTotalRaw!==null&&savedTotalRaw!==undefined&&String(savedTotalRaw).trim()!==''&&Number.isFinite(savedTotal)&&savedTotal>0;
+    if(modeName==='spak'&&!hasSavedPer){
+      toast('This older quiz has no saved Spark timer, so its original timing cannot be recovered safely.');
+      return;
+    }
+    if(modeName==='speed'&&!hasSavedTotal){
+      toast('This older quiz has no saved Speed timer, so its original timing cannot be recovered safely.');
+      return;
+    }
+    sessionPerVal=hasSavedPer?savedPer:Math.max(1,Number($('per').value)||30);
+    sessionTotVal=hasSavedTotal?savedTotal:Math.max(1,Number($('tot').value)||15);
     $('per').value=String(sessionPerVal);
     $('tot').value=String(sessionTotVal);
 
