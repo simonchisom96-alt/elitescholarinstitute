@@ -1,4 +1,4 @@
-/* Elite Scholar Institute — application controller 36.2506 */
+/* Elite Scholar Institute — application controller 36.2507 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
@@ -50,7 +50,7 @@
     else document.addEventListener('DOMContentLoaded',start,{once:true});
   })();
 
-  const BUILD = '36.2506';
+  const BUILD = '36.2507';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
