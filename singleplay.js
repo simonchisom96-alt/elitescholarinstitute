@@ -3222,27 +3222,22 @@ async function gen(autoRetryAttempt=0){
     curDiff=diff;
     let subs=[...sel];
 
-    // Refresh this visitor's personal question ledger. Anonymous Firebase identities
-    // are valid too; if Firebase is unavailable, the account layer falls back locally.
-    if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
-        toast('Question history is still loading. Please try again.');
-        return;
-    }
-    try{
-        await answeredSyncPromise.catch(()=>false);
-    }catch(error){
-        console.warn('[QuestionUniqueness] pending answer save failed:',error&&error.message);
-    }
+    // Start from the local answered ledger immediately. Cloud/account history is
+    // refreshed in the background and must never block a new quiz from starting.
+    // If Firebase is offline or the account layer is still initializing, generation
+    // continues with the best available local uniqueness data.
     seenHashes=migrateAnsweredQuestionHistory();
-    try{
-        const cloudAnswered=await window.ESIAccount.getAnsweredQuestionIds();
-        cloudAnswered.forEach(id=>seenHashes.add(id));
-        await window.ESIAccount.recordAnsweredQuestionIds([...seenHashes]);
-        saveAnsweredQuestionIds(seenHashes);
-    }catch(error){
-        console.warn('[QuestionUniqueness] account-wide history refresh failed:',error&&error.message);
-        toast('Could not verify saved question history. Please reconnect and retry.');
-        return;
+    if(window.ESIAccount && typeof window.ESIAccount.getAnsweredQuestionIds==='function'){
+        Promise.resolve().then(async()=>{
+            try{ await Promise.resolve(answeredSyncPromise).catch(()=>false); }catch(_){}
+            const cloudAnswered=await window.ESIAccount.getAnsweredQuestionIds({syncQueue:false});
+            if(Array.isArray(cloudAnswered)){
+                cloudAnswered.forEach(id=>seenHashes.add(id));
+                saveAnsweredQuestionIds(seenHashes);
+            }
+        }).catch(error=>{
+            console.warn('[QuestionUniqueness] background account history refresh skipped; quiz continues with local history:',error&&error.message);
+        });
     }
 
     let cacheK=cacheKeyFor(subs,diff,totalRequested,subMode);
