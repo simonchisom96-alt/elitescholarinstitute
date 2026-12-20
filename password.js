@@ -1248,6 +1248,8 @@ async function saveEditedNotification(){
     }else{
       if(!admin)return;
       await recordRef.update(payload);
+      // An admin's later edit is authoritative; clear an older sender overlay so it cannot mask it.
+      await recordRef.child('memberEdits').remove();
     }
     const latest=await recordRef.once('value');
     if(!latest.exists()){delete cache[id];closeEditModal();renderFeed();return;}
