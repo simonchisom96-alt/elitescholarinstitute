@@ -1518,6 +1518,7 @@ async function attemptAdminSignIn(pw, onSuccessClose){
   if(isAdminBanned())return;
   if(!pw){toast('Enter the admin password','orange');return;}
   try{
+    await authPersistenceReady;
     await auth.signInWithEmailAndPassword(ADMIN_EMAIL,pw);
     window.__esiAdminUnlockedThisPage=true;
     isAdmin=true;
@@ -1538,6 +1539,7 @@ async function attemptAdminSignIn(pw, onSuccessClose){
   }
 }
 function adminLogout(){
+  window.__esiAdminUnlockedThisPage=false;
   auth.signOut();
   isAdmin = false;
   sessionStorage.removeItem('notif_is_admin');
