@@ -634,10 +634,6 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 <div id="appHeader">
   <div class="header-row">
     <button class="icon-btn home-nav-btn" onclick="window.location.href='index.html'" title="Back to Home">← Back</button>
-    <div class="header-title" style="margin-left:auto;display:flex;align-items:center;gap:9px">
-      <span style="font-size:13px;font-weight:800;color:var(--text);white-space:nowrap">Elite Scholar Institute</span>
-      <div class="logo-badge"><img src="logo.jpg" alt="ESI"></div>
-    </div>
     <div class="header-actions">
       <button class="icon-btn" onclick="toggleSearch()" title="Search">🔍</button>
       <button class="icon-btn" onclick="markAllRead()" title="Mark all read">
@@ -645,6 +641,10 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
       </button>
       <button class="icon-btn" id="refreshBtn" onclick="manualRefresh()" title="Refresh">↻</button>
       <button class="icon-btn" onclick="openSettings()" title="Settings">⚙️</button>
+    </div>
+    <div class="header-title" style="margin-left:auto;display:flex;align-items:center;gap:9px;flex-shrink:0">
+      <span style="font-size:13px;font-weight:800;color:var(--text);white-space:nowrap">Elite Scholar Institute</span>
+      <div class="logo-badge"><img src="logo.jpg" alt="ESI"></div>
     </div>
   </div>
 
@@ -948,6 +948,6 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 
 
 
-<script src="./notification-room.js?v=20261220-community-files-1" defer></script>
+<script src="./notification-room.js?v=20261220-community-files-2" defer></script>
 </body>
 </html>
