@@ -7,35 +7,11 @@ function boot(){
  const style=document.createElement('style');style.id='esiRoomV1Styles';style.textContent=css;document.head.appendChild(style);
  const messageSection=$('composeSection-message');
  if(messageSection){
-   messageSection.innerHTML='<div class="field"><label>PDF direct HTTPS URL</label><input id="esiPdfUrl" type="url" inputmode="url" placeholder="https://…/document.pdf"><input id="esiPdfName" type="text" placeholder="PDF file name (optional)" style="margin-top:7px"><textarea id="composePdfCaption" placeholder="PDF caption (optional)" rows="2" style="margin-top:7px"></textarea></div><div class="field"><label>Video direct HTTPS URL</label><input id="esiVideoUrl" type="url" inputmode="url" placeholder="https://…/video.mp4"><input id="esiVideoName" type="text" placeholder="Video file name (optional)" style="margin-top:7px"><textarea id="composeVideoCaption" placeholder="Video caption (optional)" rows="2" style="margin-top:7px"></textarea><small style="display:block;color:var(--muted);font-size:10px;margin-top:6px">Paste a public, direct HTTPS file link. ESI saves the link and file details in Firebase; the file opens or plays from its host. Keep linked files at or below 2 MB. ESI cannot compress or verify the size of a file hosted elsewhere.</small></div><button class="btn-send" id="esiSendUrlFiles" type="button">Share PDF / Video</button>';
-   const btn=$('esiSendUrlFiles');btn.addEventListener('click',sendUrlAttachments);
+   messageSection.innerHTML='<div class="field"><label>Choose PDF file (maximum 2 MB after optimisation)</label><input type="file" id="composePdfFiles" accept="application/pdf,.pdf" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composePdfCaption" placeholder="PDF caption (optional)" rows="2" style="margin-top:7px;width:100%"></textarea></div><div class="field"><label>Choose video file (maximum 2 MB after optimisation)</label><input type="file" id="composeVideoFile" accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/ogg,.mp4,.webm,.mov,.m4v,.3gp,.ogv" style="padding:9px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;width:100%"><textarea id="composeVideoCaption" placeholder="Video caption (optional)" rows="2" style="margin-top:7px;width:100%"></textarea></div><textarea id="composeText" aria-hidden="true" tabindex="-1" style="display:none"></textarea><div id="messageUploadProgressWrap" aria-live="polite" style="display:none;margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2)"><div id="messageUploadProgressTrack" style="height:9px;border-radius:99px;background:var(--bg);overflow:hidden;border:1px solid var(--border)"><div id="messageUploadProgressBar" style="height:100%;width:0%;background:linear-gradient(90deg,#1a73e8,#ff9800)"></div></div><div id="messageUploadProgressLabel" style="font-size:10px;color:var(--muted);margin-top:6px;font-weight:700">Ready to upload.</div></div><label class="sr-only" for="composePriority">Priority</label><select id="composePriority" style="display:none"><option value="normal" selected>Normal</option><option value="urgent">Urgent</option></select><button class="btn-send" type="button" onclick="sendMessage()">Upload and Share Selected Files</button>';
    const tab=document.querySelector('.compose-tab-btn[data-ct="message"]');if(tab)tab.textContent='📎 PDF / Video';
  }
  const title=document.querySelector('#composeModal .modal-head h2');if(title)title.textContent='＋ Share with the community';
  const composer=document.createElement('section');composer.id='esiRoomComposer';composer.innerHTML='<div id="esiRoomTyping" aria-live="polite"></div><div id="esiRoomReply"><span>↪</span><span id="esiRoomReplyText"></span><button type="button" id="esiRoomCancelReply" aria-label="Cancel reply">×</button></div><div id="esiRoomComposerRow"><textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder="Message the community…"></textarea><button id="esiRoomSend" type="button">➤</button></div>';document.body.appendChild(composer);
- async function sendUrlAttachments(){
-   const pdfUrl=$('esiPdfUrl').value.trim(),videoUrl=$('esiVideoUrl').value.trim();
-   const pdfName=$('esiPdfName').value.trim(),videoName=$('esiVideoName').value.trim();
-   const pdfCaption=$('composePdfCaption').value.trim(),videoCaption=$('composeVideoCaption').value.trim();
-   if(!pdfUrl&&!videoUrl){toast('Paste a PDF or video HTTPS link first.','orange');return;}
-   const attachments=[];
-   function makeAttachment(raw,kind,name,caption){
-     if(!raw)return;
-     let parsed;try{parsed=new URL(raw);}catch(_){throw new Error('Enter a valid '+kind.toUpperCase()+' URL.');}
-     if(parsed.protocol!=='https:')throw new Error('Only secure HTTPS file links are accepted.');
-     const pathName=decodeURIComponent(parsed.pathname.split('/').pop()||'');
-     const filename=name||pathName||(kind==='pdf'?'document.pdf':'video.mp4');
-     if(kind==='pdf'&&!/\.pdf$/i.test(filename))throw new Error('The PDF filename must end in .pdf.');
-     if(kind==='video'&&!/\.(mp4|webm|mov|m4v|3gp|ogv)$/i.test(filename))throw new Error('Use an MP4, WebM, MOV, M4V, 3GP or OGV video filename.');
-     attachments.push({filename,mimeType:kind==='pdf'?'application/pdf':(filename.toLowerCase().endsWith('.webm')?'video/webm':filename.toLowerCase().endsWith('.mov')?'video/quicktime':'video/mp4'),url:parsed.href,source:'external-url',caption});
-   }
-   try{makeAttachment(pdfUrl,'pdf',pdfName,pdfCaption);makeAttachment(videoUrl,'video',videoName,videoCaption);}catch(error){toast(error.message,'orange');return;}
-   const btn=$('esiSendUrlFiles');btn.disabled=true;btn.textContent='Saving links…';
-   try{
-     const ok=await pushNotif({type:'message',text:'',attachments,priority:'normal',pinned:false,authorName:displayName||'Scholar',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},[],true);
-     if(ok){$('esiPdfUrl').value='';$('esiVideoUrl').value='';$('esiPdfName').value='';$('esiVideoName').value='';$('composePdfCaption').value='';$('composeVideoCaption').value='';clearReply();}
-   }finally{btn.disabled=false;btn.textContent='Share PDF / Video';}
- }
  let replyTarget=null,typingTimer=null,typingRef=null;const replyBox=$('esiRoomReply'),replyText=$('esiRoomReplyText'),input=$('esiRoomText'),sendBtn=$('esiRoomSend');
  function clearReply(){replyTarget=null;window.ESI_REPLY_TARGET=null;replyBox.classList.remove('show');replyText.textContent='';}
  $('esiRoomCancelReply').addEventListener('click',clearReply);
