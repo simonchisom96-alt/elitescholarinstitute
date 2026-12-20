@@ -63,16 +63,11 @@ auth.onAuthStateChanged(user => {
 });
 // LOCAL persistence prevents anonymous UIDs changing on every refresh and
 // keeps an authenticated administrator on the same UID after reload.
-const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(err=>{
-  // Some embedded browsers reject LOCAL persistence. That must not prevent
-  // the notification feed from attempting its normal anonymous session.
-  console.warn('[ESI auth persistence] LOCAL persistence unavailable; continuing with session auth.',err.code||'',err.message||'');
-}).then(()=>{
+const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(()=>{
   return auth.currentUser ? auth.currentUser : auth.signInAnonymously();
 }).catch(err=>{
-  console.error('[ESI anonymous sign-in]',err.code||'',err.message||String(err));
-  try{toast('Secure sign-in failed: '+(err.code||'connection error'),'orange');}catch(_){}
-  return null;
+  console.error('[firebase-config] anonymous sign-in failed',err.code,err.message);
+  toast('Sign-in error: '+err.code,'orange');
 });
 
 // The security rules require every reactions/views/poll/quiz write path to be
@@ -125,8 +120,6 @@ let replayOnReconnect = false;
 const announcedNotificationIds = new Set();
 let dbRefHandle = null, dbRefCb = null;
 let observer = null;
-let notificationCacheSaveTimer = null;
-const cardRenderState = new WeakMap();
 
 const ALL_REACTIONS = ['😴','🙇','😂','🥳','📚','😭','🤓','😄','👀', '🧠', '🎓', '⚡', '🏆','🥺','🥶','🥵','👍','❤️', '🔥', '😘', '🎉', '😮', '👏', '💯', '🚀', '💡', '🤔', '🎯', '🙌','💪','📌','🌚','🤭','😁','☺️'];
 // Multi-select polls are staged locally, then submitted as one immutable vote.
@@ -140,14 +133,6 @@ const pendingPollSelections = Object.create(null);
 ============================================================ */
 const NOTIFICATION_IMAGE_CACHE = 'esi-notification-images-v1';
 const notificationImageObjectUrls = new Map();
-// Share one cache lookup/blob restore per image URL across rapid feed re-renders.
-const notificationImageRestorePromises = new Map();
-// Background image warming is deliberately throttled so opening Notifications
-// never competes with the feed for bandwidth or blocks taps/scrolling.
-const notificationImageWarmQueue = [];
-const notificationImageWarmQueued = new Set();
-let notificationImageWarmActive = 0;
-let notificationImageWarmScheduled = false;
 
 async function cacheNotificationImageUrl(url){
   url = String(url || '');
@@ -190,76 +175,40 @@ async function getCachedNotificationImageUrl(url){
   url = String(url || '');
   if(!/^https?:\/\//i.test(url) || !('caches' in window)) return '';
   if(notificationImageObjectUrls.has(url)) return notificationImageObjectUrls.get(url);
-  if(notificationImageRestorePromises.has(url)) return notificationImageRestorePromises.get(url);
-
-  const restorePromise = (async()=>{
-    try{
-      const cache = await caches.open(NOTIFICATION_IMAGE_CACHE);
-      const response = await cache.match(url);
-      if(!response) return '';
-      const blob = await response.blob();
-      if(!blob.size) return '';
-      const objectUrl = URL.createObjectURL(blob);
-      notificationImageObjectUrls.set(url, objectUrl);
-      return objectUrl;
-    }catch(err){
-      console.warn('[ESI cached image restore]', err);
-      return '';
-    }
-  })();
-  notificationImageRestorePromises.set(url, restorePromise);
-  const restoredUrl = await restorePromise;
-  if(!restoredUrl) notificationImageRestorePromises.delete(url);
-  return restoredUrl;
+  try{
+    const cache = await caches.open(NOTIFICATION_IMAGE_CACHE);
+    const response = await cache.match(url);
+    if(!response) return '';
+    const blob = await response.blob();
+    if(!blob.size) return '';
+    const objectUrl = URL.createObjectURL(blob);
+    notificationImageObjectUrls.set(url, objectUrl);
+    return objectUrl;
+  }catch(err){
+    console.warn('[ESI cached image restore]', err);
+    return '';
+  }
 }
 
 async function hydrateNotificationImages(){
-  // Only hydrate newly-created feed images. Repeated realtime snapshots must
-  // not restart cache lookups for every image already present in the DOM.
-  const images = Array.from(document.querySelectorAll('img[data-notification-image-url]:not([data-image-hydration-checked])'));
+  const images = Array.from(document.querySelectorAll('img[data-notification-image-url]'));
   if(!images.length) return;
   await Promise.all(images.map(async img=>{
     const source = img.dataset.notificationImageUrl;
-    img.dataset.imageHydrationChecked='1';
     if(!source) return;
     const cachedUrl = await getCachedNotificationImageUrl(source);
-    if(cachedUrl && img.isConnected) img.src = cachedUrl;
+    if(cachedUrl) img.src = cachedUrl;
   }));
 }
 
-function pumpNotificationImageWarmQueue(){
-  notificationImageWarmScheduled=false;
-  while(notificationImageWarmActive<2 && notificationImageWarmQueue.length){
-    const url=notificationImageWarmQueue.shift();
-    notificationImageWarmActive++;
-    cacheNotificationImageUrl(url).catch(()=>false).finally(()=>{
-      notificationImageWarmActive--;
-      if(notificationImageWarmQueue.length) scheduleNotificationImageWarm();
-      else if(notificationImageWarmActive===0) notificationImageWarmQueued.clear();
-    });
-  }
-}
-function scheduleNotificationImageWarm(){
-  if(notificationImageWarmScheduled || !navigator.onLine || !notificationImageWarmQueue.length)return;
-  notificationImageWarmScheduled=true;
-  // Yield to the browser so feed rendering, scrolling and user interaction win.
-  setTimeout(pumpNotificationImageWarmQueue,800);
-}
 function warmNotificationImageCache(items){
-  const urls=[];
-  Object.values(items||{}).forEach(it=>{
-    if(it?.type==='image'&&it.imageUrl)urls.push(it.imageUrl);
-    if(it?.type==='poll'&&it.poll?.imageUrl)urls.push(it.poll.imageUrl);
-    if(it?.type==='quiz'&&it.quiz?.imageUrl)urls.push(it.quiz.imageUrl);
+  const urls = [];
+  Object.values(items || {}).forEach(it=>{
+    if(it?.type === 'image' && it.imageUrl) urls.push(it.imageUrl);
+    if(it?.type === 'poll' && it.poll?.imageUrl) urls.push(it.poll.imageUrl);
+    if(it?.type === 'quiz' && it.quiz?.imageUrl) urls.push(it.quiz.imageUrl);
   });
-  // Only pre-warm the newest few unique images; the remaining images load lazily.
-  [...new Set(urls)].slice(0,8).forEach(url=>{
-    if(!notificationImageWarmQueued.has(url)){
-      notificationImageWarmQueued.add(url);
-      notificationImageWarmQueue.push(url);
-    }
-  });
-  scheduleNotificationImageWarm();
+  [...new Set(urls)].slice(0,50).forEach(url=>{ cacheNotificationImageUrl(url); });
 }
 
 /* ============================================================
@@ -328,17 +277,11 @@ function toast(msg, color){
 }
 
 // Reading progress bar calculation
-let readingProgressFrame=0;
-window.addEventListener('scroll',()=>{
-  if(readingProgressFrame)return;
-  readingProgressFrame=requestAnimationFrame(()=>{
-    readingProgressFrame=0;
-    const totalHeight=document.documentElement.scrollHeight-document.documentElement.clientHeight;
-    const progress=totalHeight>0?(window.scrollY/totalHeight)*100:0;
-    const bar=$('readingProgress');
-    if(bar)bar.style.width=progress+'%';
-  });
-},{passive:true});
+window.addEventListener('scroll', ()=>{
+  const totalHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+  const progress = (window.scrollY / totalHeight) * 100;
+  $('readingProgress').style.width = progress + '%';
+});
 
 // Offline detection
 window.addEventListener('online', ()=>{
@@ -436,36 +379,27 @@ function changeFontSize(size, save=true){
    REALTIME SUBSCRIPTION
 ============================================================ */
 function saveNotificationCache(items){
-  // Coalesce bursts: synchronous serialisation of the full feed on every
-  // view/reaction/vote update was blocking the main thread.
-  if(notificationCacheSaveTimer)clearTimeout(notificationCacheSaveTimer);
-  notificationCacheSaveTimer=setTimeout(()=>{
-    notificationCacheSaveTimer=null;
-    try{
-      const list=Object.values(cache)
-        .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
-        .slice(0,50);
-      localStorage.setItem(NOTIFICATION_CACHE_KEY,JSON.stringify(list));
-    }catch(err){console.warn('[ESI notification cache save]',err);}
-  },450);
+  try{
+    const list = Object.values(items)
+      .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
+      .slice(0,50);
+    localStorage.setItem(NOTIFICATION_CACHE_KEY, JSON.stringify(list));
+    warmNotificationImageCache(items);
+  }catch(err){
+    console.warn('[ESI notification cache save]', err);
+  }
 }
 
 async function reconcileCachedNotificationsWithFirebase(){
   // Local storage is an offline convenience, not the source of truth.
   const ids=Object.keys(cache);
   if(!ids.length || !navigator.onLine)return;
-  // Verify a small batch at a time. Firing up to 50 one-off reads at once
-  // competes with the live feed, room state, and typing listeners on mobile.
+  const results=await Promise.all(ids.map(async id=>{
+    try{const snap=await db.ref('notifications/'+id).once('value');return [id,snap.exists()];}
+    catch(error){console.warn('[ESI cache verification]',id,error.code||error.message);return [id,true];}
+  }));
   let changed=false;
-  for(let offset=0;offset<ids.length;offset+=5){
-    const batch=ids.slice(offset,offset+5);
-    const results=await Promise.all(batch.map(async id=>{
-      try{const snap=await db.ref('notifications/'+id).once('value');return [id,snap.exists()];}
-      catch(error){console.warn('[ESI cache verification]',id,error.code||error.message);return [id,true];}
-    }));
-    results.forEach(([id,exists])=>{if(!exists && cache[id]){delete cache[id];changed=true;}});
-    if(offset+5<ids.length)await new Promise(resolve=>setTimeout(resolve,80));
-  }
+  results.forEach(([id,exists])=>{if(!exists && cache[id]){delete cache[id];changed=true;}});
   if(changed){saveNotificationCache(cache);renderFeed();updateUnreadBadge();}
 }
 
@@ -520,17 +454,9 @@ function subscribe(){
   const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
   dbRefCb = ref.on('value', processSnapshot, err=>{
     console.warn('[ESI notification feed]',err.code||'',err.message||String(err));
-    // A listener error is still a completed loading outcome. Never leave the
-    // skeleton covering the page, especially when Firebase rejects permissions.
-    const skeleton=$('skeletonWrap');
-    if(skeleton)skeleton.style.display='none';
-    try{renderFeed();}catch(renderError){console.warn('[ESI notification fallback render]',renderError);}
-    if(window.__esiNotificationSkeletonWatchdog){
-      clearTimeout(window.__esiNotificationSkeletonWatchdog);
-      window.__esiNotificationSkeletonWatchdog=null;
-    }
-    const denied=err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||'');
-    toast(denied?'Notifications could not be read. Please check the account connection.':'Connection error. Please refresh and try again.', 'orange');
+    if(err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||''))return;
+    toast('Connection error. Please refresh and try again.', 'orange');
+    $('skeletonWrap').style.display='none';
   });
   dbRefHandle = ref;
 }
@@ -606,80 +532,67 @@ function firebaseConnectionStateHandler(snap){
   setTimeout(()=>{ void replayMissedBroadcasts(); }, 250);
 }
 
-function sameNotificationValue(a,b){
-  if(a===b)return true;
-  if(a==null||b==null||typeof a!==typeof b)return false;
-  if(typeof a!=='object')return false;
-  if(Array.isArray(a)!==Array.isArray(b))return false;
-  const ak=Object.keys(a),bk=Object.keys(b);
-  if(ak.length!==bk.length)return false;
-  for(const key of ak){
-    if(!Object.prototype.hasOwnProperty.call(b,key)||!sameNotificationValue(a[key],b[key]))return false;
-  }
-  return true;
-}
 function processSnapshot(snap){
-  const isFirstSnapshot=!initialLoadDone;
-  const val=snap.val()||{};
-  const ids=Object.keys(val);
-  const previousMax=lastMaxTimestamp;
-  let maxTs=0,changed=false;
-  const newCache={};
+  // Critical ordering: on a cold page load after being offline, this first
+  // snapshot can already contain messages that arrived while the page was
+  // away. Do NOT persist its newest timestamp before the catch-up query reads
+  // the previous durable cursor, or those messages become invisible to replay.
+  const isFirstSnapshot = !initialLoadDone;
+  const val = snap.val() || {};
+  const ids = Object.keys(val);
+  const newCache = {};
+  let maxTs = 0;
 
   ids.forEach(id=>{
-    const raw=val[id];
-    const incoming=raw&&typeof raw==='object'?{...raw,id}:{id,text:String(raw||'')};
-    const old=cache[id];
-    // Preserve object identity for untouched posts so their cards are not rebuilt.
-    const item=old&&sameNotificationValue(old,incoming)?old:incoming;
-    if(item!==old)changed=true;
-    if(!old)newItemsForNotificationWarmup.push(item);
-    newCache[id]=item;
-    const ts=Number(item.timestamp||0);
-    if(ts>maxTs)maxTs=ts;
-    if(item.views&&item.views[myUid()])viewedIds.add(id);
+    const raw = val[id];
+    const item = raw && typeof raw === 'object' ? { ...raw, id } : { id, text:String(raw || '') };
+    newCache[id] = item;
+    const ts = Number(item.timestamp || 0);
+    if(ts > maxTs) maxTs = ts;
+    if(item.views && item.views[myUid()]) viewedIds.add(id);
   });
 
   if(initialLoadDone){
-    ids.forEach(id=>{const item=newCache[id];if(Number(item.timestamp||0)>previousMax)handleNewItem(item);});
-  }else if(replayOnReconnect&&previousMax>0){
-    ids.forEach(id=>{const item=newCache[id];if(Number(item.timestamp||0)>previousMax)handleNewItem(item);});
+    ids.forEach(id=>{
+      const item = newCache[id];
+      if(Number(item.timestamp || 0) > lastMaxTimestamp) handleNewItem(item);
+    });
+  }else if(replayOnReconnect && lastMaxTimestamp > 0){
+    // Page was offline before the first fresh snapshot: replay only broadcasts
+    // newer than the last timestamp stored on this device.
+    ids.forEach(id=>{
+      const item = newCache[id];
+      if(Number(item.timestamp || 0) > lastMaxTimestamp) handleNewItem(item);
+    });
   }
 
-  lastMaxTimestamp=Math.max(lastMaxTimestamp,maxTs);
-  if(!isFirstSnapshot&&lastMaxTimestamp>0)localStorage.setItem(LAST_BROADCAST_TS_KEY,String(lastMaxTimestamp));
-  replayOnReconnect=false;
-
-  const mergedCache={...cache,...newCache};
-  Object.keys(mergedCache).forEach(id=>{if(deletedNotificationIds.has(String(id)))delete mergedCache[id];});
-  const mergedItems=Object.values(mergedCache)
-    .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
-    .slice(0,Math.max(50,pageLimit));
-  const nextCache={};
-  mergedItems.forEach(item=>{if(item&&item.id)nextCache[item.id]=item;});
-  if(Object.keys(cache).length!==Object.keys(nextCache).length)changed=true;
-  cache=nextCache;
-
-  if(changed||isFirstSnapshot){
-    saveNotificationCache(cache);
-    if(newItemsForNotificationWarmup.length){
-      const warmItems={};
-      newItemsForNotificationWarmup.forEach(item=>{if(item&&item.id)warmItems[item.id]=item;});
-      warmNotificationImageCache(warmItems);
-    }
-    renderFeed();
-    updateUnreadBadge();
+  lastMaxTimestamp = Math.max(lastMaxTimestamp, maxTs);
+  // Preserve the previous localStorage cursor until the initial catch-up query
+  // has read from it. Normal live snapshots can safely advance it immediately.
+  if(!isFirstSnapshot && lastMaxTimestamp > 0){
+    localStorage.setItem(LAST_BROADCAST_TS_KEY, String(lastMaxTimestamp));
   }
-  newItemsForNotificationWarmup.length=0;
-  hasMore=ids.length>=pageLimit;
-  $('loadMoreBtn').style.display=hasMore?'block':'none';
-  $('skeletonWrap').style.display='none';
-  if(window.__esiNotificationSkeletonWatchdog){clearTimeout(window.__esiNotificationSkeletonWatchdog);window.__esiNotificationSkeletonWatchdog=null;}
-  initialLoadDone=true;
+  replayOnReconnect = false;
+
+  const mergedCache = { ...cache, ...newCache };
+  Object.keys(mergedCache).forEach(id=>{ if(deletedNotificationIds.has(String(id))) delete mergedCache[id]; });
+  const mergedItems = Object.values(mergedCache).sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0)).slice(0, Math.max(50, pageLimit));
+  cache = {};
+  mergedItems.forEach(item=>{ if(item && item.id) cache[item.id] = item; });
+  saveNotificationCache(cache);
+  hasMore = ids.length >= pageLimit;
+  $('loadMoreBtn').style.display = hasMore ? 'block' : 'none';
+  $('skeletonWrap').style.display = 'none';
+  initialLoadDone = true;
+  renderFeed();
+  updateUnreadBadge();
   void openLinkedNotification();
-  if(isFirstSnapshot)void replayMissedBroadcasts();
+  // Run catch-up only after the initial snapshot is in the UI, but before its
+  // maximum timestamp is allowed to replace the last successfully processed
+  // cursor. replayMissedBroadcasts is idempotent by Firebase notification ID.
+  if(isFirstSnapshot) void replayMissedBroadcasts();
 }
-const newItemsForNotificationWarmup=[];
+let linkedNotificationRequested = false;
 async function openLinkedNotification(){
   if(linkedNotificationRequested) return;
   let id='';
@@ -819,46 +732,48 @@ function renderFeed(){
   });
 
   const listEl = $('feedList');
-  const emptyState=$('emptyState');
-  if(!items.length){
-    listEl.replaceChildren();
-    emptyState.style.display='block';
-    $('emptyMsg').textContent=(q||activeTab!=='all')?'Nothing matches this filter':'No notifications yet';
-    return;
+  // Snapshot whatever's mid-interaction BEFORE tearing the list down — a view/reaction/vote
+  // from someone else, anywhere in the feed, triggers this same rebuild, and without this
+  // an open reaction picker or a focused input would just get wiped.
+  const active = document.activeElement;
+  let restoreInput = null;
+  if(active && active.tagName==='INPUT' && active.id && active.id.startsWith('respInput-')){
+    restoreInput = { id: active.id, value: active.value, selStart: active.selectionStart, selEnd: active.selectionEnd };
   }
-  emptyState.style.display='none';
+  const openPicker = document.querySelector('.emoji-picker.show');
+  const restorePickerId = openPicker ? openPicker.id : null;
+  const prevScrollTop = listEl.scrollTop;
 
-  // Firebase sends the entire last-50 feed when one reaction, vote, view,
-  // edit or response changes. Preserve unchanged card DOM nodes and rebuild
-  // only the card whose data actually changed.
-  const desiredIds=new Set(items.map(it=>String(it.id)));
-  const cardById=new Map(Array.from(listEl.children).map(node=>[String(node.dataset.cardId||''),node]));
-  cardById.forEach((node,id)=>{if(!desiredIds.has(id)){node.remove();cardById.delete(id);}});
-  items.forEach((it,index)=>{
-    const id=String(it.id);
-    let card=cardById.get(id)||null;
-    const previous=card&&cardRenderState.get(card);
-    const unchanged=!!(card&&previous&&previous.item===it&&
-      previous.read===readIds.has(id)&&previous.saved===savedIds.has(id)&&
-      previous.community===communityOpen&&previous.admin===!!isAdmin&&
-      previous.esiAdmin===!!isCurrentEsiAdmin());
-    if(!unchanged){
-      const template=document.createElement('template');
-      template.innerHTML=renderCard(it).trim();
-      const fresh=template.content.firstElementChild;
-      if(!fresh)return;
-      cardRenderState.set(fresh,{item:it,read:readIds.has(id),saved:savedIds.has(id),
-        community:communityOpen,admin:!!isAdmin,esiAdmin:!!isCurrentEsiAdmin()});
-      if(card){if(observer)observer.unobserve(card);card.replaceWith(fresh);}
-      else{card=fresh;listEl.appendChild(card);}
-      cardById.set(id,fresh);
-      if(observer)observer.observe(card);
+  if(items.length===0){
+    listEl.innerHTML='';
+    $('emptyState').style.display='block';
+    $('emptyMsg').textContent = (q || activeTab!=='all') ? 'Nothing matches this filter' : 'No notifications yet';
+  } else {
+    $('emptyState').style.display='none';
+    listEl.innerHTML = items.map(renderCard).join('');
+  }
+
+  if(restoreInput){
+    const el = $(restoreInput.id);
+    if(el){
+      el.value = restoreInput.value;
+      el.focus();
+      try{ el.setSelectionRange(restoreInput.selStart, restoreInput.selEnd); }catch(e){}
     }
-    const current=listEl.children[index];
-    if(current!==card)listEl.insertBefore(card,current||null);
-  });
+  }
+  if(restorePickerId){
+    const p = $(restorePickerId);
+    if(p) p.classList.add('show');
+  }
+  listEl.scrollTop = prevScrollTop;
+  // Restore notification images from the local cache as soon as the cards exist.
   hydrateNotificationImages();
+  if(observer){
+    document.querySelectorAll('.notif-card.unread').forEach(el=>observer.observe(el));
+    document.querySelectorAll('.notif-card').forEach(el=>observer.observe(el));
+  }
 }
+
 function renderCard(it){
   const urgent = it.priority==='urgent';
   const unread = !readIds.has(it.id);
@@ -1061,20 +976,16 @@ function updateUnreadBadge(){
   else badge.classList.remove('show');
 }
 function registerView(id){
-  if(!id||viewedIds.has(id))return;
+  if(!id || viewedIds.has(id)) return;
   viewedIds.add(id);
-  getUid().then(uid=>{
-    if(!uid)return;
-    const item=cache[id];
-    const all=item&&item.views||{};
-    // The feed snapshot already includes the current view records. Reuse it
-    // instead of issuing another full views read for every card entering view.
-    const alreadyOnThisDevice=Object.values(all).some(v=>v&&v.deviceId===deviceId);
-    if(alreadyOnThisDevice)return;
-    const record={at:firebase.database.ServerValue.TIMESTAMP,uid,name:displayName,deviceId};
-    if(item){item.views={...all,[uid]:record};}
-    db.ref(`notifications/${id}/views/${uid}`).set(record)
-      .catch(err=>console.warn('[views] failed',err.code));
+  getUid().then(uid => {
+    const viewsRef = db.ref(`notifications/${id}/views`);
+    viewsRef.once('value').then(snap => {
+      const all = snap.val() || {};
+      const alreadyOnThisDevice = Object.values(all).some(v => v && v.deviceId === deviceId);
+      if(alreadyOnThisDevice) return; // this device already has a view here, under ANY identity — stop, permanently
+      db.ref(`notifications/${id}/views/${uid}`).set({at: firebase.database.ServerValue.TIMESTAMP, uid: uid, name: displayName, deviceId: deviceId}).catch(err=>console.warn('[views] failed', err.code));
+    });
   });
 }
 function setupObserver(){
@@ -1284,14 +1195,14 @@ async function deleteNotif(id){
   try{
     if(adminMode){const current=auth.currentUser;if(!current||String(current.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase())throw new Error('admin-session');}
     else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid)throw new Error('owner-session');}
-    // The local feed already contains the post; avoid an extra read before deletion.
-    const item=it||{};
+    const before=await recordRef.once('value');
+    if(!before.exists()){deletedNotificationIds.add(String(id));delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();toast('This message was already deleted for everyone.','blue');return;}
+    const item=cache[id]||{...before.val(),id};
     const attachmentUrls=Array.isArray(item.attachments)?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
     deletedNotificationIds.add(String(id));await recordRef.remove();
     delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();
     toast(adminMode?'Notification deleted for everyone ✓':'Your message was deleted for everyone ✓','blue');
-    // Feed deletion is complete; attachment cleanup must not delay the interaction.
-    void Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
+    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
   }catch(error){
     deletedNotificationIds.delete(String(id));console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
     if(String(error.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||''))console.warn('[ESI delete] Firebase rejected the delete; verify the published database rules and owner UID.');
@@ -1400,27 +1311,10 @@ async function saveEditedNotification(){
       payload.memberEdits=null;
       await recordRef.update(payload);
     }
-    // Firebase confirmed the write. Update this card immediately; the realtime
-    // listener will reconcile it with the authoritative server record.
-    if(own){
-      cache[id]={...it,memberEdits:{...(it.memberEdits||{}),[uid]:overlay}};
-    }else{
-      const next={...it,edited:true,memberEdits:null};
-      if(editingNotificationType==='message'||editingNotificationType==='image')next.text=$('editTextContent').value.trim();
-      if(editingNotificationType==='poll')next.poll={...(it.poll||{}),question:$('editQuestion').value.trim(),
-        options:Array.from(document.querySelectorAll('#editOptionsContainer .edit-option-input')).map(el=>el.value.trim()),
-        allowMultiple:$('editAllowMultiple').checked};
-      if(editingNotificationType==='quiz'){
-        const rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]'));
-        next.quiz={...(it.quiz||{}),question:$('editQuestion').value.trim(),
-          options:rows.map(row=>row.querySelector('.edit-option-input').value.trim()),
-          correctIndex:rows.findIndex(row=>row.querySelector('.edit-correct-radio')?.checked),
-          explanation:$('editExplanation').value.trim(),revision:(Number((it.quiz||{}).revision)||0)+1};
-      }
-      cache[id]=next;
-    }
+    const latest=await recordRef.once('value');
+    if(!latest.exists()){delete cache[id];closeEditModal();renderFeed();return;}
+    cache[id]={...latest.val(),id};
     closeEditModal();
-    saveNotificationCache(cache);
     renderFeed();
   }catch(e){
     console.error('[ESI edit notification]',{code:e.code||'',message:e.message||String(e)});
@@ -1949,53 +1843,28 @@ function downloadLightboxImage(){
    INITIALIZATION
 ============================================================ */
 async function init(){
-  // Never let a slow Firebase Auth handshake keep the notification skeleton
-  // on screen forever. This watchdog runs independently of the awaited auth
-  // promise; it only releases the visual placeholder and does not cancel or
-  // skip Firebase initialization. If the feed arrives later, its listener
-  // renders the real notifications normally.
-  window.__esiNotificationSkeletonWatchdog=setTimeout(()=>{
-    const skeleton=$('skeletonWrap');
-    if(skeleton && getComputedStyle(skeleton).display!=='none'){
-      skeleton.style.display='none';
-      try{renderFeed();}catch(error){console.warn('[ESI notification skeleton fallback]',error);}
-      if(!Object.keys(cache||{}).length){
-        toast('Notifications are taking longer to connect. Please check your connection and retry.','orange');
-      }
-    }
-    window.__esiNotificationSkeletonWatchdog=null;
-  },10000);
-
-  // Render locally cached posts immediately. The visible feed must never
-  // depend on Firebase Auth, storage, or a network round-trip to become usable.
-  initIdentity();
-  soundOn = localStorage.getItem('notif_sound_on') !== '0';
-  setupObserver();
-  restoreNotificationCache();
-  warmNotificationImageCache(cache);
-  updateUnreadBadge();
-
-  // Firebase rules require an authenticated visitor before live database
-  // listeners are attached. A slow or unsupported persistence mode must not
-  // hold the cached feed or skeleton hostage.
+  // Firebase rules require an authenticated visitor. Wait for anonymous
+  // sign-in to finish BEFORE attaching any notification/database listeners;
+  // starting them together can produce a permanent first-load permission error.
   try{
     await authPersistenceReady;
   }catch(error){
     console.error('[ESI notification auth readiness]',error);
   }
   if(!auth.currentUser){
-    const skeleton=$('skeletonWrap');
-    if(skeleton)skeleton.style.display='none';
-    renderFeed();
-    toast('Live notifications could not connect. Cached posts remain available; check your connection and try again.','orange');
-    if(window.__esiNotificationSkeletonWatchdog){clearTimeout(window.__esiNotificationSkeletonWatchdog);window.__esiNotificationSkeletonWatchdog=null;}
+    const skeleton = $('skeletonWrap');
+    if(skeleton) skeleton.style.display='none';
+    toast('Secure connection could not be established. Please try again.', 'orange');
     return;
   }
 
+  initIdentity();
   // Keep the authenticated UID and admin state restored by Firebase Auth.
   isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL&&sessionStorage.getItem('notif_is_admin')==='true');
   window.__esiAdminUnlockedThisPage=isAdmin;
+  soundOn = localStorage.getItem('notif_sound_on') !== '0';
   updateAdminUI();
+  setupObserver();
 
   // Firebase notification records are the source of truth. No separate
   // deletion-marker write or extra Realtime Database rule is needed.
@@ -2007,9 +1876,11 @@ async function init(){
     console.warn('[ESI notification removal listener]',error.code||'',error.message||String(error));
   });
 
-  // Let the first live feed snapshot render before background cache checks.
-  // Cache verification is deliberately low-concurrency to protect mobile startup.
-  setTimeout(()=>{void reconcileCachedNotificationsWithFirebase();},1200);
+  // Restore the last Firebase snapshot immediately so previously loaded
+  // messages/images remain visible if the device is offline or Firebase reconnects.
+  restoreNotificationCache();
+  warmNotificationImageCache(cache);
+  void reconcileCachedNotificationsWithFirebase();
 
   // The admin-controlled community switch is live across all connected clients.
   db.ref('notificationSettings/communityOpen').on('value',snap=>{
@@ -2031,7 +1902,16 @@ async function init(){
   subscribe();
   void replayMissedBroadcasts();
 
-  // Keep the watchdog active until the first Firebase snapshot or a listener
-  // error arrives. Auth success alone does not mean the feed has loaded.
+  // If Firebase never emits a value/error (for example, a stalled connection),
+  // release the skeleton and leave the listener active for a later recovery.
+  setTimeout(()=>{
+    const skeleton = $('skeletonWrap');
+    if(skeleton && getComputedStyle(skeleton).display !== 'none'){
+      skeleton.style.display = 'none';
+      if(!Object.keys(cache).length){
+        toast('Notifications are taking too long to load. Check your connection and tap refresh.', 'orange');
+      }
+    }
+  }, 10000);
 }
 window.addEventListener('DOMContentLoaded', init);

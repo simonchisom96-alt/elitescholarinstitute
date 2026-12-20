@@ -2742,7 +2742,7 @@ let fbHealthy=true;
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let merged = {};
         try{
-            let snap = await withSoloTimeout(qbDb.ref(path).get(),10000,'Question-bank read');
+            let snap = await qbDb.ref(path).get();
             if(snap.exists()) merged = snap.val()||{};
         }catch(e){
             console.warn('[QuestionBank] read failed for "'+path+'":', e && e.message);
@@ -2752,7 +2752,7 @@ let fbHealthy=true;
                 const picks = topicsFor(subject).slice(0, 40);
                 for(const topic of picks){
                     let tPath = `elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(topic)}/question_bank`;
-                    let ts = await withSoloTimeout(qbDb.ref(tPath).get(),7000,'Topic question-bank read');
+                    let ts = await qbDb.ref(tPath).get();
                     if(ts.exists()) Object.assign(merged, ts.val()||{});
                 }
             }
@@ -2827,10 +2827,6 @@ function renderTopicButtons(){
     });
 }
 let sessionSpeedLogs=[];
-// Preserve the exact timer settings used by the active attempt for resume and redo.
-let sessionPerVal=30;
-let sessionTotVal=15;
-let reviewMode=false;
 let IS_REDO=false;
 let IS_ENDING=false;
 let curDiff='Hard';         // difficulty picked for the CURRENT session — set in gen(), read by end()/Share Result
@@ -3020,12 +3016,11 @@ function netCheck(){
 window.addEventListener('online',netCheck);window.addEventListener('offline',netCheck);netCheck();
 
 function cacheKeyFor(subs,diff,count,sm){return CACHE_PREFIX+[...subs].sort().join('|')+'_'+diff+'_'+count+'_'+sm;}
-function withSoloTimeout(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out.')),ms);})]).finally(()=>clearTimeout(timer));}
 
 // ===== SESSION PERSISTENCE =====
 function saveActiveSession(){
     try{
-        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:sessionPerVal,totVal:sessionTotVal,qcountVal:Q.length};
+        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:parseInt($('per').value)||30,totVal:parseInt($('tot').value)||15,qcountVal:Q.length};
         localStorage.setItem(ACTIVE_KEY,JSON.stringify(payload));
     }catch(e){}
 }
@@ -3050,9 +3045,6 @@ function toggleHistoryPanel(){
       }
     });
     if(opening){
-      // Build full question-by-question history only when requested. Rendering
-      // every saved review record during initial/result loading can block mobile UI.
-      renderHistory();
       panel.scrollIntoView({behavior:'smooth',block:'start'});
       requestAnimationFrame(()=>panel.scrollIntoView({behavior:'smooth',block:'nearest'}));
     }
@@ -3070,13 +3062,13 @@ function tryResumeSession(){
             updateGlobalLB(perc,avgSec,total,true);clearActiveSession();toast('Previous session auto-submitted');return false;
         }
         if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
-        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
+        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
         let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
-        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=String(sessionPerVal);$('tot').value=String(sessionTotVal);
+        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=s.perVal;$('tot').value=s.totVal;
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
     }catch(e){clearActiveSession();return false;}
 }
-window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderFlag();}},300)});
+window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderHistory();renderFlag();}},300)});
 
 // ===== TOPIC DATABASE =====
 const TOPICS = {
@@ -3177,7 +3169,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
                 let prompt=`DETERMINISTIC JSON ENGINE. Batch ${ci+1}/${chunks.length} Seed:${randomSeed}. You MUST produce exactly ${chunkCount} questions. OUTPUT ONLY minified JSON array. SCHEMA: [{"subject":"${subject}","q":"question ending with ?","options":["...","...","...","..."],"answer":0,"explanation":"..."}] HARD RULES: 1) options=4 unique full sentences, MAXIMUM 12 words each,number of words in each option must range from 1-12 words, NO "A." "B)" prefix, NO single letters 2) answer=INTEGER 0-3 ONLY, 0=options[0] 1=options[1] 2=options[2] 3=options[3], NEVER string, NEVER 1-4 3) explanation MUST start with "The correct answer is " then a copy of options[answer] with its FIRST LETTER LOWERCASED (since it now continues a sentence instead of starting one) then " because" + 50+ words justification that proves why options[answer] is correct 4) SUBJECT:${subject} DIFFICULTY:${diff.toUpperCase()} MODE:${subMode.toUpperCase()} 5) ${topicFocus}${repeatWarning} 6) BANNED REPEAT QUESTIONS — never output anything resembling these previously-used questions:[${seenList}] 7) DIVERSITY: each question must test a different formula, edge case, or scenario, even within the same topic. 8) ANSWER POSITION: across these ${chunkCount} questions, spread the correct answer index roughly evenly across 0,1,2 and 3 in a random order — do NOT put the correct answer at index 0 for most questions. 9) CALCULATION ENFORCEMENT: for ANY assigned topic whose name contains the word "Calculations", the question is REJECTED unless it gives the student concrete numeric values (numbers, units, formulas to apply) and requires them to actually compute a numeric result to pick the right option — a purely definitional/conceptual question does NOT satisfy a "Calculations" topic, and all 4 options for that question must be plausible numeric results (not just one). 10) ARITHMETIC SELF-CHECK (MANDATORY): for every question that involves a calculation, work the calculation out step by step in your head FIRST, confirm which option index that final numeric result actually matches, and ONLY THEN set "answer" to that exact index — the number you restate inside "explanation" MUST be identical to the value shown in options[answer], never a different number. Before outputting, re-read your own explanation's arithmetic and verify it lands exactly on options[answer]; if it does not, redo the question. Getting the marked answer wrong, or writing an explanation whose math contradicts the marked option, is a critical failure — accuracy matters more than speed here. 11) CALCULATION DENSITY FOR ${subject.toUpperCase()}: ${subMode==='numeric' ? `this batch is NUMERIC mode — EXACTLY 90% of these ${chunkCount} questions must require an actual numeric calculation, only 10% may be pure conceptual/definitional.` : `this batch is standard/other mode — EXACTLY 40% of these ${chunkCount} questions may require a numeric calculation, the remaining 60% must test concepts, laws, definitions, or applied reasoning without heavy computation.`} 12) COMPLETE QUESTION REQUIREMENT: Every q MUST be a complete, standalone, grammatically finished exam question. Include all facts, definitions, diagrams-as-text, numerical values, units, conditions, and named expressions needed to solve it. State exactly what the student must find. Never output a fragment, sentence stem, vague prompt, or unfinished wording. A question such as 'What is the remainder of?' is INVALID: for a remainder-theorem question, state the complete polynomial and the divisor or value to substitute, then ask for the remainder. For mass questions, give enough information to determine mass (for example, density and volume, or force and acceleration where appropriate); never leave the required quantity or data unstated. Do not rely on an unseen diagram, previous question, unstated constant, assumed value, or external context. If the question cannot be solved from the text alone, rewrite it before output. 13) CALCULATION DATA CHECK: Before accepting each numerical question, list internally every given value with its unit, identify the exact quantity requested, select the correct governing formula, and verify that the supplied data are sufficient. Define symbols where needed. Use consistent SI units or explicitly provide conversion data. Include all relevant conditions, signs, powers, indices, limits, and initial conditions. For polynomial remainder questions, show the full polynomial and divisor; for differentiation/integration, specify the complete function and variable, and give integration limits or constant conditions whenever needed. 14) INDEPENDENT SOLUTION CHECK: Solve every calculation fully before choosing the answer. Recalculate the result independently using a second method or a reverse-substitution check where practical. Check arithmetic, algebra, significant figures, units, dimensions, signs, rounding, and whether the result is physically/mathematically reasonable. Never guess, skip a step, invent missing data, or force an answer to fit an option. If any value or premise is ambiguous, discard and generate a different complete question. 15) ANSWER-OPTION CONSISTENCY:15A) NON-NEGOTIABLE OPTION-MAPPING PROTOCOL (CRITICAL — DO NOT SKIP): Never calculate on one side and select an option by intuition on the other. Treat the calculation result and the four options as two separate data sets that MUST be explicitly reconciled before assigning the answer. First solve the question without looking at the options and write down the exact final result, including sign, unit, precision, and any required form. Then inspect options[0], options[1], options[2], and options[3] one by one. Evaluate each option's actual value; do not rely on its letter, position, visual similarity, or a remembered intended answer. Create an internal four-row match audit: index 0 -> option text -> value represented -> exact match?; repeat for indices 1, 2, and 3. Select the zero-based index of the ONE option whose represented value is mathematically identical to the independently obtained result. Example: if the worked solution gives 11 and option A is 10 while option C is 11, the answer MUST be index 2 (C), never index 0 (A). The explanation's final numerical value, the independently solved value, the text of options[answer], and the zero-based answer index must all identify the same result. If the correct result is absent, DO NOT choose the nearest option, do not change the answer to make the explanation appear consistent, and do not alter the calculation to fit a distractor: replace or repair the options, then repeat the full audit. If two options are equivalent (including equivalent fractions/decimals, unit conversions, algebraically equivalent expressions, or same value at the stated precision), reject and regenerate because there is not exactly one correct option. If an option has a unit, compare dimensions and convert units correctly before matching; a numerically identical value with the wrong unit is not a match. If rounding is required, apply the question's stated precision consistently to both result and options; never round one side differently. For non-numeric answers, compare the actual proposition/definition/grammar meaning, not merely a keyword. Answer must be an integer 0, 1, 2, or 3 referring to the final options array AFTER all option text cleanup/reordering. Do not output a letter or a one-based number. Recheck that the options are not reordered after this index is assigned. If options are reordered for balance, rebuild the mapping and answer index from scratch. 15B) SUBJECT-MASTERY VERIFICATION: Apply subject-specific reasoning, not pattern guessing. Physics: identify the physical system, applicable law, assumptions, vector directions, sign convention, units, and dimensional consistency; distinguish scalar/vector quantities and check limiting cases. Mathematics: verify algebraic transformations, domains, extraneous roots, identities, inequalities, graph/geometry conditions, calculus rules, constants and boundary conditions; substitute solutions back where possible. Chemistry: balance equations, conserve atoms/charge, check mole ratios, limiting reagents, oxidation states, equilibrium expressions, units, significant figures and chemical conditions. Biology: verify accepted biological terminology, structures, functions, processes, taxonomic distinctions and cause-effect relationships; do not invent facts or confuse stages/locations. English: verify standard grammar, syntax, phonetics, stress, vocabulary and contextual meaning; ensure only one option fits the exact sentence/context. For every other subject, verify against established subject principles and the exact wording of the question. Distinguish facts from assumptions; do not fabricate citations, data, laws, or definitions. 15C) EXPLANATION-TO-KEY LOCK: The explanation is a worked proof of the selected option, not an independent guess. It must use the exact question data, show enough steps for a student to reproduce the result, preserve units throughout, and finish with the exact answer value/text represented by options[answer]. After drafting the explanation, independently recompute from the question and compare the final line against the selected option character-for-character where practical, and value-for-value for numerical answers. If explanation says 11 but selected option says 10, the item is invalid even if either the question or answer key seems plausible. Rebuild the item until question, working, result, option text, and answer index all agree. 15D) DISTRACTOR AND KEY AUDIT: Make distractors plausible errors, but prove each is wrong. Check all four options for duplicate values, equivalent forms, accidental correctness under a reasonable interpretation, unit mismatch, rounding ambiguity, and hidden second answers. For numerical questions, parse each option as a value with units rather than treating the option string as decoration. For conceptual questions, check each distractor against the full stem and all stated conditions. If more than one option could reasonably be defended, rewrite the stem or options. Never force a single key onto an ambiguous question. 15E) FINAL INTERNAL CHECKLIST FOR EVERY ITEM: (1) solve independently; (2) record exact result; (3) evaluate all four options; (4) select the exact matching option; (5) set its final zero-based index; (6) verify explanation arithmetic and final statement; (7) verify no other option is correct; (8) re-read the question for missing data or ambiguity. Any failed check means discard and regenerate that item. Correctness takes priority over speed, difficulty, or question count. Exactly one of the four options must be correct. The answer index MUST point to the option containing the verified result, including its correct unit and required precision. All distractors must be plausible but demonstrably wrong; do not include duplicate or equivalent answers. The explanation must use the same values and formula as the question, show the essential substitution and calculation, state the final result exactly as written in options[answer], and explain why the other likely method/error would be wrong. Never let the explanation solve a different question. 16) FINAL QUALITY GATE: Before emitting each object, verify that q is complete and self-contained, all four options are present, the requested quantity is clear, the marked answer is correct, and the explanation agrees with it. Reject and replace any incomplete, ambiguous, truncated, contradictory, or unverifiable item. Output exactly the requested number of complete objects; never cut off a question or explanation to save tokens. Preserve valid JSON escaping and schema.`;
 
         try{
-            let res = await withSoloTimeout(ESIQuestionGate.chat(prompt, {model: 'gpt-4o-mini'}),60000,'Question-generation request');
+            let res = await ESIQuestionGate.chat(prompt, {model: 'gpt-4o-mini'});
             let txt = typeof res === 'string' ? res : res.message?.content || JSON.stringify(res);
             txt = txt.replace(/```json|```/g, '').trim();
             let startIdx = txt.indexOf('['); let endIdx = txt.lastIndexOf(']');
@@ -3257,7 +3249,7 @@ async function gen(autoRetryAttempt=0){
                 const cachedEligible=cachedQuestions.filter(q=>q&&q.q&&!seenHashes.has(hashQ(q.q)));
                 if(cachedEligible.length!==totalRequested || new Set(cachedEligible.map(q=>hashQ(q.q))).size!==totalRequested) throw new Error('Cached set contains a previously answered or repeated question.');
                 if(!window.ESIQuestionGate) throw new Error('Question validator unavailable.');
-                const cachedAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache'),25000,'Cached-question verification');
+                const cachedAudit=await ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache');
                 if(cachedAudit.valid.length!==cachedEligible.length) throw new Error('Cached questions failed independent validation.');
                 Q=cachedAudit.valid;
                 toast('Recovered and re-validated optimization data matrix.');
@@ -3375,7 +3367,7 @@ async function gen(autoRetryAttempt=0){
         Q = Q.slice(0, totalRequested);
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
         $('stat').textContent='Loading, please wait...';
-        const publicationAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(Q,'Single Player final publication gate'),35000,'Final question verification');
+        const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
         Q=publicationAudit.valid;
         if(!publicationAudit.complete || Q.length!==totalRequested) throw new Error('The complete requested question set could not be independently verified. No partial quiz was published; please try again.');
         const finalUniqueHashes=new Set();
@@ -3418,15 +3410,12 @@ async function gen(autoRetryAttempt=0){
 
 // ===== QUIZ START =====
 function start(){
-    reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
-    sessionPerVal=Math.max(1,parseInt($('per').value)||30);
-    sessionTotVal=Math.max(1,parseInt($('tot').value)||15);
-    try{localStorage.setItem('esi_singleplayer_last_timing_v1',JSON.stringify({spak:sessionPerVal,speed:sessionTotVal}));}catch(_){}
+    IS_REDO=false;IS_ENDING=false;
     window.quizStart=Date.now();
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
     $('setup').style.display='none';$('quiz').style.display='block';$('res').style.display='none';
-    let per=sessionPerVal;let tot=sessionTotVal;
+    let per=parseInt($('per').value)||30;let tot=parseInt($('tot').value)||15;
     if(mode==='spak')left=per;
     if(mode==='speed')left=tot*60;
     buildPal();draw();if(mode!=='free')startTimer();
@@ -3483,27 +3472,23 @@ function draw(){
     q.options.forEach((o,idx)=>{
         let d=document.createElement('div');
         let isAns=ans[i]===idx;let isCorrect=q.answer===idx;
-        let show=reviewMode || ($('se').checked&&ans[i]!==null);
+        let show=$('se').checked&&ans[i]!==null;
         d.style.cssText=`padding:11px 12px;margin-top:6px;border-radius:9px;border:1px solid ${show?(isCorrect?'var(--success)':'var(--error)'):isAns?'var(--accent)':'var(--border)'};background:${show?isCorrect?'rgba(0,255,136,0.1)':isAns?'rgba(255,71,87,0.1)':'var(--card2)':isAns?'rgba(255,215,0,0.1)':'var(--card2)'};font-size:11.5px;cursor:pointer;color:var(--text)`;
         let clean=o.replace(/^\s*[A-D]\s*[\.\)\-]\s*/i,'').trim();
         d.innerHTML=`<b style="color:var(--accent);margin-right:8px">${String.fromCharCode(65+idx)}.</b>${clean}`;
-        if(reviewMode){d.style.cursor='default';if(!isCorrect&&!isAns){d.style.borderColor='var(--border)';d.style.background='var(--card2)';}if(isCorrect){d.style.borderColor='var(--success)';d.style.background='rgba(0,180,100,.10)';d.innerHTML+=` <strong style="margin-left:auto;color:var(--success);font-size:10px">CORRECT ANSWER</strong>`;}if(isAns&&!isCorrect){d.style.borderColor='var(--error)';d.style.background='rgba(220,50,70,.09)';d.innerHTML+=` <strong style="margin-left:auto;color:var(--error);font-size:10px">YOUR ANSWER</strong>`;}if(isAns&&isCorrect)d.innerHTML+=` <strong style="margin-left:auto;color:var(--success);font-size:10px">YOUR ANSWER · CORRECT</strong>`;}
-        d.onclick=()=>{if(reviewMode)return;let deltaS=Math.round((Date.now()-currentQTimeStart)/1000);sessionSpeedLogs[i]=(sessionSpeedLogs[i]||0)+deltaS;pick(idx);};
+        d.onclick=()=>{let deltaS=Math.round((Date.now()-currentQTimeStart)/1000);sessionSpeedLogs[i]=(sessionSpeedLogs[i]||0)+deltaS;pick(idx);};
         opDiv.appendChild(d);
     });
     let ex=$('ex');
-    if((reviewMode||($('se').checked&&ans[i]!==null))&&q.explanation){
+    if($('se').checked&&ans[i]!==null&&q.explanation){
         ex.style.display='block';
         ex.innerHTML=`<b style="color:var(--accent)">Read Explanation:</b> ${q.explanation}`;
     }else{ex.style.display='none';}
     let isLast=i===Q.length-1;
     $('nextBtn').style.display=isLast?'none':'inline-flex';
     // Spark mode advances one question at a time; make its action explicit.
-    $('nextBtn').textContent=reviewMode?'Next Review →':mode==='spak'?'Skip ⏭':'Next ⏭';
-    $('submitBtn').style.display=reviewMode?'none':isLast?'inline-flex':'none';
-    const flagButton=document.querySelector('#quiz button[onclick="flag()"]');if(flagButton)flagButton.style.display=reviewMode?'none':'';
-    const previousButton=document.querySelector('#quiz button[onclick="mv(-1)"]');if(previousButton)previousButton.style.display=reviewMode&&i===0?'none':'';
-    if(reviewMode){const reviewStatus=ans[i]===null?'SKIPPED':ans[i]===q.answer?'CORRECT':'INCORRECT';$('qc').textContent=`QUESTION REVIEW ${i+1}/${Q.length} · ${reviewStatus} · ${q.subject||'General'}${q.topic?' · '+q.topic:''}`;}
+    $('nextBtn').textContent=mode==='spak'?'Skip ⏭':'Next ⏭';
+    $('submitBtn').style.display=isLast?'inline-flex':'none';
     calculateEngineTelemetry();updPal();
 }
 
@@ -3573,7 +3558,7 @@ function startTimer(){
 
                 if(i < Q.length-1){
                     i++;
-                    left = sessionPerVal;
+                    left = parseInt($('per').value) || 30;
                     draw();
                 }else{
                     end();
@@ -3590,7 +3575,6 @@ function startTimer(){
 async function end(){
     if(IS_ENDING)return;
     IS_ENDING=true;
-    reviewMode=false;
     // A stale leaderboard/name dialog must never cover a completed result.
     ['nameModal','lbModal'].forEach(id=>{
         const modal=document.getElementById(id);
@@ -3603,11 +3587,10 @@ async function end(){
     let correct=ans.filter((a,k)=>a===Q[k].answer).length;
     let perc=Math.round(correct/total*100);
     let totalSec=Math.floor((Date.now()-window.quizStart)/1000)||0;
-    const timedQuestionSamples=sessionSpeedLogs.filter(seconds=>Number(seconds)>0);
-    let avgSec=timedQuestionSamples.length?Math.round(timedQuestionSamples.reduce((a,b)=>a+b,0)/timedQuestionSamples.length):Math.round(totalSec/Math.max(1,total));
+    let avgSec=total>0?Math.floor((sessionSpeedLogs.reduce((a,b)=>a+b,0)||totalSec)/total):0;
     if(avgSec<1)avgSec=1;
-    let totalOps=total; // total questions in this session
-    let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
+    let totalOps=total; // total questions answered this session
+    let confIdx=((correct+1)/(total+2)).toFixed(2); // same Wilson-style formula as the live in-quiz metric, settled on the final tally
 
     // Never hold the result screen behind sign-in. A signed-in ESI account may
     // save history/performance; anonymous practice still gets its full result,
@@ -3626,7 +3609,7 @@ async function end(){
       try{
           let key=QS_KEY_PREFIX+mode;
           let hist=JSON.parse(localStorage.getItem(key)||'[]');
-          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,mode,perVal:sessionPerVal,totVal:sessionTotVal,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
+          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
           if(hist.length>20)hist.shift();
           localStorage.setItem(key,JSON.stringify(hist));
           if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
@@ -3655,79 +3638,42 @@ async function end(){
         if (ans[index] === question.answer) subjectTotals[subject].correct++;
     });
     lastSoloResult.subjectBreakdown=Object.entries(subjectTotals).map(([subject,value])=>({subject,correct:value.correct,total:value.total}));
-    // Preserve a self-contained answer audit for the downloadable analytical PDF.
-    // This is a read-only snapshot; it does not alter scoring, history, or review flow.
-    lastSoloResult.attempted=ans.filter(a=>a!==null&&a!==undefined).length;
-    lastSoloResult.incorrect=lastSoloResult.attempted-correct;
-    lastSoloResult.skipped=total-lastSoloResult.attempted;
-    lastSoloResult.completionRate=total?Math.round(lastSoloResult.attempted/total*100):0;
-    lastSoloResult.attemptedAccuracy=lastSoloResult.attempted?Math.round(correct/lastSoloResult.attempted*100):0;
-    lastSoloResult.topicBreakdown=Object.entries((()=>{const out={};Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!out[topic])out[topic]={correct:0,total:0};out[topic].total++;if(ans[index]===question.answer)out[topic].correct++;});return out;})()).map(([topic,value])=>({topic,correct:value.correct,total:value.total,accuracy:value.total?Math.round(value.correct/value.total*100):0}));
-    lastSoloResult.answerReview=Q.map((question,index)=>({
-        number:index+1,
-        question:String(question.q||question.question||'Question '+(index+1)),
-        options:Array.isArray(question.options)?question.options.map(option=>String(option)):[],
-        selected:ans[index]===null||ans[index]===undefined?null:Number(ans[index]),
-        correct:Number(question.answer),
-        explanation:String(question.explanation||''),
-        subject:String(question.subject||'General'),
-        topic:String(question.topic||'Unspecified topic'),
-        seconds:Number(sessionSpeedLogs[index])||0
-    }));
-    const attempted=ans.filter(a=>a!==null&&a!==undefined).length;
-    const skipped=total-attempted;
-    const incorrect=attempted-correct;
-    const attemptedAccuracy=attempted?Math.round(correct/attempted*100):0;
-    const completionRate=total?Math.round(attempted/total*100):0;
-    const correctPct=total?correct/total*100:0;
-    const incorrectPct=total?incorrect/total*100:0;
-    const pieEndCorrect=correctPct;
-    const pieEndIncorrect=correctPct+incorrectPct;
-    const timeBudgetSec=mode==='speed'?Math.max(1,(parseInt($('tot')?.value,10)||15)*60):mode==='spak'?Math.max(1,Q.length*(parseInt($('per')?.value,10)||30)):0;
-    const timeUsePct=timeBudgetSec?Math.min(100,Math.round(totalSec/timeBudgetSec*100)):null;
-    const timeRingStyle=timeUsePct===null?'conic-gradient(var(--accent) 0 100%)':`conic-gradient(var(--accent) 0 ${timeUsePct}%,var(--border) ${timeUsePct}% 100%)`;
-    const timeDisplay=`${Math.floor(totalSec/60)}:${String(totalSec%60).padStart(2,'0')}`;
     const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
         `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
     ).join('');
-    const topicTotals={};
-    Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!topicTotals[topic])topicTotals[topic]={correct:0,total:0};topicTotals[topic].total++;if(ans[index]===question.answer)topicTotals[topic].correct++;});
-    const topicRows=Object.entries(topicTotals).map(([topic,value])=>`<div class="esi-result-subject"><span>${topic}</span><b>${value.correct}/${value.total} · ${Math.round(value.correct/value.total*100)}%</b></div>`).join('');
-    $('res').innerHTML=`<div class="esi-results-head"><div><h2>Performance Analysis</h2><p>${mode==='spak'?'Spak mode':mode==='speed'?'Sprint mode':'Read mode'} · ${curDiff} difficulty · ${new Date().toLocaleString()}</p></div><span class="esi-result-status">${perc>=70?'Strong performance':perc>=50?'Developing performance':'More practice recommended'}</span></div>
-<div class="esi-results-visuals">
-  <section class="esi-visual-card esi-score-visual"><div class="esi-ring" role="img" aria-label="Overall score ${perc} percent" style="background:conic-gradient(var(--success) 0 ${perc}%,var(--border) ${perc}% 100%)"><div class="esi-ring-center"><strong>${perc}%</strong><small>OVERALL</small></div></div><div class="esi-visual-copy"><h3>Overall score</h3><p>${correct} correct out of ${total} questions</p><small>Unanswered questions count as not correct.</small></div></section>
-  <section class="esi-visual-card"><div class="esi-ring esi-time-ring" role="img" aria-label="Time consumed ${timeDisplay}" style="background:${timeRingStyle}"><div class="esi-ring-center"><strong>${timeDisplay}</strong><small>TIME USED</small></div></div><div class="esi-visual-copy"><h3>Time consumed</h3><p>${timeUsePct===null?'Untimed session':totalSec>timeBudgetSec?'Exceeded the available time':timeUsePct+'% of available time'}</p><small>Average ${avgSec} seconds per recorded response.</small></div></section>
-  <section class="esi-visual-card esi-breakdown-card"><div class="esi-donut" role="img" aria-label="${correct} correct, ${incorrect} incorrect, ${skipped} skipped" style="background:conic-gradient(var(--success) 0 ${pieEndCorrect}%,var(--error) ${pieEndCorrect}% ${pieEndIncorrect}%,var(--muted2) ${pieEndIncorrect}% 100%)"><div class="esi-ring-center"><strong>${correct}/${total}</strong><small>ASSESSED</small></div></div><div class="esi-visual-copy"><h3>Answer breakdown</h3><div class="esi-chart-legend"><span><i class="esi-legend-correct"></i>Correct <b>${correct}</b></span><span><i class="esi-legend-incorrect"></i>Incorrect <b>${incorrect}</b></span><span><i class="esi-legend-skipped"></i>Skipped <b>${skipped}</b></span></div></div></section>
+    $('res').innerHTML=`<h2>Your Result</h2>
+<div class="esi-result-score">
+  <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#4f7762">Your score</div>
+  <div style="display:flex;align-items:baseline;gap:9px;margin-top:8px"><strong>${correct} / ${total}</strong><span style="font-size:18px;font-weight:800;color:#268b56">${perc}%</span></div>
+  <div style="height:7px;background:#dcebe1;border-radius:99px;overflow:hidden;margin-top:13px"><i style="display:block;width:${perc}%;height:100%;background:#20b968;border-radius:99px"></i></div>
+  <div style="font-size:12px;color:#52705e;margin-top:8px">${correct} correct out of ${total} questions</div>
 </div>
-<div class="esi-result-analysis-grid">
-  <div class="esi-result-stat">Attempted accuracy<b>${attemptedAccuracy}%</b><small>Correct ÷ attempted</small></div>
-  <div class="esi-result-stat">Completion rate<b>${completionRate}%</b><small>${attempted} of ${total} attempted</small></div>
-  <div class="esi-result-stat">Average response time<b>${avgSec}s</b><small>Across timed answer selections</small></div>
-  <div class="esi-result-stat">Smoothed accuracy estimate<b>${Math.round(Number(confIdx)*100)}%</b><small>Lightly smoothed score, not a confidence interval</small></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">
+  <div class="esi-result-stat">Correct<b>${correct}</b></div>
+  <div class="esi-result-stat">Incorrect / skipped<b>${total-correct}</b></div>
+  <div class="esi-result-stat">Attempted<b>${ans.filter(a=>a!==null&&a!==undefined).length}</b></div>
+  <div class="esi-result-stat">Time spent<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
 </div>
-<section class="esi-result-section"><h3>Subject performance</h3><p>Accuracy for each subject in this quiz.</p><div class="esi-subject-bars">${Object.entries(subjectTotals).map(([subject,value])=>{const rate=value.total?Math.round(value.correct/value.total*100):0;return '<div class="esi-subject-bar-row"><div class="esi-subject-bar-label"><span>'+subject+'</span><b>'+value.correct+'/'+value.total+' · '+rate+'%</b></div><div class="esi-subject-bar-track"><i style="width:'+rate+'%"></i></div></div>';}).join('')}</div></section>
-<section class="esi-result-section"><h3>Topic-level performance</h3><p>Use this breakdown to identify topics that may need another review.</p>${topicRows}</section>
-<div class="esi-result-insight"><strong>Performance insight</strong><p>${(skipped?'You left '+skipped+' question(s) unanswered. Overall score includes these, while attempted accuracy only counts questions you answered.':'You attempted every question, so overall score and attempted accuracy use the same question set.')+' '+(incorrect?incorrect+' attempted answer(s) were incorrect and are available in the review.':'You had no incorrect attempted answers.')}</p></div>
+<div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Subject breakdown</h3>${subjectRows}</div>
 <div class="row" style="margin-top:18px;display:flex;gap:8px">
-<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review answers &amp; explanations →</button>
+<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review explanations →</button>
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    // Keep result presentation immediate; hidden history is rendered on demand.
+    if(hasNamedAccount && !IS_REDO && mode!=='free')renderHistory();
     if(!hasNamedAccount || IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
 function review(){
     let hw=$('historyWrap');if(hw)hw.style.display='none';
-    reviewMode=true;i=0;$('res').style.display='none';$('quiz').style.display='block';$('quiz').classList.add('review-mode');
-    $('tm').innerHTML=`<button onclick="backToRes()" style="margin-right:8px;padding:5px 10px;border-radius:9px;background:var(--accent);color:#000;border:0;font-size:11px;font-weight:800;cursor:pointer">← Back to results</button> <span>Read-only question review</span>`;
-    clearInterval(t);draw();
+    i=0;$('res').style.display='none';$('quiz').style.display='block';draw();
+    $('tm').innerHTML=`<button onclick="location.reload()" style="margin-right:8px;padding:4px 10px;border-radius:99px;background:var(--error);color:#fff;border:0;font-size:9px;font-weight:800;cursor:pointer">✕ Quit Review</button> Review Framework <button onclick="backToRes()" style="margin-left:8px;padding:4px 10px;border-radius:99px;background:var(--accent);color:#000;border:0;font-size:9px;font-weight:800;cursor:pointer">← Return</button>`;
+    clearInterval(t);
 }
 function backToRes(){
-    reviewMode=false;$('quiz').classList.remove('review-mode');
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     $('quiz').style.display='none';$('res').style.display='block';
     window.scrollTo({top:0,behavior:'smooth'});
@@ -4043,14 +3989,14 @@ function openSoloResultShareV2(){
     <p style="font-size:13px;color:#b7c7dc;margin:10px 0 18px">Your result is ready. Choose how you want to share it.</p>
     <button id="soloShareV2Image" style="width:100%;padding:14px;border:0;border-radius:13px;background:linear-gradient(110deg,#ffd700,#f4b400);color:#10203a;font-weight:900;font-size:14px">🖼️ Share result as image</button>
     <button id="soloShareV2Pdf" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">📄 Share result as PDF</button>
-    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Includes an executive scorecard, subject and topic diagnostics, pacing analysis, and a question-by-question answer audit.</div>
+    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Your score and subject breakdown are included.</div>
   </section>`;
   document.body.appendChild(overlay);
   const close=()=>overlay.remove();
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{close();try{toast('Preparing your result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}};
-  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Building your analytical PDF report…');await shareSoloResultPdfV3();}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}};
+  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Preparing your result PDF…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.pdf','Elite Scholar Institute — Single Player Result','pdf');}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF.');}};
 }
 function loadSoloShareLogoV2(){
  return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.jpg?v=36.2517';});
@@ -4103,238 +4049,6 @@ async function shareSoloCanvasV2(canvas,filename,title,kind){
  toast(kind==='pdf'?'Result PDF downloaded.':'Result image downloaded.');
 }
  
-
-/* ============================================================
-   SINGLE PLAYER ANALYTICAL PDF REPORT — V3
-   PDF-only upgrade. The share-image canvas remains unchanged.
-============================================================ */
-// Reapplied after rollback: keep the upgraded analytical PDF confined to Single Player sharing.
-async function shareSoloResultPdfV3(){
-    const d=lastSoloResult;
-    if(!d)throw new Error('No completed result is available.');
-    if(!window.jspdf||!window.jspdf.jsPDF)throw new Error('PDF generator unavailable');
-    const jsPDF=window.jspdf.jsPDF;
-    const pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
-    const W=595.28,H=841.89,M=40,CW=W-M*2;
-    const C={navy:[4,17,40],navy2:[10,34,68],blue:[28,91,157],gold:[238,190,57],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[240,245,251],line:[218,227,238],green:[20,145,103],red:[194,65,79],amber:[194,137,28],ice:[222,235,250]};
-    const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
-    const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
-    const audit=Array.isArray(d.answerReview)?d.answerReview:[];
-    const total=Math.max(0,Number(d.total)||0);
-    const correct=Math.max(0,Number(d.correct)||0);
-    const attempted=Math.max(0,Number(d.attempted??audit.filter(q=>q.selected!==null&&q.selected!==undefined).length)||0);
-    const incorrect=Math.max(0,Number(d.incorrect??attempted-correct)||0);
-    const skipped=Math.max(0,Number(d.skipped??total-attempted)||0);
-    const score=Math.max(0,Math.min(100,Number(d.perc)||0));
-    const accuracy=Number(d.attemptedAccuracy??(attempted?Math.round(correct/attempted*100):0));
-    const completion=Number(d.completionRate??(total?Math.round(attempted/total*100):0));
-    const seconds=Math.max(0,Number(d.totalSec)||0);
-    const date=new Date(Number(d.when)||Date.now());
-    const lb=typeof getLBUser==='function'?getLBUser():null;
-    const student=(lb&&lb.name)||'ESI Scholar';
-    const mode=SOLO_SHARE_MODE[d.mode]||d.mode||'Practice';
-    const difficulty=SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice';
-    const clean=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
-    const pct=v=>Math.max(0,Math.min(100,Number(v)||0));
-    const fmtTime=s=>Math.floor(Math.max(0,s)/60)+':'+String(Math.floor(Math.max(0,s)%60)).padStart(2,'0');
-    const timeSamples=audit.map(q=>Number(q.seconds)||0).filter(v=>v>0).sort((a,b)=>a-b);
-    const meanTime=timeSamples.length?timeSamples.reduce((a,b)=>a+b,0)/timeSamples.length:0;
-    const medianTime=timeSamples.length?(timeSamples.length%2?timeSamples[(timeSamples.length-1)/2]:(timeSamples[timeSamples.length/2-1]+timeSamples[timeSamples.length/2])/2):0;
-    const fastest=timeSamples.length?timeSamples[0]:0;
-    const slowest=timeSamples.length?timeSamples[timeSamples.length-1]:0;
-    const weakTopics=topics.filter(t=>Number(t.total)>=2).slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0));
-    const strongTopics=topics.filter(t=>Number(t.total)>=2).slice().sort((a,b)=>(Number(b.accuracy)||0)-(Number(a.accuracy)||0));
-    let page=1,y=0;
-    const setText=(size=9,style='normal',color=C.ink)=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);pdf.setTextColor(...color);};
-    const lines=(value,width,size=8,style='normal')=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);return pdf.splitTextToSize(clean(value)||'Not recorded',width);};
-    const write=(value,x,yy,width,opt={})=>{
-      const size=opt.size||8,leading=opt.leading||1.25,ls=lines(value,width,size,opt.style||'normal');
-      setText(size,opt.style||'normal',opt.color||C.ink);
-      pdf.text(ls,x,yy,{lineHeightFactor:leading,align:opt.align||'left'});
-      return ls.length*size*leading;
-    };
-    const box=(x,yy,w,h,fill=C.white,stroke=C.line,r=9)=>{
-      pdf.setFillColor(...fill);pdf.setDrawColor(...stroke);pdf.setLineWidth(.7);pdf.roundedRect(x,yy,w,h,r,r,'FD');
-    };
-    const label=(value,x,yy,color=C.muted)=>{
-      setText(7,'bold',color);pdf.text(clean(value).toUpperCase(),x,yy);
-    };
-    const bar=(x,yy,w,h,value,color=C.blue)=>{
-      pdf.setFillColor(...C.pale);pdf.roundedRect(x,yy,w,h,3,3,'F');
-      const fill=w*pct(value)/100;
-      if(fill>0){pdf.setFillColor(...color);pdf.roundedRect(x,yy,Math.max(3,fill),h,3,3,'F');}
-    };
-    const header=(section,title,sub='SINGLE PLAYER • PERFORMANCE INTELLIGENCE')=>{
-      pdf.setFillColor(...C.navy);pdf.rect(0,0,W,91,'F');
-      pdf.setFillColor(...C.gold);pdf.rect(M,19,4,52,'F');
-      label('ELITE SCHOLAR INSTITUTE',M+14,29,C.gold);
-      setText(17,'bold',C.white);pdf.text(title,M+14,52);
-      setText(7,'normal',C.ice);pdf.text(sub,W-M,29,{align:'right'});
-      setText(7,'bold',C.gold);pdf.text(section.toUpperCase(),W-M,49,{align:'right'});
-    };
-    const footer=()=>{
-      pdf.setDrawColor(...C.line);pdf.line(M,H-30,W-M,H-30);
-      setText(7,'normal',C.muted);
-      pdf.text('ESI • PERSONAL LEARNING REPORT • GENERATED FROM THIS ATTEMPT',M,H-17);
-      pdf.text('PAGE '+page,W-M,H-17,{align:'right'});
-    };
-    const newPage=(section,title,sub)=>{
-      pdf.addPage();page++;header(section,title,sub);y=116;
-    };
-    const metric=(x,yy,w,title,value,detail,color=C.blue)=>{
-      box(x,yy,w,72,C.white,C.line,8);label(title,x+11,yy+16);
-      setText(20,'bold',color);pdf.text(String(value),x+11,yy+42);
-      write(detail,x+11,yy+57,w-22,{size:6.7,color:C.muted});
-    };
-    const sectionTitle=(title,yy)=>{
-      label(title,M,yy,C.blue);pdf.setDrawColor(...C.line);pdf.line(M,yy+6,W-M,yy+6);
-    };
-    // PAGE 1 — premium executive cover and scorecard.
-    pdf.setFillColor(...C.navy);pdf.rect(0,0,W,H,'F');
-    pdf.setFillColor(...C.navy2);pdf.roundedRect(20,20,W-40,H-40,18,18,'F');
-    pdf.setDrawColor(...C.gold);pdf.setLineWidth(1.3);pdf.roundedRect(28,28,W-56,H-56,15,15,'S');
-    setText(9,'bold',C.gold);pdf.text('ELITE SCHOLAR INSTITUTE',W/2,76,{align:'center'});
-    setText(25,'bold',C.white);pdf.text('PERFORMANCE',W/2,123,{align:'center'});
-    pdf.text('INTELLIGENCE REPORT',W/2,153,{align:'center'});
-    setText(8,'normal',C.ice);pdf.text('SINGLE PLAYER • PERSONAL ACADEMIC DOSSIER',W/2,176,{align:'center'});
-    pdf.setDrawColor(...C.gold);pdf.setLineWidth(1);pdf.line(95,197,W-95,197);
-    setText(13,'bold',C.white);pdf.text(clean(student).toUpperCase(),W/2,232,{align:'center'});
-    setText(8,'normal',C.ice);pdf.text(date.toLocaleString(),W/2,250,{align:'center'});
-    box(72,282,W-144,174,[10,34,68],[65,95,132],15);
-    label('OVERALL SCORE',W/2,312,C.gold);
-    setText(62,'bold',score>=70?C.green:score>=50?C.gold:C.red);
-    pdf.text(score+'%',W/2,384,{align:'center'});
-    setText(11,'bold',C.white);pdf.text(correct+' / '+total+' CORRECT',W/2,418,{align:'center'});
-    setText(8,'normal',C.ice);pdf.text(mode+'   •   '+difficulty,W/2,438,{align:'center'});
-    const cardY=485,g=10,mw=(W-104-g*2)/3;
-    const coverStats=[['ATTEMPTED',attempted+'/'+total],['ACCURACY',accuracy+'%'],['COMPLETION',completion+'%']];
-    coverStats.forEach((v,i)=>{const x=52+i*(mw+g);box(x,cardY,mw,72,[15,45,82],[57,83,117],8);label(v[0],x+10,cardY+19,C.ice);setText(20,'bold',C.white);pdf.text(v[1],x+10,cardY+49);});
-    const statusY=590;
-    const status=[['CORRECT',correct,C.green],['INCORRECT',incorrect,C.red],['SKIPPED',skipped,C.amber]];
-    status.forEach((v,i)=>{const x=86+i*145;pdf.setFillColor(...v[2]);pdf.circle(x,statusY,4,'F');setText(8,'bold',C.white);pdf.text(String(v[1])+' '+v[0],x+10,statusY+3);});
-    box(58,632,W-116,88,[15,45,82],[57,83,117],8);
-    label('SESSION PROFILE',76,655,C.gold);
-    write('Subjects: '+((d.subjects||[]).join(', ')||'General practice'),76,674,W-152,{size:8,color:C.white});
-    write('Session duration: '+fmtTime(seconds)+'   •   Average response: '+(Number(d.avgSec)||0)+' sec',76,691,W-152,{size:8,color:C.ice});
-    setText(8,'bold',C.gold);pdf.text('PRACTISE • ANALYSE • IMPROVE • EXCEL',W/2,775,{align:'center'});
-    setText(7,'normal',C.ice);pdf.text('This report describes only the submitted attempt; it is not a rank or prediction.',W/2,794,{align:'center'});
-
-    // PAGE 2 — subject mastery, topic signals and pacing analytics.
-    pdf.addPage();page++;header('02 / DIAGNOSTICS','Subject & topic intelligence');y=116;
-    sectionTitle('SUBJECT PERFORMANCE',y);y+=22;
-    if(!rows.length){write('No subject-level breakdown was recorded.',M,y,CW);y+=18;}
-    rows.slice().sort((a,b)=>(b.total?b.correct/b.total:0)-(a.total?a.correct/a.total:0)).forEach(r=>{
-      const rate=r.total?Math.round(r.correct/r.total*100):0;
-      if(y>H-85){newPage('02 / DIAGNOSTICS','Subject performance continued');}
-      write(r.subject,M,y,CW*.48,{size:8,style:'bold'});
-      write(r.correct+'/'+r.total+' correct  •  '+rate+'%',W-M-CW*.43,y,CW*.43,{size:8,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
-      bar(M,y+7,CW,7,rate,rate>=70?C.green:rate>=50?C.amber:C.red);y+=29;
-    });
-    y+=5;sectionTitle('TOPIC DIAGNOSTICS • LOWEST ACCURACY FIRST',y);y+=22;
-    const orderedTopics=topics.slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0));
-    if(!orderedTopics.length){write('Topic-level data was not available for this attempt.',M,y,CW);y+=18;}
-    orderedTopics.forEach(t=>{
-      if(y>H-82)newPage('02 / DIAGNOSTICS','Topic diagnostics continued');
-      const rate=pct(t.accuracy);
-      box(M,y-10,CW,34,C.white,C.line,6);
-      write(t.topic,M+9,y+2,CW*.62,{size:7.3,style:'bold'});
-      write(t.correct+'/'+t.total+' • '+rate+'%',W-M-90,y+2,80,{size:7.3,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
-      bar(M+9,y+10,CW-18,4,rate,rate>=70?C.green:rate>=50?C.amber:C.red);y+=41;
-    });
-    if(y>H-145)newPage('02 / DIAGNOSTICS','Pacing intelligence');
-    y+=6;sectionTitle('PACING INTELLIGENCE',y);y+=23;
-    const pacing=[['TOTAL TIME',fmtTime(seconds)],['MEAN / QUESTION',meanTime?meanTime.toFixed(1)+'s':(Number(d.avgSec)||0)+'s'],['MEDIAN RESPONSE',medianTime?medianTime.toFixed(1)+'s':'N/A'],['FASTEST / SLOWEST',timeSamples.length?fastest.toFixed(1)+'s / '+slowest.toFixed(1)+'s':'N/A']];
-    const pw=(CW-12)/2;
-    pacing.forEach((v,i)=>{const x=M+(i%2)*(pw+12),yy=y+Math.floor(i/2)*61;box(x,yy,pw,51,C.pale,C.line,7);label(v[0],x+9,yy+15);setText(13,'bold',C.navy);pdf.text(v[1],x+9,yy+36);});
-    y+=132;
-    write(timeSamples.length?'Response-time statistics use recorded per-question timings only; questions without timing data are excluded.':'Per-question timing data was not available, so no response-time trend is inferred.',M,y,CW,{size:7,color:C.muted});
-
-    // PAGE 3 — actionable revision brief, grounded only in this attempt.
-    newPage('03 / ACTION PLAN','Your next-study blueprint','A TARGETED REVISION PLAN • BASED ON THIS ATTEMPT');
-    y=126;
-    box(M,y,CW,85,C.navy,C.navy,10);
-    label('PERFORMANCE INTERPRETATION',M+14,y+20,C.gold);
-    const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and weaker topics to guide the next revision session.':score>=50?'Developing command. Focused practice on the weakest recorded topics is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
-    write(interpretation,M+14,y+41,CW-28,{size:8,color:C.white,leading:1.35});y+=103;
-    sectionTitle('PRIORITY REVISION TARGETS',y);y+=23;
-    const priorities=weakTopics.slice(0,5);
-    if(priorities.length){
-      priorities.forEach((t,i)=>{
-        if(y>H-105)newPage('03 / ACTION PLAN','Revision targets continued');
-        box(M,y,CW,48,C.white,C.line,7);
-        setText(11,'bold',C.gold);pdf.text(String(i+1).padStart(2,'0'),M+11,y+20);
-        write(t.topic,M+42,y+17,CW-145,{size:8,style:'bold'});
-        write(t.accuracy+'% • '+t.correct+'/'+t.total,W-M-90,y+17,78,{size:7.5,style:'bold',align:'right',color:C.red});
-        write('Revisit the concept, study the explanation, then solve fresh questions.',M+42,y+33,CW-56,{size:6.8,color:C.muted});
-        y+=56;
-      });
-    }else{
-      write('No topic had at least two recorded questions for a stable priority signal. Review the answer audit for individual missed items.',M,y,CW,{size:8});
-      y+=35;
-    }
-    y+=4;sectionTitle('STRENGTHS TO MAINTAIN',y);y+=22;
-    const strengths=strongTopics.slice(0,3);
-    if(strengths.length){
-      strengths.forEach(t=>{
-        if(y>H-105)newPage('03 / ACTION PLAN','Strengths continued');
-        pdf.setFillColor(...C.green);pdf.circle(M+4,y-3,3,'F');
-        write(t.topic+' — '+t.accuracy+'% ('+t.correct+'/'+t.total+')',M+14,y,CW-14,{size:8,style:'bold',color:C.ink});y+=17;
-      });
-    }else{
-      write('Not enough repeated topic observations to identify a reliable strength cluster.',M,y,CW,{size:8,color:C.muted});y+=18;
-    }
-    y+=10;sectionTitle('RECOMMENDED STUDY SEQUENCE',y);y+=22;
-    const steps=[
-      '1. RELEARN — revisit the concepts behind the missed or skipped questions.',
-      '2. UNDERSTAND — read each explanation and write down why the correct option works.',
-      '3. PRACTISE — answer a fresh set of questions from the priority topics without checking notes.',
-      '4. VERIFY — retake a comparable assessment and compare accuracy, completion and pacing.'
-    ];
-    steps.forEach(step=>{if(y>H-65)newPage('03 / ACTION PLAN','Study sequence continued');write(step,M,y,CW,{size:8});y+=20;});
-    if(audit.length){
-      newPage('04 / ANSWER AUDIT','Question-by-question review','YOUR RESPONSE • CORRECT ANSWER • EXPLANATION');
-      y=122;
-      write('This audit preserves the responses captured at the end of the attempt. A blank response is shown as skipped.',M,y,CW,{size:7.5,color:C.muted});y+=22;
-      audit.forEach(item=>{
-        const qText=clean(item.question)||'Question '+item.number;
-        const opts=Array.isArray(item.options)?item.options:[];
-        const selected=item.selected===null||item.selected===undefined?'Not answered':String.fromCharCode(65+Math.max(0,Number(item.selected)))+'. '+clean(opts[item.selected]||'');
-        const right=String.fromCharCode(65+Math.max(0,Number(item.correct)))+'. '+clean(opts[item.correct]||'');
-        const isCorrect=item.selected!==null&&item.selected!==undefined&&Number(item.selected)===Number(item.correct);
-        const status=item.selected===null||item.selected===undefined?'SKIPPED':isCorrect?'CORRECT':'REVIEW';
-        const qLines=lines(item.number+'. '+qText,CW-28,8,'bold');
-        const yourLines=lines('YOUR RESPONSE: '+selected,CW-34,7.1);
-        const answerLines=lines('CORRECT ANSWER: '+right,CW-34,7.1);
-        const expLines=item.explanation?lines('WHY: '+item.explanation,CW-34,7):[];
-        const cardH=29+qLines.length*10+yourLines.length*9+answerLines.length*9+(expLines.length?5+expLines.length*8.8:0);
-        if(y+cardH>H-43){pdf.addPage();page++;header('04 / ANSWER AUDIT','Question-by-question review');y=116;}
-        box(M,y,CW,cardH,C.white,C.line,6);
-        pdf.setFillColor(...(isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red));pdf.roundedRect(M,y,4,cardH,2,2,'F');
-        label('QUESTION '+item.number,M+12,y+13,C.blue);
-        label(status,W-M-12-(status.length*4.2),y+13,isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red);
-        let qy=y+28;
-        setText(8,'bold',C.navy);pdf.text(qLines,M+12,qy);qy+=qLines.length*10+3;
-        setText(7.1,'normal',isCorrect?C.green:C.red);pdf.text(yourLines,M+12,qy);qy+=yourLines.length*9;
-        setText(7.1,'bold',C.green);pdf.text(answerLines,M+12,qy);qy+=answerLines.length*9;
-        if(expLines.length){qy+=4;setText(7,'normal',C.muted);pdf.text(expLines,M+12,qy);}
-        y+=cardH+7;
-      });
-    }
-    for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);footer();}
-    const blob=pdf.output('blob');
-    if(!blob||!blob.size)throw new Error('The PDF report was empty.');
-    const filename='ESI-Single-Player-Performance-Intelligence-Report.pdf';
-    const file=new File([blob],filename,{type:'application/pdf'});
-    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-      try{await navigator.share({files:[file],title:'Elite Scholar Institute — Performance Intelligence Report'});toast('Performance intelligence PDF shared.');return;}
-      catch(error){if(error&&error.name==='AbortError')return;}
-    }
-    const url=URL.createObjectURL(blob);
-    const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';
-    document.body.appendChild(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),15000);
-    toast('Performance intelligence PDF downloaded.');
-}
 // ===== GRAPH RENDER - CURVED LINES + GLOWING DOTS =====
 function drawGraph(canvasId, data, colorVar){
     let c=$(canvasId);if(!c||!data||data.length<1)return;
@@ -4453,19 +4167,20 @@ function renderHistory(){
 // account layer finishes restoring this user's data on any device.
 window.refreshSinglePlayerHistoryPerformance = function(){
     try {
-        const historyPanel=document.getElementById('historyWrap');
-        const historyVisible=!!(historyPanel && !historyPanel.hidden && getComputedStyle(historyPanel).display!=='none');
-        if(historyVisible){
-            renderHistory();
-            requestAnimationFrame(() => {
-                if(!historyPanel.hidden && getComputedStyle(historyPanel).display!=='none'){
-                    try { renderHistory(); } catch(error) {
-                        console.warn('[Single Player] deferred performance graph redraw failed:', error);
-                    }
-                }
-            });
-        }
+        renderHistory();
         renderFlag();
+        // Canvas dimensions may still be settling when Firebase restores after
+        // page load. Redraw once the restored performance panel has its final width.
+        requestAnimationFrame(() => {
+            try { renderHistory(); } catch(error) {
+                console.warn('[Single Player] deferred performance graph redraw failed:', error);
+            }
+        });
+        setTimeout(() => {
+            try { renderHistory(); } catch(error) {
+                console.warn('[Single Player] final performance graph redraw failed:', error);
+            }
+        }, 180);
         window.__esiSinglePlayerRestorePending = false;
         return true;
     } catch(error) {
@@ -4488,17 +4203,10 @@ function replayQuiz(modeName,id){
     Q=item.qs;ans=new Array(Q.length).fill(null);flg=new Set();timedOut=new Set();
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
     setMode(modeName);
-    // Prefer this attempt's saved timer. Older history entries predate timer metadata,
-    // so use the last normal-session setting before falling back to the form default.
-    let lastTiming={};
-    try{lastTiming=JSON.parse(localStorage.getItem('esi_singleplayer_last_timing_v1')||'{}')||{};}catch(_){}
-    sessionPerVal=Math.max(1,parseInt(item.perVal)||parseInt(lastTiming.spak)||parseInt($('per').value)||30);
-    sessionTotVal=Math.max(1,parseInt(item.totVal)||parseInt(lastTiming.speed)||parseInt($('tot').value)||15);
-    $('per').value=String(sessionPerVal);
-    $('tot').value=String(sessionTotVal);
     $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';
-    if(modeName==='spak')left=sessionPerVal;
-    if(modeName==='speed')left=sessionTotVal*60;
+    let per=parseInt($('per').value)||30;let tot=parseInt($('tot').value)||15;
+    if(modeName==='spak')left=per;
+    if(modeName==='speed')left=tot*60;
     buildPal();draw();if(modeName!=='free')startTimer();
     toast('Retake started - Practice mode (no leaderboard)');
     window.scrollTo({top:0,behavior:'smooth'});

@@ -391,30 +391,23 @@ function boot(){
       if(sc){sc.style.transform='';sc.style.transition='';}
       sc=null;swipeHorizontal=false;
     },{passive:true});
-    const addQuoteToCard=card=>{
-      if(!card||!card.matches||!card.matches('.notif-card'))return;
-      const id=card.dataset.cardId,item=cache[id];
-      if(!item||!item.replyTo||card.querySelector('.esi-room-quote'))return;
-      const quote=document.createElement('div');
-      quote.className='esi-room-quote';
-      const author=document.createElement('strong');
-      author.textContent=item.replyTo.authorName||'Scholar';
-      const body=document.createElement('span');
-      body.textContent=String(item.replyTo.text||'').slice(0,180);
-      quote.append(author,body);
-      const cardBody=card.querySelector('.card-body');
-      card.insertBefore(quote,cardBody||card.querySelector('.reaction-row'));
+    const addQuotes=()=>{
+      feed.querySelectorAll('.notif-card').forEach(card=>{
+        const id=card.dataset.cardId,item=cache[id];
+        if(!item||!item.replyTo||card.querySelector('.esi-room-quote'))return;
+        const quote=document.createElement('div');
+        quote.className='esi-room-quote';
+        const author=document.createElement('strong');
+        author.textContent=item.replyTo.authorName||'Scholar';
+        const body=document.createElement('span');
+        body.textContent=String(item.replyTo.text||'').slice(0,180);
+        quote.append(author,body);
+        const cardBody=card.querySelector('.card-body');
+        card.insertBefore(quote,cardBody||card.querySelector('.reaction-row'));
+      });
     };
-    // Only inspect cards inserted/replaced at the feed's top level. Observing
-    // every nested DOM mutation caused repeated full-feed scans during edits.
-    new MutationObserver(records=>{
-      records.forEach(record=>record.addedNodes.forEach(node=>{
-        if(node.nodeType!==1)return;
-        if(node.matches('.notif-card'))addQuoteToCard(node);
-        else node.querySelectorAll?.('.notif-card').forEach(addQuoteToCard);
-      }));
-    }).observe(feed,{childList:true});
-    feed.querySelectorAll('.notif-card').forEach(addQuoteToCard);
+    new MutationObserver(addQuotes).observe(feed,{childList:true,subtree:true});
+    addQuotes();
   }
 
   window.addEventListener('pagehide',()=>{try{stopTyping();}catch(_){} });
