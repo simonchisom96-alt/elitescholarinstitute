@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2507 */
+/* Elite Scholar Institute — application controller 36.2509 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2508';
+  const BUILD = '36.2509';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -618,8 +618,11 @@
     }
   }
 
+  function isESINotificationPage(){
+    return String(location.pathname||'').replace(/\\/+$/,'').split('/').pop().toLowerCase()==='notification.html';
+  }
   function ensureFloatingNotificationBell(){
-    const isNotificationPage=location.pathname.toLowerCase().endsWith('/notification.html') || location.pathname.toLowerCase()==='notification.html';
+    const isNotificationPage=isESINotificationPage();
     // The notification page must never display a bell linking back to itself.
     if(isNotificationPage){
       const selfBell=document.getElementById('esiFloatingNotificationBell');
@@ -716,7 +719,11 @@
   }
 
   function setupFloatingNotificationBell(){
-    if(location.pathname.toLowerCase().endsWith('/notification.html'))return;
+    if(isESINotificationPage()){
+      document.getElementById('esiFloatingNotificationBell')?.remove();
+      document.getElementById('notifBellBtn')?.remove();
+      return;
+    }
     ensureFloatingNotificationBell();
     if(!window.__esiFloatingNotificationBellObserver){
       window.__esiFloatingNotificationBellObserver=new MutationObserver(()=>{
@@ -781,6 +788,9 @@
     });
   }
   addEventListener('online',()=>{toast('Back Online','#16a34a');if(!window.__esiFloatingNotificationFeedStarted)setupFloatingNotificationBell();}); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
+  // Re-assert the floating bell after browser/WebView page restoration. The page-only
+  // exclusion above is the sole place where this control is intentionally omitted.
+  addEventListener('pageshow',()=>{if(!isESINotificationPage())setupFloatingNotificationBell();});
   function normalizeESIPageHeader(){
     if(location.pathname.toLowerCase().endsWith('/reset-password.html'))return;
     if(!document.getElementById('esiHeaderOrderCSS')){
