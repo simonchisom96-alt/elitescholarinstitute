@@ -1070,6 +1070,7 @@ async function answerQuiz(notifId,optIdx){
     const ref=db.ref(`notifications/${notifId}/quiz/votes/${uid}`);
     const quiz=effectivePostData(it).quiz||{},revision=Number(quiz.revision)||0;const result=await ref.transaction(current=>!current||Number(current.revision||0)!==revision?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId,revision}:undefined,undefined,false);
     if(!result.committed)toast('Your quiz answer has already been submitted.','orange');
+    else{it.quiz=it.quiz||{};it.quiz.votes=it.quiz.votes||{};it.quiz.votes[uid]=result.snapshot.val();renderFeed();}
   }catch(err){console.warn('[ESI quiz answer]',err.code||err.message||err);toast('Your answer could not be saved. Please try again.','orange');}
 }
 
