@@ -84,7 +84,7 @@ function boot(){
     </div>`;
   document.body.appendChild(composer);
 
-  let replyTarget=null,typingTimer=null,typingRef=null,typingWatchRef=null,typingWatchCb=null,typingExpiryTimer=null;
+  let replyTarget=null,typingTimer=null,typingHeartbeatTimer=null,typingRef=null,typingUid=null,typingWatchRef=null,typingWatchCb=null,typingExpiryTimer=null,typingSnapshot=null;
   const replyBox=$('esiRoomReply');
   const replyText=$('esiRoomReplyText');
   const input=$('esiRoomText');
@@ -218,30 +218,30 @@ function boot(){
   });
   function stopTyping(){
     if(typingTimer){clearTimeout(typingTimer);typingTimer=null;}
-    const ref=typingRef;typingRef=null;
+    if(typingHeartbeatTimer){clearTimeout(typingHeartbeatTimer);typingHeartbeatTimer=null;}
+    const ref=typingRef;typingRef=null;typingUid=null;
     if(ref)ref.remove().catch(err=>console.warn('[ESI typing cleanup]',err.code,err.message));
   }
   function canShowTyping(){
     return communityOpen===true || (typeof isCurrentEsiAdmin==='function'&&isCurrentEsiAdmin());
   }
   function showTyping(snapshot){
+    if(snapshot)typingSnapshot=snapshot;
     if(!canShowTyping()){$('esiRoomTyping').textContent='';return;}
     const now=Date.now(),selfUid=(window.auth&&window.auth.currentUser&&window.auth.currentUser.uid)||'',names=[];
-    let nextExpiry=6000;
-    snapshot.forEach(child=>{
+    let nextExpiry=5000;
+    if(typingSnapshot)typingSnapshot.forEach(child=>{
       const v=child.val()||{},uid=String(v.uid||child.key||''),name=String(v.name||'').trim(),age=now-Number(v.at||0);
-      if(uid!==selfUid&&name&&Number.isFinite(age)&&age>=0&&age<5500){names.push(name);nextExpiry=Math.min(nextExpiry,5500-age);}
+      if(uid!==selfUid&&name&&Number.isFinite(age)&&age>=0&&age<4200){names.push(name);nextExpiry=Math.min(nextExpiry,4200-age);}
     });
-    const unique=[...new Set(names)].slice(0,5);
+    const unique=[...new Set(names)].slice(0,8);
     let label='';
     if(unique.length===1)label=unique[0]+' is typing';
     else if(unique.length===2)label=unique[0]+' and '+unique[1]+' are typing';
     else if(unique.length>2)label=unique.slice(0,2).join(', ')+' +'+(unique.length-2)+' others are typing';
     $('esiRoomTyping').textContent=label;
     if(typingExpiryTimer)clearTimeout(typingExpiryTimer);
-    if(label)typingExpiryTimer=setTimeout(()=>{
-      if(typingWatchRef&&typingWatchCb)typingWatchRef.once('value').then(showTyping).catch(()=>{$('esiRoomTyping').textContent='';});
-    },Math.max(250,Math.min(2500,nextExpiry+80)));
+    if(label)typingExpiryTimer=setTimeout(()=>showTyping(),Math.max(120,Math.min(1800,nextExpiry+30)));
   }
   function attachTypingListener(){
     if(!window.auth||!window.auth.currentUser||typeof db==='undefined')return;
@@ -250,16 +250,36 @@ function boot(){
     typingWatchCb=showTyping;
     typingWatchRef.on('value',typingWatchCb,err=>console.warn('[ESI typing listener]',err.code,err.message));
   }
+  function publishTyping(){
+    const user=window.auth&&window.auth.currentUser;
+    if(!user||!typingRef||typingUid!==user.uid||!canPost()||!input.value.trim())return;
+    typingRef.update({uid:user.uid,name:String(displayName||'Scholar').slice(0,60),at:firebase.database.ServerValue.TIMESTAMP})
+      .catch(err=>console.warn('[ESI typing]',err.code,err.message));
+  }
+  function scheduleTypingHeartbeat(){
+    if(typingHeartbeatTimer)clearTimeout(typingHeartbeatTimer);
+    typingHeartbeatTimer=setTimeout(()=>{
+      typingHeartbeatTimer=null;
+      publishTyping();
+      if(typingRef)scheduleTypingHeartbeat();
+    },1500);
+  }
   function startTyping(){
     const user=window.auth&&window.auth.currentUser;
     if(!canPost()||!user||!input.value.trim()){stopTyping();return;}
-    const uid=user.uid,target=db.ref('notificationSettings/typing/'+uid);
-    typingRef=target;
-    target.set({uid,name:String(displayName||'Scholar').slice(0,60),at:firebase.database.ServerValue.TIMESTAMP})
-      .catch(err=>console.warn('[ESI typing]',err.code,err.message));
-    target.onDisconnect().remove().catch(err=>console.warn('[ESI typing disconnect]',err.code,err.message));
+    const uid=user.uid;
+    if(!typingRef||typingUid!==uid){
+      if(typingRef)stopTyping();
+      typingUid=uid;
+      typingRef=db.ref('notificationSettings/typing/'+uid);
+      // Publish on the first keystroke; register disconnect cleanup only once per session.
+      publishTyping();
+      typingRef.onDisconnect().remove().catch(err=>console.warn('[ESI typing disconnect]',err.code,err.message));
+      scheduleTypingHeartbeat();
+    }
     if(typingTimer)clearTimeout(typingTimer);
-    typingTimer=setTimeout(stopTyping,4200);
+    // A short idle window keeps the remote indicator responsive when typing stops.
+    typingTimer=setTimeout(stopTyping,3600);
   }
   input.addEventListener('input',()=>{
     input.style.height='44px';
