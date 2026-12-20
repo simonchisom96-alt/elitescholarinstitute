@@ -182,7 +182,7 @@ function boot(){
         input.value='';
         input.style.height='44px';
         clearReply();
-        if(typingRef)typingRef.remove().catch(()=>{});
+        stopTyping();
       }
     }finally{
       sendBtn.disabled=!canPost();
@@ -195,27 +195,43 @@ function boot(){
       e.stopPropagation();
     }
   });
-  input.addEventListener('input',()=>{
-    input.style.height='44px';
-    input.style.height=Math.min(112,input.scrollHeight)+'px';
-    if(!canPost()||!window.auth||!auth.currentUser)return;
+  function stopTyping(){
+    if(typingTimer){clearTimeout(typingTimer);typingTimer=null;}
+    if(typingRef){typingRef.remove().catch(err=>console.warn('[ESI typing cleanup]',err.code,err.message));}
+  }
+  function startTyping(){
+    if(!canPost()||!window.auth||!auth.currentUser||!input.value.trim()){
+      stopTyping();
+      return;
+    }
     const uid=auth.currentUser.uid;
     typingRef=db.ref('notificationSettings/typing/'+uid);
     typingRef.set({uid:uid,name:displayName||'Scholar',at:Date.now()})
       .catch(err=>console.warn('[ESI typing]',err.code,err.message));
-    typingRef.onDisconnect().remove().catch(()=>{});
-    clearTimeout(typingTimer);
-    typingTimer=setTimeout(()=>{if(typingRef)typingRef.remove().catch(()=>{});},2600);
+    typingRef.onDisconnect().remove().catch(err=>console.warn('[ESI typing disconnect]',err.code,err.message));
+    if(typingTimer)clearTimeout(typingTimer);
+    typingTimer=setTimeout(stopTyping,3500);
+  }
+  input.addEventListener('input',()=>{
+    input.style.height='44px';
+    input.style.height=Math.min(112,input.scrollHeight)+'px';
+    startTyping();
   });
+  input.addEventListener('blur',stopTyping);
 
   function showTyping(snapshot){
-    const now=Date.now(),names=[];
+    const now=Date.now(),selfUid=(auth.currentUser&&auth.currentUser.uid)||'',names=[];
     snapshot.forEach(child=>{
       const v=child.val()||{};
-      if(child.key!==((auth.currentUser&&auth.currentUser.uid)||'')&&v.name&&now-Number(v.at||0)<9000)names.push(String(v.name));
+      const age=now-Number(v.at||0);
+      if(child.key!==selfUid&&v.name&&age>=0&&age<6000)names.push(String(v.name).trim());
     });
-    $('esiRoomTyping').textContent=names.length
-      ?names.slice(0,3).join(', ')+(names.length>3?' and others':'')+' typing…':'';
+    const unique=[...new Set(names)].filter(Boolean);
+    let label='';
+    if(unique.length===1)label=unique[0]+' is typing…';
+    else if(unique.length===2)label=unique[0]+' and '+unique[1]+' are typing…';
+    else if(unique.length>2)label=unique.slice(0,2).join(', ')+' +'+(unique.length-2)+' are typing…';
+    $('esiRoomTyping').textContent=label;
   }
   if(typeof db!=='undefined'){
     db.ref('notificationSettings/typing').on('value',showTyping,err=>console.warn('[ESI typing listener]',err.code));
@@ -270,7 +286,7 @@ function boot(){
   }
 
   window.addEventListener('beforeunload',()=>{
-    try{if(typingRef)typingRef.remove();}catch(_){}
+    try{stopTyping();}catch(_){}
   });
 }
 
