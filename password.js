@@ -215,6 +215,16 @@ function esc(str){
 // formats (a bare number, or a bare array for multi-select) that already exist in the
 // database from before votes carried a name, as well as the current {opt/opts, name, ts}
 // shape, so nothing written before this upgrade breaks.
+function hasCurrentUserRecord(records,uid){
+  if(!records||typeof records!=='object')return false;
+  if(uid&&records[uid])return true;
+  return Object.values(records).some(record=>record&&typeof record==='object'&&record.deviceId&&record.deviceId===deviceId);
+}
+function recordForCurrentUser(records,uid){
+  if(!records||typeof records!=='object')return null;
+  if(uid&&records[uid])return records[uid];
+  return Object.values(records).find(record=>record&&typeof record==='object'&&record.deviceId&&record.deviceId===deviceId)||null;
+}
 function normalizeVote(v){
   if(v==null) return {choices:[], name:null, ts:null, deviceId:null};
   if(typeof v==='number') return {choices:[v], name:null, ts:null, deviceId:null};
@@ -777,8 +787,9 @@ function renderCard(it){
     const votes = postData.poll.votes || {};
     const voterEntries = Object.keys(votes).map(dId=>({dId, ...normalizeVote(votes[dId])})).filter(e=>e.choices.length);
     const total = voterEntries.length;
-    const myVote = normalizeVote(votes[myUid()]).choices;
-    const hasVoted = !!(myUid() && votes[myUid()]);
+    const myVoteRecord=recordForCurrentUser(votes,myUid());
+    const myVote = normalizeVote(myVoteRecord).choices;
+    const hasVoted = hasCurrentUserRecord(votes,myUid());
     const isMultiple = !!postData.poll.allowMultiple;
     const pending = pendingPollSelections[it.id] || [];
     const pollImg = postData.poll.imageUrl ? `<img class="card-img" src="${esc(postData.poll.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.poll.imageUrl)}" data-action="lightbox" data-url="${esc(postData.poll.imageUrl)}" alt="poll image">` : '';
@@ -800,8 +811,9 @@ function renderCard(it){
   } else if(it.type==='quiz' && postData.quiz){
     const quizVotes = postData.quiz.votes || {};
     const quizVoterEntries = Object.keys(quizVotes).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
-    const myQuizAns = normalizeVote(quizVotes[myUid()]).choices[0]; // index chosen by user
-    const hasAnswered = myQuizAns !== undefined;
+    const myQuizRecord=recordForCurrentUser(quizVotes,myUid());
+    const myQuizAns = normalizeVote(myQuizRecord).choices[0];
+    const hasAnswered = hasCurrentUserRecord(quizVotes,myUid());
     const quizImg = postData.quiz.imageUrl ? `<img class="card-img" src="${esc(postData.quiz.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.quiz.imageUrl)}" data-action="lightbox" data-url="${esc(postData.quiz.imageUrl)}" alt="quiz image">` : '';
 
     bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(messageText||postData.quiz.question)}</div>` +
@@ -839,7 +851,7 @@ function renderCard(it){
     if(!namesMap[emoji]) namesMap[emoji] = [];
     namesMap[emoji].push({ text: name, mine: String(dId)===String(myUid()) || (entry&&entry.deviceId===deviceId) });
   });
-  const myReactionObj = reactions[myUid()];
+  const myReactionObj = recordForCurrentUser(reactions,myUid());
   const myReaction = typeof myReactionObj === 'string' ? myReactionObj : (myReactionObj && myReactionObj.emoji);
 
   const reactionChips = Object.keys(counts).map(e => {
@@ -861,7 +873,7 @@ function renderCard(it){
   // WhatsApp-style responses
   const responses = it.responses || {};
   const responseIds = Object.keys(responses);
-  const myResponse = myUid() ? (responses[myUid()] || responseIds.map(k=>responses[k]).find(r=>r&&r.uid===myUid())) : null;
+  const myResponse = recordForCurrentUser(responses,myUid());
   const responseListHtml = responseIds.map(rId => {
     const r = responses[rId];
     return `<div class="response-item">
@@ -1019,6 +1031,7 @@ async function vote(notifId, optIdx){
   if(!communityWriteAllowed())return;
   const it=cache[notifId],post=it&&effectivePostData(it);
   if(!it||!post||!post.poll||post.poll.allowMultiple)return;
+  if(hasCurrentUserRecord(post.poll.votes,myUid())){toast('You have already voted in this poll.','orange');return;}
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
@@ -1030,7 +1043,7 @@ function toggleMultiplePollChoice(notifId,optIdx){
   if(!communityWriteAllowed())return;
   const it=cache[notifId],poll=it&&effectivePostData(it).poll,uid=myUid();
   if(!poll||!poll.allowMultiple||!uid)return;
-  if(poll.votes&&poll.votes[uid]){toast('You have already voted in this poll.','orange');return;}
+  if(hasCurrentUserRecord(poll.votes,uid)){toast('You have already voted in this poll.','orange');return;}
   const selected=pendingPollSelections[notifId]||(pendingPollSelections[notifId]=[]);
   const pos=selected.indexOf(optIdx);if(pos>=0)selected.splice(pos,1);else selected.push(optIdx);
   renderFeed();
@@ -1040,6 +1053,7 @@ async function submitMultiplePollVote(notifId){
   const it=cache[notifId],poll=it&&effectivePostData(it).poll;
   const choices=[...(pendingPollSelections[notifId]||[])].sort((a,b)=>a-b);
   if(!poll||!poll.allowMultiple||!choices.length)return;
+  if(hasCurrentUserRecord(poll.votes,myUid())){delete pendingPollSelections[notifId];renderFeed();toast('You have already voted in this poll.','orange');return;}
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
@@ -1052,6 +1066,7 @@ async function submitMultiplePollVote(notifId){
 async function answerQuiz(notifId,optIdx){
   if(!communityWriteAllowed())return;
   const it=cache[notifId];if(!it||!effectivePostData(it).quiz)return;
+  if(hasCurrentUserRecord(effectivePostData(it).quiz.votes,myUid())){toast('Your quiz answer has already been submitted.','orange');return;}
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/quiz/votes/${uid}`);
@@ -1105,6 +1120,8 @@ async function toggleReaction(notifId, emoji){
   document.querySelectorAll('.emoji-picker').forEach(p=>p.classList.remove('show'));
   try{
     const uid=await getUid();if(!uid)return;
+    const existing=cache[notifId]&&cache[notifId].reactions;
+    if(hasCurrentUserRecord(existing,uid)){toast('You have already reacted to this post.','orange');return;}
     const ref=db.ref(`notifications/${notifId}/reactions/${uid}`);
     const result=await ref.transaction(current=>current===null?{emoji,name:displayName||('Scholar'+deviceId.slice(-4)),uid,deviceId}:undefined,undefined,false);
     if(!result.committed)toast('You have already reacted to this post.','orange');
@@ -1119,6 +1136,8 @@ async function sendResponse(notifId){
   if(sendBtn){if(sendBtn.disabled)return;sendBtn.disabled=true;sendBtn.textContent='Sending…';}
   try{
     const uid=await getUid();if(!uid)return;
+    const existing=cache[notifId]&&cache[notifId].responses;
+    if(hasCurrentUserRecord(existing,uid)){inputEl.value='';toast('You have already responded to this post.','orange');renderFeed();return;}
     const ref=db.ref(`notifications/${notifId}/responses/${uid}`);
     const result=await ref.transaction(current=>current===null?{authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})}:undefined,undefined,false);
     if(result.committed){replyTargetName='';inputEl.value='';renderFeed();}
@@ -1706,11 +1725,12 @@ async function adminLogout(){
 // actually thinks on every load, rather than trusting the old sessionStorage
 // flag blindly forever (e.g. after a manual sign-out from another tab).
 auth.onAuthStateChanged(user=>{
-  // Admin unlock is intentionally page-session only. A reload must return
-  // to the normal member state; the saved group-open flag remains in RTDB.
-  const reallyAdmin=!!(user&&String(user.email||'').toLowerCase()===String(ADMIN_EMAIL||'').toLowerCase()&&window.__esiAdminUnlockedThisPage===true);
+  // Firebase's persisted account is authoritative across refreshes.
+  const reallyAdmin=!!(user&&String(user.email||'').trim().toLowerCase()===String(ADMIN_EMAIL||'').trim().toLowerCase());
+  window.__esiAdminUnlockedThisPage=reallyAdmin;
   if(reallyAdmin!==isAdmin){isAdmin=reallyAdmin;updateAdminUI();renderFeed();}
-  if(!reallyAdmin)sessionStorage.removeItem('notif_is_admin');
+  if(reallyAdmin)sessionStorage.setItem('notif_is_admin','true');
+  else sessionStorage.removeItem('notif_is_admin');
 });
 function updateAdminUI(){
   refreshSettingsAdminSection();
@@ -1740,7 +1760,7 @@ async function refreshSettingsAdminSection(){
   if(!el)return;
   if(!isAdmin){
     if($('settingsAdminPw'))return;
-    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password"></div><button type="button" class="admin-control admin-full admin-confirm-btn" onclick="trySettingsAdminLogin()"><strong>Confirm Password & Unlock</strong><span>Tap here after entering the administrator password.</span></button><p class="admin-hint">Admin access locks again when this page is refreshed.</p>';
+    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password"></div><button type="button" class="admin-control admin-full admin-confirm-btn" onclick="trySettingsAdminLogin()"><strong>Confirm Password & Unlock</strong><span>Tap here after entering the administrator password.</span></button><p class="admin-hint">Admin access remains active until you lock it.</p>';
     return;
   }
   el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Administrator unlocked on this device</strong><span>Group is currently '+(communityOpen?'OPEN':'LOCKED')+'. This shared state survives refreshes for everyone.</span></div></div><div class="settings-row"><span><strong>Open Group</strong><br><small>When off, only authenticated admins can send. Members cannot post or reply. This setting is saved for everyone.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Lock Admin Controls</strong><span>End admin access on this device without changing the group setting.</span></button></div>';
@@ -1813,9 +1833,9 @@ async function init(){
   }
 
   initIdentity();
-  isAdmin = false;
-  window.__esiAdminUnlockedThisPage=false;
-  sessionStorage.removeItem('notif_is_admin');
+  // Keep the authenticated UID and admin state restored by Firebase Auth.
+  isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL);
+  window.__esiAdminUnlockedThisPage=isAdmin;
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
   updateAdminUI();
   setupObserver();
