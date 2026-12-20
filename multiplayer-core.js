@@ -8018,6 +8018,13 @@ function roundRectPath(ctx,x,y,w,h,r){
 }
 
 async function applyMyResultToProfile(matchId, m, iWon, isDraw){
+    // Guest/anonymous matches still display the complete result screen, but they
+    // must not create profile stats, ELO changes, leaderboard rows, or match history.
+    if(!mauth.currentUser || mauth.currentUser.isAnonymous){
+        const resultNote=$('resultsEloDelta');
+        if(resultNote)resultNote.textContent='Guest match — this result was not saved to an account.';
+        return;
+    }
     let ranked = m.settings.mode!=='free' && !m.teamMode;
     let myCorrect=0, myTotal=0;
     let qids=Object.keys(m.answerKey||{});
@@ -8545,12 +8552,18 @@ function startMultiplayerLeaderboardAutoSlide(){
     let direction=1,paused=false;
     const pause=()=>{paused=true;};
     const resume=()=>{paused=false;};
-    wrap.addEventListener('touchstart',pause,{passive:true});
-    wrap.addEventListener('touchend',resume,{passive:true});
-    wrap.addEventListener('pointerdown',pause);
-    wrap.addEventListener('pointerup',resume);
-    wrap.addEventListener('mouseenter',pause);
-    wrap.addEventListener('mouseleave',resume);
+    if(!wrap._esiSlideBound){
+        wrap._esiSlideBound=true;
+        wrap.addEventListener('touchstart',pause,{passive:true});
+        wrap.addEventListener('touchend',resume,{passive:true});
+        wrap.addEventListener('pointerdown',pause);
+        wrap.addEventListener('pointerup',resume);
+        wrap.addEventListener('mouseenter',pause);
+        wrap.addEventListener('mouseleave',resume);
+        wrap.addEventListener('wheel',pause,{passive:true});
+    }
+    wrap.style.overflowX='auto';
+    wrap.style.webkitOverflowScrolling='touch';
     wrap._esiSlideTimer=setInterval(()=>{
         const modal=document.getElementById('lbModal');
         const max=wrap.scrollWidth-wrap.clientWidth;
