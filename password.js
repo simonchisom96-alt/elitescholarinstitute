@@ -63,11 +63,16 @@ auth.onAuthStateChanged(user => {
 });
 // LOCAL persistence prevents anonymous UIDs changing on every refresh and
 // keeps an authenticated administrator on the same UID after reload.
-const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(()=>{
+const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(err=>{
+  // Some embedded browsers reject LOCAL persistence. That must not prevent
+  // the notification feed from attempting its normal anonymous session.
+  console.warn('[ESI auth persistence] LOCAL persistence unavailable; continuing with session auth.',err.code||'',err.message||'');
+}).then(()=>{
   return auth.currentUser ? auth.currentUser : auth.signInAnonymously();
 }).catch(err=>{
-  console.error('[firebase-config] anonymous sign-in failed',err.code,err.message);
-  toast('Sign-in error: '+err.code,'orange');
+  console.error('[ESI anonymous sign-in]',err.code||'',err.message||String(err));
+  try{toast('Secure sign-in failed: '+(err.code||'connection error'),'orange');}catch(_){}
+  return null;
 });
 
 // The security rules require every reactions/views/poll/quiz write path to be
@@ -1859,28 +1864,36 @@ async function init(){
     }
   },8000);
 
-  // Firebase rules require an authenticated visitor. Wait for anonymous
-  // sign-in to finish BEFORE attaching any notification/database listeners;
-  // starting them together can produce a permanent first-load permission error.
+  // Render locally cached posts immediately. The visible feed must never
+  // depend on Firebase Auth, storage, or a network round-trip to become usable.
+  initIdentity();
+  soundOn = localStorage.getItem('notif_sound_on') !== '0';
+  setupObserver();
+  restoreNotificationCache();
+  warmNotificationImageCache(cache);
+  updateUnreadBadge();
+
+  // Firebase rules require an authenticated visitor before live database
+  // listeners are attached. A slow or unsupported persistence mode must not
+  // hold the cached feed or skeleton hostage.
   try{
     await authPersistenceReady;
   }catch(error){
     console.error('[ESI notification auth readiness]',error);
   }
   if(!auth.currentUser){
-    const skeleton = $('skeletonWrap');
-    if(skeleton) skeleton.style.display='none';
-    toast('Secure connection could not be established. Please try again.', 'orange');
+    const skeleton=$('skeletonWrap');
+    if(skeleton)skeleton.style.display='none';
+    renderFeed();
+    toast('Live notifications could not connect. Cached posts remain available; check your connection and try again.','orange');
+    clearTimeout(skeletonWatchdog);
     return;
   }
 
-  initIdentity();
   // Keep the authenticated UID and admin state restored by Firebase Auth.
   isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL&&sessionStorage.getItem('notif_is_admin')==='true');
   window.__esiAdminUnlockedThisPage=isAdmin;
-  soundOn = localStorage.getItem('notif_sound_on') !== '0';
   updateAdminUI();
-  setupObserver();
 
   // Firebase notification records are the source of truth. No separate
   // deletion-marker write or extra Realtime Database rule is needed.
@@ -1892,10 +1905,7 @@ async function init(){
     console.warn('[ESI notification removal listener]',error.code||'',error.message||String(error));
   });
 
-  // Restore the last Firebase snapshot immediately so previously loaded
-  // messages/images remain visible if the device is offline or Firebase reconnects.
-  restoreNotificationCache();
-  warmNotificationImageCache(cache);
+  // Verify restored local posts against Firebase after the live session is ready.
   void reconcileCachedNotificationsWithFirebase();
 
   // The admin-controlled community switch is live across all connected clients.
