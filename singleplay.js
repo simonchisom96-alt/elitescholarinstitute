@@ -4273,7 +4273,8 @@ if (window.__esiSinglePlayerRestorePending) {
 
 function replayQuiz(modeName,id){
     IS_REDO=true;IS_ENDING=false;
-    let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
+    let hw=document.getElementById('historyWrap');if(hw){hw.hidden=true;hw.style.display='none';hw.setAttribute('aria-hidden','true');}
+    ['historyToggleSetup','historyToggleResult'].forEach(id=>{const button=document.getElementById(id);if(button){button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');}});
     let key=QS_KEY_PREFIX+modeName;
     let hist=JSON.parse(localStorage.getItem(key)||'[]');
     let item=hist.find(h=>h.id===id);if(!item)return;
