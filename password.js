@@ -580,10 +580,39 @@ function loadMore(){
   pageLimit += 20;
   subscribe();
 }
-function manualRefresh(){
-  // The header refresh control intentionally reloads the actual notification page,
-  // not just the Firebase feed data. This also reinitializes the page scripts.
-  window.location.href='./notification.html';
+let notificationRefreshInProgress = false;
+async function manualRefresh(){
+  // Refresh the feed in place. A full navigation would restart Firebase auth,
+  // rebuild the page and race the live listener again on every tap.
+  if(notificationRefreshInProgress) return;
+  const button = $('refreshBtn');
+  const originalLabel = button ? button.textContent : '';
+  notificationRefreshInProgress = true;
+  if(button){
+    button.disabled = true;
+    button.textContent = '…';
+    button.setAttribute('aria-busy','true');
+  }
+  try{
+    if(!auth.currentUser){
+      await authPersistenceReady;
+    }
+    if(!auth.currentUser) throw new Error('Your secure connection is not ready yet. Please try again.');
+    const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
+    const snap = await ref.once('value');
+    processSnapshot(snap);
+    toast('Notifications refreshed', 'blue');
+  }catch(error){
+    console.error('[ESI manual notification refresh]',error);
+    toast(error.message || 'Could not refresh notifications. Please try again.', 'orange');
+  }finally{
+    notificationRefreshInProgress = false;
+    if(button){
+      button.disabled = false;
+      button.textContent = originalLabel || '↻';
+      button.removeAttribute('aria-busy');
+    }
+  }
 }
 
 /* ============================================================
@@ -1710,6 +1739,21 @@ function downloadLightboxImage(){
    INITIALIZATION
 ============================================================ */
 async function init(){
+  // Firebase rules require an authenticated visitor. Wait for anonymous
+  // sign-in to finish BEFORE attaching any notification/database listeners;
+  // starting them together can produce a permanent first-load permission error.
+  try{
+    await authPersistenceReady;
+  }catch(error){
+    console.error('[ESI notification auth readiness]',error);
+  }
+  if(!auth.currentUser){
+    const skeleton = $('skeletonWrap');
+    if(skeleton) skeleton.style.display='none';
+    toast('Secure connection could not be established. Please try again.', 'orange');
+    return;
+  }
+
   initIdentity();
   isAdmin = false;
   window.__esiAdminUnlockedThisPage=false;
