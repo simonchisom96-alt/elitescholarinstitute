@@ -461,7 +461,8 @@ html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--
 /* Keep the live CBT screen strictly exam-focused. History and performance stay
    in their separate review centre and cannot sit behind an active question. */
 /* Visibility is controlled by the existing history toggle; avoid brittle inline-style matching. */
-#quiz:not([style*="display:none"]) ~ #res{display:none!important}
+/* Only hide completed results while the examination is actively visible.
+   When #quiz is display:none after submission, #res must remain visible. */
 #setup .mode-row{gap:14px!important}
 #setup .mode-card{min-height:88px!important;padding:15px!important;border-radius:15px!important}
 #setup .mode-card b{font-size:13px!important;line-height:1.4!important}
