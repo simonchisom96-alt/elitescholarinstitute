@@ -1,0 +1,26 @@
+name: One-time ESI CBT restoration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/esi-repair-once.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  restore-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Apply restoration, run regression checks and push to main
+        run: node .github/scripts/esi-repair-once.js
