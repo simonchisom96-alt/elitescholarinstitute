@@ -80,6 +80,10 @@ function getUid(){
 const $ = id => document.getElementById(id);
 let deviceId = null, displayName = null;
 let isAdmin = false, soundOn = true, communityOpen = false;
+function isCurrentEsiAdmin(){
+  return !!(window.__esiAdminUnlockedThisPage && auth.currentUser &&
+    String(auth.currentUser.email||'').toLowerCase()===String(ADMIN_EMAIL||'').toLowerCase());
+}
 let readIds = new Set();
 let viewedIds = new Set();
 let savedIds = new Set();
@@ -780,7 +784,6 @@ function renderCard(it){
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
-            <span class="chip-mini" style="display:inline-flex;align-items:center;gap:3px;background:rgba(255,178,43,.13);color:#d99a22;border:1px solid rgba(255,178,43,.38)"><img src="logo.jpg" alt="ESI" style="width:12px;height:12px;object-fit:contain;border-radius:50%"> ESI</span>
             <span class="chip-mini chip-admin">${esc(it.authorRole==='member'?'MEMBER':'ADMIN')}</span>
           </div>
           <div class="card-meta">${relTime(it.timestamp)} ${it.edited?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
@@ -1353,7 +1356,8 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       if(!communityOpen)throw new Error('The admin has locked community posting.');
     }
     const replyTarget=window.ESI_REPLY_TARGET||null;
-    const payload={...data,...(!data.replyTo&&replyTarget?{replyTo:replyTarget}:{}),uid:user.uid,authorRole:isAdmin?'admin':'member'};
+    const authorIsAdmin=isCurrentEsiAdmin()||isAdmin;
+    const payload={...data,...(!data.replyTo&&replyTarget?{replyTo:replyTarget}:{}),uid:user.uid,authorRole:authorIsAdmin?'admin':'member'};
     const ref=db.ref('notifications').push();
     await ref.set(payload);
     savedId=ref.key;
@@ -1554,7 +1558,7 @@ function adminLogout(){
 auth.onAuthStateChanged(user=>{
   // Admin unlock is intentionally page-session only. A reload must return
   // to the normal member state; the saved group-open flag remains in RTDB.
-  const reallyAdmin=!!(user&&user.email===ADMIN_EMAIL&&window.__esiAdminUnlockedThisPage===true);
+  const reallyAdmin=!!(user&&String(user.email||'').toLowerCase()===String(ADMIN_EMAIL||'').toLowerCase()&&window.__esiAdminUnlockedThisPage===true);
   if(reallyAdmin!==isAdmin){isAdmin=reallyAdmin;updateAdminUI();renderFeed();}
   if(!reallyAdmin)sessionStorage.removeItem('notif_is_admin');
 });
