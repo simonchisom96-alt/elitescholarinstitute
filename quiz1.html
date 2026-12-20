@@ -498,20 +498,29 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
 }
 </style>
 
+
+<style id="esi-quiz-header-order">
+.esi-quiz-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;box-sizing:border-box!important}
+.esi-quiz-header>.back-btn{order:0!important;flex:0 0 auto!important;margin:0 auto 0 0!important}
+.esi-quiz-header-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:4px!important;flex:0 1 auto!important;min-width:0!important}
+.esi-quiz-header>.esi-quiz-brand{order:2!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;flex:0 0 auto!important;margin:0 0 0 auto!important;min-width:0!important}
+.esi-quiz-header .logo-img{flex:0 0 auto!important}
+@media(max-width:420px){.esi-quiz-header{gap:5px!important}.esi-quiz-header .back-btn{padding:7px 9px!important}.esi-quiz-header .logo-img{width:34px!important;height:34px!important}.esi-quiz-header-actions{gap:3px!important}}
+</style>
 </head>
 <body>
-    <header>
-        <div class="left">
-            <a href="quiz.html" class="back-btn">← Back</a>
-            <img src="logo.jpg" class="logo-img" onerror="this.src='https://i.imgur.com/8Km9tLL.png'">
-            <div class="logo-t"></div>
-        </div>
-        <div style="display:flex;gap:4px;align-items:center">
+    <header class="esi-quiz-header">
+        <a href="quiz.html" class="back-btn">← Back</a>
+        <div class="esi-quiz-header-actions">
             <span id="net" style="width:8px;height:8px;border-radius:50%;display:inline-block"></span>
             <span class="realtime-badge" id="rtBadge">CONNECTED</span>
-          <button id="trophyBtn" class="btn-g" style="width:auto;padding:6px 9px;position:relative" onclick="openLB()">🏆<span id="trophyBadge" class="trophy-badge"></span></button>
+            <button id="trophyBtn" class="btn-g" style="width:auto;padding:6px 9px;position:relative" onclick="openLB()">🏆<span id="trophyBadge" class="trophy-badge"></span></button>
             <button class="btn-g" style="width:auto;padding:6px 9px" onclick="toggleCalc()" title="Toggle Calculator">🧮</button>
             <button class="btn-g" style="width:auto;padding:6px 9px" onclick="openS()" title="System Configuration">⚙️</button>
+        </div>
+        <div class="left esi-quiz-brand">
+            <div class="logo-t"></div>
+            <img src="logo.jpg" class="logo-img" onerror="this.src='https://i.imgur.com/8Km9tLL.png'" alt="Logo">
         </div>
     </header>
 
