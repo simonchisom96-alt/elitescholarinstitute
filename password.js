@@ -813,10 +813,11 @@ function renderCard(it){
       `<div class="poll-total">${total} vote${total===1?'':'s'} total${hasVoted?' · You voted':''}${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
   } else if(it.type==='quiz' && postData.quiz){
     const quizVotes = postData.quiz.votes || {};
-    const quizVoterEntries = Object.keys(quizVotes).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
+    const quizRevision=Number(postData.quiz.revision)||0;
+    const quizVoterEntries = Object.keys(quizVotes).filter(uid=>Number(quizVotes[uid]&&quizVotes[uid].revision||0)===quizRevision).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
     const myQuizRecord=recordForCurrentUser(quizVotes,myUid());
     const myQuizAns = normalizeVote(myQuizRecord).choices[0];
-    const currentQuizRecord=recordForCurrentUser(quizVotes,myUid());const quizRevision=Number(postData.quiz.revision)||0;const hasAnswered=!!currentQuizRecord&&Number(currentQuizRecord.revision||0)===quizRevision;
+    const hasAnswered=!!myQuizRecord&&Number(myQuizRecord.revision||0)===quizRevision;
     const quizImg = postData.quiz.imageUrl ? `<img class="card-img" src="${esc(postData.quiz.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.quiz.imageUrl)}" data-action="lightbox" data-url="${esc(postData.quiz.imageUrl)}" alt="quiz image">` : '';
 
     bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(messageText||postData.quiz.question)}</div>` +
@@ -1062,7 +1063,8 @@ async function toggleMultiplePollChoice(notifId,optIdx){
 async function answerQuiz(notifId,optIdx){
   if(!communityWriteAllowed())return;
   const it=cache[notifId];if(!it||!effectivePostData(it).quiz)return;
-  if(hasCurrentUserRecord(effectivePostData(it).quiz.votes,myUid())){toast('Your quiz answer has already been submitted.','orange');return;}
+  const quizData=effectivePostData(it).quiz,existingAnswer=recordForCurrentUser(quizData.votes,myUid()),revision=Number(quizData.revision)||0;
+  if(existingAnswer&&Number(existingAnswer.revision||0)===revision){toast('Your quiz answer has already been submitted.','orange');return;}
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/quiz/votes/${uid}`);
@@ -1079,7 +1081,8 @@ function openVoteViewer(itemId, kind){
   const effective=effectivePostData(it);const data=kind==='poll'?effective.poll:effective.quiz;
   if(!data) return;
   const votesRaw = data.votes || {};
-  const entries = Object.keys(votesRaw).map(dId=>({dId, ...normalizeVote(votesRaw[dId])})).filter(e=>e.choices.length);
+  const activeRevision=kind==='quiz'?(Number(data.revision)||0):null;
+  const entries = Object.keys(votesRaw).filter(uid=>kind!=='quiz'||Number(votesRaw[uid]&&votesRaw[uid].revision||0)===activeRevision).map(dId=>({dId, ...normalizeVote(votesRaw[dId])})).filter(e=>e.choices.length);
   const correctIdx = kind==='quiz' && (isAdmin||isCurrentEsiAdmin()) ? data.correctIndex : null;
   $('voteViewerTitle').textContent = kind==='quiz' ? 'Quiz Responses' : 'Poll Responses';
   $('voteViewerQ').innerHTML = esc(data.question);
