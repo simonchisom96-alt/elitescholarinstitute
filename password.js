@@ -49,11 +49,10 @@ auth.onAuthStateChanged(user => {
   if (user && !authResolved) { authResolved = true; authReadyResolve(user.uid); }
   // Keep the same Firebase UID across refreshes: this is the immutable identity
   // used by all one-time interaction records and their database rules.
-  const adminUser=!!(user&&String(user.email||'').trim().toLowerCase()==='admin@elitescholarinstitute.app');
-  isAdmin=adminUser;
-  window.__esiAdminUnlockedThisPage=adminUser;
-  if(adminUser)sessionStorage.setItem('notif_is_admin','true');
-  else sessionStorage.removeItem('notif_is_admin');
+  const adminIdentity=!!(user&&String(user.email||'').trim().toLowerCase()==='admin@elitescholarinstitute.app');
+  const adminUnlocked=adminIdentity&&sessionStorage.getItem('notif_is_admin')==='true';
+  isAdmin=adminUnlocked;
+  window.__esiAdminUnlockedThisPage=adminUnlocked;
 
   // Cached cards can render before Firebase restores the persisted session.
   // Re-render as soon as the real UID is available so the original sender's
@@ -864,7 +863,8 @@ function renderCard(it){
   const reactionChips = Object.keys(counts).map(e => {
     const reactedNamesStr = (namesMap[e] || []).map(n => n.mine ? `${esc(n.text)} (you)` : esc(n.text)).join(' · ');
     const namesTooltipHtml = canSeeMemberActivity ? `<div class="reaction-names-tooltip">Reacted by: ${reactedNamesStr || 'No names available'}</div>` : '';
-    return `<button class="reaction-chip ${myReaction===e?'mine':''}" disabled aria-label="${e}, ${counts[e]} reactions">
+    const mine=myReaction===e;
+    return `<button class="reaction-chip ${mine?'mine':''}" ${mine&&canWriteCommunity?`onclick="event.stopPropagation();toggleReaction('${it.id}','${e}')"`:'disabled'} aria-label="${e}, ${counts[e]} reactions${mine?' — tap to remove':''}">
       ${e} ${counts[e]}${namesTooltipHtml}
     </button>`;
   }).join('');
@@ -875,7 +875,7 @@ function renderCard(it){
   }).join(' <span aria-hidden="true">·</span> ') : '';
 
   const hasReacted=!!myReaction;
-  const emojiPickerBtns = canWriteCommunity&&!hasReacted?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}">${e}</button>`).join(''):'';
+  const emojiPickerBtns = canWriteCommunity?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}" aria-label="React with ${e}">${e}</button>`).join(''):'';
 
   // WhatsApp-style responses
   const responses = it.responses || {};
@@ -931,7 +931,7 @@ function renderCard(it){
     <div class="reaction-row">
       ${reactionChips}
       <div style="position:relative">
-        ${canWriteCommunity&&!hasReacted?`<button class="reaction-add" onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add reaction">👍+</button><div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>`:hasReacted?'':''}
+        ${canWriteCommunity?`<button class="reaction-add" onclick="event.stopPropagation();toggleEmojiPicker('${it.id}')" title="Add or change reaction">👍+</button><div class="emoji-picker" id="picker-${it.id}">${emojiPickerBtns}</div>`:''}
       </div>
     </div>
     ${reactionNamesSummary?`<div class="reaction-names-summary" style="display:flex;flex-wrap:wrap;gap:5px 9px;margin:2px 0 8px;padding:6px 9px;border-radius:8px;background:var(--card2);color:var(--muted);font-size:10px;line-height:1.5">${reactionNamesSummary}</div>`:''}
@@ -1126,11 +1126,13 @@ async function toggleReaction(notifId, emoji){
   document.querySelectorAll('.emoji-picker').forEach(p=>p.classList.remove('show'));
   try{
     const uid=await getUid();if(!uid)return;
-    const existing=cache[notifId]&&cache[notifId].reactions;
-    if(hasCurrentUserRecord(existing,uid)){toast('You have already reacted to this post.','orange');return;}
     const ref=db.ref(`notifications/${notifId}/reactions/${uid}`);
-    const result=await ref.transaction(current=>current===null?{emoji,name:displayName||('Scholar'+deviceId.slice(-4)),uid,deviceId}:undefined,undefined,false);
-    if(!result.committed)toast('You have already reacted to this post.','orange');
+    const result=await ref.transaction(current=>{
+      const currentEmoji=typeof current==='string'?current:(current&&current.emoji);
+      if(current&&currentEmoji===emoji)return null;
+      return {emoji,name:displayName||('Scholar'+deviceId.slice(-4)),uid,deviceId};
+    },undefined,false);
+    if(!result.committed)toast('Your reaction could not be updated. Please try again.','orange');
   }catch(err){console.warn('[ESI reaction]',err.code||err.message||err);toast('Your reaction could not be saved. Please try again.','orange');}
 }
 
@@ -1710,30 +1712,28 @@ async function attemptAdminSignIn(pw, onSuccessClose){
   }
 }
 async function adminLogout(){
+  // Lock the administrator interface without replacing the Firebase UID.
+  // Keeping the same authenticated identity preserves ownership of posts the
+  // administrator created, so their Edit/Delete controls remain available.
   window.__esiAdminUnlockedThisPage=false;
   isAdmin=false;
   sessionStorage.removeItem('notif_is_admin');
-  try{
-    await auth.signOut();
-    await auth.signInAnonymously();
-  }catch(error){
-    console.warn('[ESI admin logout/member session]',error.code,error.message);
-  }
   updateAdminUI();
   renderFeed();
-  toast('Admin controls locked on this device. Group access was not changed.','blue');
+  toast('Admin controls locked. Your own messages remain editable and deletable.','blue');
 }
 // Firebase Auth sessions persist across reloads on their own. If this device
 // previously proved it was the admin, re-sync isAdmin with what Firebase
 // actually thinks on every load, rather than trusting the old sessionStorage
 // flag blindly forever (e.g. after a manual sign-out from another tab).
 auth.onAuthStateChanged(user=>{
-  // Firebase's persisted account is authoritative across refreshes.
-  const reallyAdmin=!!(user&&String(user.email||'').trim().toLowerCase()===String(ADMIN_EMAIL||'').trim().toLowerCase());
-  window.__esiAdminUnlockedThisPage=reallyAdmin;
-  if(reallyAdmin!==isAdmin){isAdmin=reallyAdmin;updateAdminUI();renderFeed();}
-  if(reallyAdmin)sessionStorage.setItem('notif_is_admin','true');
-  else sessionStorage.removeItem('notif_is_admin');
+  // Keep the authenticated owner UID, but restore elevated UI controls only
+  // when this browser session explicitly unlocked them.
+  const adminIdentity=!!(user&&String(user.email||'').trim().toLowerCase()===String(ADMIN_EMAIL||'').trim().toLowerCase());
+  const adminUnlocked=adminIdentity&&sessionStorage.getItem('notif_is_admin')==='true';
+  window.__esiAdminUnlockedThisPage=adminUnlocked;
+  if(adminUnlocked!==isAdmin){isAdmin=adminUnlocked;updateAdminUI();renderFeed();}
+  if(!adminIdentity)sessionStorage.removeItem('notif_is_admin');
 });
 function updateAdminUI(){
   refreshSettingsAdminSection();
@@ -1837,7 +1837,7 @@ async function init(){
 
   initIdentity();
   // Keep the authenticated UID and admin state restored by Firebase Auth.
-  isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL);
+  isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL&&sessionStorage.getItem('notif_is_admin')==='true');
   window.__esiAdminUnlockedThisPage=isAdmin;
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
   updateAdminUI();
