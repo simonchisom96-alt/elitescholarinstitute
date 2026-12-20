@@ -4892,39 +4892,42 @@ if(form) {
   });
 }
 
-/* LOADER FADE OUT + HARD SCROLL LOCK UNTIL LOADER MEDIA IS READY */
+/* LOADER FAIL-SAFE: media/network readiness must never block the Home page. */
 (function(){
   const html = document.documentElement;
-  const loader = document.getElementById("loader");
-  const loaderVideo = loader ? loader.querySelector("video") : null;
   let finished = false;
-
-  const unlock = () => {
-    if (finished) return;
+  function forceUnlock(){
+    if(finished) return;
     finished = true;
-    if (loader) loader.classList.add("fade-out");
-    setTimeout(() => {
-      html.classList.remove("esi-loader-active");
-      document.body.classList.remove("esi-loader-active");
-      if (loader) loader.style.display = "none";
-    }, 900);
-  };
-
-  const ready = () => {
-    if (document.readyState === "complete") {
-      setTimeout(unlock, 450);
+    const loader = document.getElementById("loader");
+    if(loader){
+      loader.classList.add("fade-out");
+      loader.style.setProperty("display","none","important");
+      loader.style.setProperty("visibility","hidden","important");
+      loader.style.setProperty("pointer-events","none","important");
     }
-  };
-
-  window.addEventListener("load", ready, {once:true});
-
-  if (loaderVideo) {
-    loaderVideo.addEventListener("canplaythrough", ready, {once:true});
-    loaderVideo.addEventListener("loadeddata", ready, {once:true});
+    html.classList.remove("esi-loader-active");
+    if(document.body){
+      document.body.classList.remove("esi-loader-active");
+      document.body.style.removeProperty("overflow");
+      document.body.style.removeProperty("height");
+      document.body.style.removeProperty("max-height");
+      document.body.style.removeProperty("touch-action");
+    }
+    html.style.removeProperty("overflow");
+    html.style.removeProperty("height");
+    html.style.removeProperty("max-height");
+    html.style.removeProperty("touch-action");
   }
-
-  // Safety fallback: a broken/blocked video must never leave the page locked forever.
-  setTimeout(unlock, 8000);
+  // Release promptly when the document is ready; never wait for video playback.
+  if(document.readyState === "complete" || document.readyState === "interactive"){
+    setTimeout(forceUnlock,1200);
+  }else{
+    document.addEventListener("DOMContentLoaded",()=>setTimeout(forceUnlock,1200),{once:true});
+    window.addEventListener("load",forceUnlock,{once:true});
+  }
+  // Independent hard timeout also covers failed scripts, blocked media and slow networks.
+  setTimeout(forceUnlock,4000);
 })();
 /* LIGHTBOX + PINCH ZOOM + WATERMARKED DOWNLOAD + ARROWS + OFFLINE v1.3 - PROPER DOM CACHE */
 const lightbox = document.getElementById('lightbox');
