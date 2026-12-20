@@ -138,6 +138,8 @@ const pendingPollSelections = Object.create(null);
 ============================================================ */
 const NOTIFICATION_IMAGE_CACHE = 'esi-notification-images-v1';
 const notificationImageObjectUrls = new Map();
+// Share one cache lookup/blob restore per image URL across rapid feed re-renders.
+const notificationImageRestorePromises = new Map();
 // Background image warming is deliberately throttled so opening Notifications
 // never competes with the feed for bandwidth or blocks taps/scrolling.
 const notificationImageWarmQueue = [];
@@ -186,19 +188,27 @@ async function getCachedNotificationImageUrl(url){
   url = String(url || '');
   if(!/^https?:\/\//i.test(url) || !('caches' in window)) return '';
   if(notificationImageObjectUrls.has(url)) return notificationImageObjectUrls.get(url);
-  try{
-    const cache = await caches.open(NOTIFICATION_IMAGE_CACHE);
-    const response = await cache.match(url);
-    if(!response) return '';
-    const blob = await response.blob();
-    if(!blob.size) return '';
-    const objectUrl = URL.createObjectURL(blob);
-    notificationImageObjectUrls.set(url, objectUrl);
-    return objectUrl;
-  }catch(err){
-    console.warn('[ESI cached image restore]', err);
-    return '';
-  }
+  if(notificationImageRestorePromises.has(url)) return notificationImageRestorePromises.get(url);
+
+  const restorePromise = (async()=>{
+    try{
+      const cache = await caches.open(NOTIFICATION_IMAGE_CACHE);
+      const response = await cache.match(url);
+      if(!response) return '';
+      const blob = await response.blob();
+      if(!blob.size) return '';
+      const objectUrl = URL.createObjectURL(blob);
+      notificationImageObjectUrls.set(url, objectUrl);
+      return objectUrl;
+    }catch(err){
+      console.warn('[ESI cached image restore]', err);
+      return '';
+    }
+  })();
+  notificationImageRestorePromises.set(url, restorePromise);
+  const restoredUrl = await restorePromise;
+  if(!restoredUrl) notificationImageRestorePromises.delete(url);
+  return restoredUrl;
 }
 
 async function hydrateNotificationImages(){
