@@ -2827,6 +2827,9 @@ function renderTopicButtons(){
     });
 }
 let sessionSpeedLogs=[];
+// Preserve the exact timer settings used by the active attempt for resume and redo.
+let sessionPerVal=30;
+let sessionTotVal=15;
 let reviewMode=false;
 let IS_REDO=false;
 let IS_ENDING=false;
@@ -3022,7 +3025,7 @@ function withSoloTimeout(promise,ms,label){let timer;return Promise.race([Promis
 // ===== SESSION PERSISTENCE =====
 function saveActiveSession(){
     try{
-        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:parseInt($('per').value)||30,totVal:parseInt($('tot').value)||15,qcountVal:Q.length};
+        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:sessionPerVal,totVal:sessionTotVal,qcountVal:Q.length};
         localStorage.setItem(ACTIVE_KEY,JSON.stringify(payload));
     }catch(e){}
 }
@@ -3067,7 +3070,7 @@ function tryResumeSession(){
             updateGlobalLB(perc,avgSec,total,true);clearActiveSession();toast('Previous session auto-submitted');return false;
         }
         if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
-        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
+        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
         let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
         $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=s.perVal;$('tot').value=s.totVal;
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
@@ -3416,11 +3419,13 @@ async function gen(autoRetryAttempt=0){
 // ===== QUIZ START =====
 function start(){
     reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
+    sessionPerVal=Math.max(1,parseInt($('per').value)||30);
+    sessionTotVal=Math.max(1,parseInt($('tot').value)||15);
     window.quizStart=Date.now();
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
     $('setup').style.display='none';$('quiz').style.display='block';$('res').style.display='none';
-    let per=parseInt($('per').value)||30;let tot=parseInt($('tot').value)||15;
+    let per=sessionPerVal;let tot=sessionTotVal;
     if(mode==='spak')left=per;
     if(mode==='speed')left=tot*60;
     buildPal();draw();if(mode!=='free')startTimer();
@@ -3567,7 +3572,7 @@ function startTimer(){
 
                 if(i < Q.length-1){
                     i++;
-                    left = parseInt($('per').value) || 30;
+                    left = sessionPerVal;
                     draw();
                 }else{
                     end();
@@ -3620,7 +3625,7 @@ async function end(){
       try{
           let key=QS_KEY_PREFIX+mode;
           let hist=JSON.parse(localStorage.getItem(key)||'[]');
-          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
+          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,mode,perVal:sessionPerVal,totVal:sessionTotVal,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
           if(hist.length>20)hist.shift();
           localStorage.setItem(key,JSON.stringify(hist));
           if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
@@ -4231,10 +4236,14 @@ function replayQuiz(modeName,id){
     Q=item.qs;ans=new Array(Q.length).fill(null);flg=new Set();timedOut=new Set();
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
     setMode(modeName);
+    // Use the settings saved with this historical attempt, not the current form defaults.
+    sessionPerVal=Math.max(1,parseInt(item.perVal)||parseInt($('per').value)||30);
+    sessionTotVal=Math.max(1,parseInt(item.totVal)||parseInt($('tot').value)||15);
+    $('per').value=String(sessionPerVal);
+    $('tot').value=String(sessionTotVal);
     $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';
-    let per=parseInt($('per').value)||30;let tot=parseInt($('tot').value)||15;
-    if(modeName==='spak')left=per;
-    if(modeName==='speed')left=tot*60;
+    if(modeName==='spak')left=sessionPerVal;
+    if(modeName==='speed')left=sessionTotVal*60;
     buildPal();draw();if(modeName!=='free')startTimer();
     toast('Retake started - Practice mode (no leaderboard)');
     window.scrollTo({top:0,behavior:'smooth'});
