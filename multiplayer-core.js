@@ -7050,23 +7050,27 @@ function notifyOpponentPowerups(matchId, m){
 
 async function forceTimedQuestionAdvance(matchId,qIdx,totalQ){
     if(!matchId || !Number.isInteger(qIdx) || isSpectating)return;
+    matchLocalState.timedAdvanceInFlight=matchLocalState.timedAdvanceInFlight||{};
+    if(matchLocalState.timedAdvanceInFlight[qIdx])return;
+    matchLocalState.timedAdvanceInFlight[qIdx]=true;
     try{
         const snap=await mdb.ref('mp_matches/'+matchId).get();
         const live=snap.val();
-        if(!live || live.currentQ!==qIdx || !Array.isArray(live.questions))return;
+        if(!live || Number(live.currentQ)!==Number(qIdx))return;
         const already=(live.answers&&live.answers[qIdx]&&live.answers[qIdx][MY_UID]);
         if(!already){
             const draft=(matchLocalState.selectedAnswers||{})[qIdx];
             await lockAnswer(Number.isInteger(draft)?draft:-1);
         }
-        // The reveal is a shared match-state change, not dependent on every opponent
-        // posting an answer. All connected clients receive it and render the same next Q.
-        await mdb.ref('mp_matches/'+matchId+'/reveal/'+qIdx).transaction(value=>value===true?undefined:true);
-        setTimeout(()=>attemptAdvanceQuestion(matchId,qIdx,totalQ),1900);
+        // Expiry ends this question for the entire match; no opponent or teammate
+        // answer is required before the next question (or final result) is released.
+        await mdb.ref('mp_matches/'+matchId+'/reveal/'+qIdx).set(true);
+        setTimeout(()=>attemptAdvanceQuestion(matchId,qIdx,totalQ),900);
     }catch(error){
         console.warn('[Match] timed question advance retry:',error);
-        // A transient read/write failure must not permanently stop this client's timer.
+        delete matchLocalState.timedAdvanceInFlight[qIdx];
         setTimeout(()=>forceTimedQuestionAdvance(matchId,qIdx,totalQ),900);
+        return;
     }
 }
 
@@ -7113,11 +7117,17 @@ function startOrUpdateTimer(matchId, m, qIdx){
         if(remainMs<=0){
             clearInterval(matchLocalState.timerHandle);
             if(isSpectating)return;
-            forceTimedQuestionAdvance(matchId,qIdx,(m.questions||[]).length);
+            matchLocalState.timeoutHandled=matchLocalState.timeoutHandled||{};
+            if(!matchLocalState.timeoutHandled[qIdx]){
+                matchLocalState.timeoutHandled[qIdx]=true;
+                forceTimedQuestionAdvance(matchId,qIdx,(m.questions||[]).length);
+            }
+            return;
         }
     };
     tick();
-    matchLocalState.timerHandle=setInterval(tick,500);
+    if(!(matchLocalState.timeoutHandled&&matchLocalState.timeoutHandled[qIdx]))
+        matchLocalState.timerHandle=setInterval(tick,500);
 }
 
 function selectMatchAnswer(selectedIdx){
