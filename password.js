@@ -1224,26 +1224,18 @@ function addQuizOption(){
 }
 
 function resetComposeForm(){
-  $('composeText').value='';
-  $('composeImgCaption').value='';
-  $('composeImgUrl').value='';
-  $('composeImgFile').value='';
-  $('composePollQ').value='';
-  $('composePollImgFile').value='';
-  $('composePollImgUrl').value='';
-  $('composePollMultiple').checked = false;
-  $('composeQuizQ').value='';
-  $('composeQuizImgFile').value='';
-  $('composeQuizImgUrl').value='';
-  $('composeQuizExplanation').value='';
-  $('pollOptionsContainer').innerHTML =
-    '<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 1"></div>'+
-    '<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 2"></div>';
-  $('quizOptionsContainer').innerHTML =
-    '<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option A"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>'+
-    '<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option B"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>';
-  $('uploadProgressWrap').style.display='none';
-  switchComposeTab('message');
+  const setValue=(id,value='')=>{const el=$(id);if(el)el.value=value;};
+  const setChecked=(id,value=false)=>{const el=$(id);if(el)el.checked=value;};
+  const setHTML=(id,value)=>{const el=$(id);if(el)el.innerHTML=value;};
+  const setDisplay=(id,value)=>{const el=$(id);if(el)el.style.display=value;};
+  ['composeText','composeImgCaption','composeImgUrl','composeImgFile','composePollQ','composePollImgFile','composePollImgUrl','composeQuizQ','composeQuizImgFile','composeQuizImgUrl','composeQuizExplanation','composePdfFiles','composeVideoFile','composePdfCaption','composeVideoCaption'].forEach(id=>setValue(id,''));
+  setChecked('composePollMultiple',false);
+  setHTML('pollOptionsContainer','<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 1"></div><div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 2"></div>');
+  setHTML('quizOptionsContainer','<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option A"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div><div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option B"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>');
+  setDisplay('uploadProgressWrap','none');
+  setDisplay('messageUploadProgressWrap','none');
+  if($('composePriority'))$('composePriority').value='normal';
+  if(typeof switchComposeTab==='function'&&$('composeSection-message'))switchComposeTab('message');
 }
 
 function fileToDataUrl(file){
@@ -1387,8 +1379,11 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
     if(pushImageUrl) cacheNotificationImageUrl(pushImageUrl);
     if(!keepComposeOpen) closeCompose();
     renderFeed();
+    const feedEl=$('feedList');
+    if(feedEl)feedEl.scrollTop=0;
+    window.scrollTo({top:0,behavior:'smooth'});
     updateUnreadBadge();
-    toast('Broadcast saved successfully ✓', 'blue');
+    toast('Message sent ✓', 'blue');
 
     // Gmail automation is intentionally deferred. Firebase remains the live source of truth.
     if(window.ESI_EMAIL_AUTOMATION_ENABLED===true){
