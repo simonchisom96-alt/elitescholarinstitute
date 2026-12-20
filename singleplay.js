@@ -3421,6 +3421,7 @@ function start(){
     reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
     sessionPerVal=Math.max(1,parseInt($('per').value)||30);
     sessionTotVal=Math.max(1,parseInt($('tot').value)||15);
+    try{localStorage.setItem('esi_singleplayer_last_timing_v1',JSON.stringify({spak:sessionPerVal,speed:sessionTotVal}));}catch(_){}
     window.quizStart=Date.now();
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
@@ -4236,9 +4237,12 @@ function replayQuiz(modeName,id){
     Q=item.qs;ans=new Array(Q.length).fill(null);flg=new Set();timedOut=new Set();
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
     setMode(modeName);
-    // Use the settings saved with this historical attempt, not the current form defaults.
-    sessionPerVal=Math.max(1,parseInt(item.perVal)||parseInt($('per').value)||30);
-    sessionTotVal=Math.max(1,parseInt(item.totVal)||parseInt($('tot').value)||15);
+    // Prefer this attempt's saved timer. Older history entries predate timer metadata,
+    // so use the last normal-session setting before falling back to the form default.
+    let lastTiming={};
+    try{lastTiming=JSON.parse(localStorage.getItem('esi_singleplayer_last_timing_v1')||'{}')||{};}catch(_){}
+    sessionPerVal=Math.max(1,parseInt(item.perVal)||parseInt(lastTiming.spak)||parseInt($('per').value)||30);
+    sessionTotVal=Math.max(1,parseInt(item.totVal)||parseInt(lastTiming.speed)||parseInt($('tot').value)||15);
     $('per').value=String(sessionPerVal);
     $('tot').value=String(sessionTotVal);
     $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';
