@@ -2742,7 +2742,7 @@ let fbHealthy=true;
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let merged = {};
         try{
-            let snap = await qbDb.ref(path).get();
+            let snap = await withSoloTimeout(qbDb.ref(path).get(),10000,'Question-bank read');
             if(snap.exists()) merged = snap.val()||{};
         }catch(e){
             console.warn('[QuestionBank] read failed for "'+path+'":', e && e.message);
@@ -2752,7 +2752,7 @@ let fbHealthy=true;
                 const picks = topicsFor(subject).slice(0, 40);
                 for(const topic of picks){
                     let tPath = `elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(topic)}/question_bank`;
-                    let ts = await qbDb.ref(tPath).get();
+                    let ts = await withSoloTimeout(qbDb.ref(tPath).get(),7000,'Topic question-bank read');
                     if(ts.exists()) Object.assign(merged, ts.val()||{});
                 }
             }
@@ -2827,6 +2827,7 @@ function renderTopicButtons(){
     });
 }
 let sessionSpeedLogs=[];
+let reviewMode=false;
 let IS_REDO=false;
 let IS_ENDING=false;
 let curDiff='Hard';         // difficulty picked for the CURRENT session — set in gen(), read by end()/Share Result
@@ -3016,6 +3017,7 @@ function netCheck(){
 window.addEventListener('online',netCheck);window.addEventListener('offline',netCheck);netCheck();
 
 function cacheKeyFor(subs,diff,count,sm){return CACHE_PREFIX+[...subs].sort().join('|')+'_'+diff+'_'+count+'_'+sm;}
+function withSoloTimeout(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out.')),ms);})]).finally(()=>clearTimeout(timer));}
 
 // ===== SESSION PERSISTENCE =====
 function saveActiveSession(){
@@ -3172,7 +3174,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
                 let prompt=`DETERMINISTIC JSON ENGINE. Batch ${ci+1}/${chunks.length} Seed:${randomSeed}. You MUST produce exactly ${chunkCount} questions. OUTPUT ONLY minified JSON array. SCHEMA: [{"subject":"${subject}","q":"question ending with ?","options":["...","...","...","..."],"answer":0,"explanation":"..."}] HARD RULES: 1) options=4 unique full sentences, MAXIMUM 12 words each,number of words in each option must range from 1-12 words, NO "A." "B)" prefix, NO single letters 2) answer=INTEGER 0-3 ONLY, 0=options[0] 1=options[1] 2=options[2] 3=options[3], NEVER string, NEVER 1-4 3) explanation MUST start with "The correct answer is " then a copy of options[answer] with its FIRST LETTER LOWERCASED (since it now continues a sentence instead of starting one) then " because" + 50+ words justification that proves why options[answer] is correct 4) SUBJECT:${subject} DIFFICULTY:${diff.toUpperCase()} MODE:${subMode.toUpperCase()} 5) ${topicFocus}${repeatWarning} 6) BANNED REPEAT QUESTIONS — never output anything resembling these previously-used questions:[${seenList}] 7) DIVERSITY: each question must test a different formula, edge case, or scenario, even within the same topic. 8) ANSWER POSITION: across these ${chunkCount} questions, spread the correct answer index roughly evenly across 0,1,2 and 3 in a random order — do NOT put the correct answer at index 0 for most questions. 9) CALCULATION ENFORCEMENT: for ANY assigned topic whose name contains the word "Calculations", the question is REJECTED unless it gives the student concrete numeric values (numbers, units, formulas to apply) and requires them to actually compute a numeric result to pick the right option — a purely definitional/conceptual question does NOT satisfy a "Calculations" topic, and all 4 options for that question must be plausible numeric results (not just one). 10) ARITHMETIC SELF-CHECK (MANDATORY): for every question that involves a calculation, work the calculation out step by step in your head FIRST, confirm which option index that final numeric result actually matches, and ONLY THEN set "answer" to that exact index — the number you restate inside "explanation" MUST be identical to the value shown in options[answer], never a different number. Before outputting, re-read your own explanation's arithmetic and verify it lands exactly on options[answer]; if it does not, redo the question. Getting the marked answer wrong, or writing an explanation whose math contradicts the marked option, is a critical failure — accuracy matters more than speed here. 11) CALCULATION DENSITY FOR ${subject.toUpperCase()}: ${subMode==='numeric' ? `this batch is NUMERIC mode — EXACTLY 90% of these ${chunkCount} questions must require an actual numeric calculation, only 10% may be pure conceptual/definitional.` : `this batch is standard/other mode — EXACTLY 40% of these ${chunkCount} questions may require a numeric calculation, the remaining 60% must test concepts, laws, definitions, or applied reasoning without heavy computation.`} 12) COMPLETE QUESTION REQUIREMENT: Every q MUST be a complete, standalone, grammatically finished exam question. Include all facts, definitions, diagrams-as-text, numerical values, units, conditions, and named expressions needed to solve it. State exactly what the student must find. Never output a fragment, sentence stem, vague prompt, or unfinished wording. A question such as 'What is the remainder of?' is INVALID: for a remainder-theorem question, state the complete polynomial and the divisor or value to substitute, then ask for the remainder. For mass questions, give enough information to determine mass (for example, density and volume, or force and acceleration where appropriate); never leave the required quantity or data unstated. Do not rely on an unseen diagram, previous question, unstated constant, assumed value, or external context. If the question cannot be solved from the text alone, rewrite it before output. 13) CALCULATION DATA CHECK: Before accepting each numerical question, list internally every given value with its unit, identify the exact quantity requested, select the correct governing formula, and verify that the supplied data are sufficient. Define symbols where needed. Use consistent SI units or explicitly provide conversion data. Include all relevant conditions, signs, powers, indices, limits, and initial conditions. For polynomial remainder questions, show the full polynomial and divisor; for differentiation/integration, specify the complete function and variable, and give integration limits or constant conditions whenever needed. 14) INDEPENDENT SOLUTION CHECK: Solve every calculation fully before choosing the answer. Recalculate the result independently using a second method or a reverse-substitution check where practical. Check arithmetic, algebra, significant figures, units, dimensions, signs, rounding, and whether the result is physically/mathematically reasonable. Never guess, skip a step, invent missing data, or force an answer to fit an option. If any value or premise is ambiguous, discard and generate a different complete question. 15) ANSWER-OPTION CONSISTENCY:15A) NON-NEGOTIABLE OPTION-MAPPING PROTOCOL (CRITICAL — DO NOT SKIP): Never calculate on one side and select an option by intuition on the other. Treat the calculation result and the four options as two separate data sets that MUST be explicitly reconciled before assigning the answer. First solve the question without looking at the options and write down the exact final result, including sign, unit, precision, and any required form. Then inspect options[0], options[1], options[2], and options[3] one by one. Evaluate each option's actual value; do not rely on its letter, position, visual similarity, or a remembered intended answer. Create an internal four-row match audit: index 0 -> option text -> value represented -> exact match?; repeat for indices 1, 2, and 3. Select the zero-based index of the ONE option whose represented value is mathematically identical to the independently obtained result. Example: if the worked solution gives 11 and option A is 10 while option C is 11, the answer MUST be index 2 (C), never index 0 (A). The explanation's final numerical value, the independently solved value, the text of options[answer], and the zero-based answer index must all identify the same result. If the correct result is absent, DO NOT choose the nearest option, do not change the answer to make the explanation appear consistent, and do not alter the calculation to fit a distractor: replace or repair the options, then repeat the full audit. If two options are equivalent (including equivalent fractions/decimals, unit conversions, algebraically equivalent expressions, or same value at the stated precision), reject and regenerate because there is not exactly one correct option. If an option has a unit, compare dimensions and convert units correctly before matching; a numerically identical value with the wrong unit is not a match. If rounding is required, apply the question's stated precision consistently to both result and options; never round one side differently. For non-numeric answers, compare the actual proposition/definition/grammar meaning, not merely a keyword. Answer must be an integer 0, 1, 2, or 3 referring to the final options array AFTER all option text cleanup/reordering. Do not output a letter or a one-based number. Recheck that the options are not reordered after this index is assigned. If options are reordered for balance, rebuild the mapping and answer index from scratch. 15B) SUBJECT-MASTERY VERIFICATION: Apply subject-specific reasoning, not pattern guessing. Physics: identify the physical system, applicable law, assumptions, vector directions, sign convention, units, and dimensional consistency; distinguish scalar/vector quantities and check limiting cases. Mathematics: verify algebraic transformations, domains, extraneous roots, identities, inequalities, graph/geometry conditions, calculus rules, constants and boundary conditions; substitute solutions back where possible. Chemistry: balance equations, conserve atoms/charge, check mole ratios, limiting reagents, oxidation states, equilibrium expressions, units, significant figures and chemical conditions. Biology: verify accepted biological terminology, structures, functions, processes, taxonomic distinctions and cause-effect relationships; do not invent facts or confuse stages/locations. English: verify standard grammar, syntax, phonetics, stress, vocabulary and contextual meaning; ensure only one option fits the exact sentence/context. For every other subject, verify against established subject principles and the exact wording of the question. Distinguish facts from assumptions; do not fabricate citations, data, laws, or definitions. 15C) EXPLANATION-TO-KEY LOCK: The explanation is a worked proof of the selected option, not an independent guess. It must use the exact question data, show enough steps for a student to reproduce the result, preserve units throughout, and finish with the exact answer value/text represented by options[answer]. After drafting the explanation, independently recompute from the question and compare the final line against the selected option character-for-character where practical, and value-for-value for numerical answers. If explanation says 11 but selected option says 10, the item is invalid even if either the question or answer key seems plausible. Rebuild the item until question, working, result, option text, and answer index all agree. 15D) DISTRACTOR AND KEY AUDIT: Make distractors plausible errors, but prove each is wrong. Check all four options for duplicate values, equivalent forms, accidental correctness under a reasonable interpretation, unit mismatch, rounding ambiguity, and hidden second answers. For numerical questions, parse each option as a value with units rather than treating the option string as decoration. For conceptual questions, check each distractor against the full stem and all stated conditions. If more than one option could reasonably be defended, rewrite the stem or options. Never force a single key onto an ambiguous question. 15E) FINAL INTERNAL CHECKLIST FOR EVERY ITEM: (1) solve independently; (2) record exact result; (3) evaluate all four options; (4) select the exact matching option; (5) set its final zero-based index; (6) verify explanation arithmetic and final statement; (7) verify no other option is correct; (8) re-read the question for missing data or ambiguity. Any failed check means discard and regenerate that item. Correctness takes priority over speed, difficulty, or question count. Exactly one of the four options must be correct. The answer index MUST point to the option containing the verified result, including its correct unit and required precision. All distractors must be plausible but demonstrably wrong; do not include duplicate or equivalent answers. The explanation must use the same values and formula as the question, show the essential substitution and calculation, state the final result exactly as written in options[answer], and explain why the other likely method/error would be wrong. Never let the explanation solve a different question. 16) FINAL QUALITY GATE: Before emitting each object, verify that q is complete and self-contained, all four options are present, the requested quantity is clear, the marked answer is correct, and the explanation agrees with it. Reject and replace any incomplete, ambiguous, truncated, contradictory, or unverifiable item. Output exactly the requested number of complete objects; never cut off a question or explanation to save tokens. Preserve valid JSON escaping and schema.`;
 
         try{
-            let res = await ESIQuestionGate.chat(prompt, {model: 'gpt-4o-mini'});
+            let res = await withSoloTimeout(ESIQuestionGate.chat(prompt, {model: 'gpt-4o-mini'}),60000,'Question-generation request');
             let txt = typeof res === 'string' ? res : res.message?.content || JSON.stringify(res);
             txt = txt.replace(/```json|```/g, '').trim();
             let startIdx = txt.indexOf('['); let endIdx = txt.lastIndexOf(']');
@@ -3252,7 +3254,7 @@ async function gen(autoRetryAttempt=0){
                 const cachedEligible=cachedQuestions.filter(q=>q&&q.q&&!seenHashes.has(hashQ(q.q)));
                 if(cachedEligible.length!==totalRequested || new Set(cachedEligible.map(q=>hashQ(q.q))).size!==totalRequested) throw new Error('Cached set contains a previously answered or repeated question.');
                 if(!window.ESIQuestionGate) throw new Error('Question validator unavailable.');
-                const cachedAudit=await ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache');
+                const cachedAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache'),25000,'Cached-question verification');
                 if(cachedAudit.valid.length!==cachedEligible.length) throw new Error('Cached questions failed independent validation.');
                 Q=cachedAudit.valid;
                 toast('Recovered and re-validated optimization data matrix.');
@@ -3370,7 +3372,7 @@ async function gen(autoRetryAttempt=0){
         Q = Q.slice(0, totalRequested);
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
         $('stat').textContent='Loading, please wait...';
-        const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
+        const publicationAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(Q,'Single Player final publication gate'),35000,'Final question verification');
         Q=publicationAudit.valid;
         if(!publicationAudit.complete || Q.length!==totalRequested) throw new Error('The complete requested question set could not be independently verified. No partial quiz was published; please try again.');
         const finalUniqueHashes=new Set();
@@ -3413,7 +3415,7 @@ async function gen(autoRetryAttempt=0){
 
 // ===== QUIZ START =====
 function start(){
-    IS_REDO=false;IS_ENDING=false;
+    reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
     window.quizStart=Date.now();
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
@@ -3475,23 +3477,27 @@ function draw(){
     q.options.forEach((o,idx)=>{
         let d=document.createElement('div');
         let isAns=ans[i]===idx;let isCorrect=q.answer===idx;
-        let show=$('se').checked&&ans[i]!==null;
+        let show=reviewMode || ($('se').checked&&ans[i]!==null);
         d.style.cssText=`padding:11px 12px;margin-top:6px;border-radius:9px;border:1px solid ${show?(isCorrect?'var(--success)':'var(--error)'):isAns?'var(--accent)':'var(--border)'};background:${show?isCorrect?'rgba(0,255,136,0.1)':isAns?'rgba(255,71,87,0.1)':'var(--card2)':isAns?'rgba(255,215,0,0.1)':'var(--card2)'};font-size:11.5px;cursor:pointer;color:var(--text)`;
         let clean=o.replace(/^\s*[A-D]\s*[\.\)\-]\s*/i,'').trim();
         d.innerHTML=`<b style="color:var(--accent);margin-right:8px">${String.fromCharCode(65+idx)}.</b>${clean}`;
-        d.onclick=()=>{let deltaS=Math.round((Date.now()-currentQTimeStart)/1000);sessionSpeedLogs[i]=(sessionSpeedLogs[i]||0)+deltaS;pick(idx);};
+        if(reviewMode){d.style.cursor='default';if(isCorrect){d.style.borderColor='var(--success)';d.style.background='rgba(0,180,100,.10)';d.innerHTML+=` <strong style="margin-left:auto;color:var(--success);font-size:10px">CORRECT ANSWER</strong>`;}if(isAns&&!isCorrect){d.style.borderColor='var(--error)';d.style.background='rgba(220,50,70,.09)';d.innerHTML+=` <strong style="margin-left:auto;color:var(--error);font-size:10px">YOUR ANSWER</strong>`;}if(isAns&&isCorrect)d.innerHTML+=` <strong style="margin-left:auto;color:var(--success);font-size:10px">YOUR ANSWER · CORRECT</strong>`;}
+        d.onclick=()=>{if(reviewMode)return;let deltaS=Math.round((Date.now()-currentQTimeStart)/1000);sessionSpeedLogs[i]=(sessionSpeedLogs[i]||0)+deltaS;pick(idx);};
         opDiv.appendChild(d);
     });
     let ex=$('ex');
-    if($('se').checked&&ans[i]!==null&&q.explanation){
+    if((reviewMode||$('se').checked)&&ans[i]!==null&&q.explanation){
         ex.style.display='block';
         ex.innerHTML=`<b style="color:var(--accent)">Read Explanation:</b> ${q.explanation}`;
     }else{ex.style.display='none';}
     let isLast=i===Q.length-1;
     $('nextBtn').style.display=isLast?'none':'inline-flex';
     // Spark mode advances one question at a time; make its action explicit.
-    $('nextBtn').textContent=mode==='spak'?'Skip ⏭':'Next ⏭';
-    $('submitBtn').style.display=isLast?'inline-flex':'none';
+    $('nextBtn').textContent=reviewMode?'Next Review →':mode==='spak'?'Skip ⏭':'Next ⏭';
+    $('submitBtn').style.display=reviewMode?'none':isLast?'inline-flex':'none';
+    const flagButton=document.querySelector('#quiz button[onclick="flag()"]');if(flagButton)flagButton.style.display=reviewMode?'none':'';
+    const previousButton=document.querySelector('#quiz button[onclick="mv(-1)"]');if(previousButton)previousButton.style.display=reviewMode&&i===0?'none':'';
+    if(reviewMode)$('qc').textContent=`QUESTION REVIEW ${i+1}/${Q.length} · ${q.subject||'General'}${q.topic?' · '+q.topic:''}`;
     calculateEngineTelemetry();updPal();
 }
 
@@ -3578,6 +3584,7 @@ function startTimer(){
 async function end(){
     if(IS_ENDING)return;
     IS_ENDING=true;
+    reviewMode=false;
     // A stale leaderboard/name dialog must never cover a completed result.
     ['nameModal','lbModal'].forEach(id=>{
         const modal=document.getElementById(id);
@@ -3641,6 +3648,11 @@ async function end(){
         if (ans[index] === question.answer) subjectTotals[subject].correct++;
     });
     lastSoloResult.subjectBreakdown=Object.entries(subjectTotals).map(([subject,value])=>({subject,correct:value.correct,total:value.total}));
+    const attempted=ans.filter(a=>a!==null&&a!==undefined).length;
+    const skipped=total-attempted;
+    const incorrect=attempted-correct;
+    const attemptedAccuracy=attempted?Math.round(correct/attempted*100):0;
+    const completionRate=total?Math.round(attempted/total*100):0;
     const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
         `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
     ).join('');
@@ -3653,9 +3665,13 @@ async function end(){
 </div>
 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">
   <div class="esi-result-stat">Correct<b>${correct}</b></div>
-  <div class="esi-result-stat">Incorrect / skipped<b>${total-correct}</b></div>
-  <div class="esi-result-stat">Attempted<b>${ans.filter(a=>a!==null&&a!==undefined).length}</b></div>
-  <div class="esi-result-stat">Time spent<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
+  <div class="esi-result-stat">Attempted accuracy<b>${attemptedAccuracy}%</b></div>
+  <div class="esi-result-stat">Completion rate<b>${completionRate}%</b></div>
+  <div class="esi-result-stat">Incorrect answers<b>${incorrect}</b></div>
+  <div class="esi-result-stat">Skipped questions<b>${skipped}</b></div>
+  <div class="esi-result-stat">Average time / question<b>${avgSec}s</b></div>
+  <div class="esi-result-stat">Confidence index<b>${confIdx}</b></div>
+  <div class="esi-result-stat">Total time<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
 </div>
 <div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Subject breakdown</h3>${subjectRows}</div>
 <div class="row" style="margin-top:18px;display:flex;gap:8px">
@@ -3672,11 +3688,12 @@ async function end(){
 
 function review(){
     let hw=$('historyWrap');if(hw)hw.style.display='none';
-    i=0;$('res').style.display='none';$('quiz').style.display='block';draw();
-    $('tm').innerHTML=`<button onclick="location.reload()" style="margin-right:8px;padding:4px 10px;border-radius:99px;background:var(--error);color:#fff;border:0;font-size:9px;font-weight:800;cursor:pointer">✕ Quit Review</button> Review Framework <button onclick="backToRes()" style="margin-left:8px;padding:4px 10px;border-radius:99px;background:var(--accent);color:#000;border:0;font-size:9px;font-weight:800;cursor:pointer">← Return</button>`;
-    clearInterval(t);
+    reviewMode=true;i=0;$('res').style.display='none';$('quiz').style.display='block';$('quiz').classList.add('review-mode');
+    $('tm').innerHTML=`<button onclick="backToRes()" style="margin-right:8px;padding:5px 10px;border-radius:9px;background:var(--accent);color:#000;border:0;font-size:11px;font-weight:800;cursor:pointer">← Back to results</button> <span>Read-only question review</span>`;
+    clearInterval(t);draw();
 }
 function backToRes(){
+    reviewMode=false;$('quiz').classList.remove('review-mode');
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     $('quiz').style.display='none';$('res').style.display='block';
     window.scrollTo({top:0,behavior:'smooth'});
