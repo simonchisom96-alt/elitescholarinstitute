@@ -1042,7 +1042,7 @@ function openVoteViewer(itemId, kind){
   if(!data) return;
   const votesRaw = data.votes || {};
   const entries = Object.keys(votesRaw).map(dId=>({dId, ...normalizeVote(votesRaw[dId])})).filter(e=>e.choices.length);
-  const correctIdx = kind==='quiz' ? data.correctIndex : null;
+  const correctIdx = kind==='quiz' && (isAdmin||isCurrentEsiAdmin()) ? data.correctIndex : null;
   $('voteViewerTitle').textContent = kind==='quiz' ? 'Quiz Responses' : 'Poll Responses';
   $('voteViewerQ').innerHTML = esc(data.question);
   $('voteViewerBody').innerHTML = data.options.map((opt,idx)=>{
@@ -1150,7 +1150,7 @@ function shareCard(id){
 async function deleteNotif(id){
   const it=cache[id],user=auth.currentUser,adminMode=isAdmin||isCurrentEsiAdmin();
   const ownMessage=!!(it&&it.type==='message'&&user&&it.uid===user.uid);
-  if(!adminMode&&!ownMessage){toast('You can only delete your own message while the community is open.','orange');return;}
+  if(!adminMode&&!ownMessage){toast('You can only delete your own message.','orange');return;}
   if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
   if(!confirm(adminMode?'Delete this notification for everyone?':'Delete your message for everyone?'))return;
   const btn=document.querySelector('[data-action="delete"][data-id="'+CSS.escape(String(id))+'"]');
@@ -1193,7 +1193,7 @@ function openEditModal(id){
   const it=cache[id];if(!it)return;
   const admin=isAdmin||isCurrentEsiAdmin();
   editingOwnMessage=!admin&&canEditOwnMessage(it);
-  if(!admin&&!editingOwnMessage){toast('You can only edit your own message while the community is open.','orange');return;}
+  if(!admin&&!editingOwnMessage){toast('You can only edit your own message.','orange');return;}
   $('editNotifId').value=id;
   $('editTextContent').value=editingOwnMessage?effectiveMessageText(it):(it.text||(it.poll&&it.poll.question)||(it.quiz&&it.quiz.question)||'');
   $('editModal').classList.add('show');
@@ -1207,7 +1207,7 @@ async function saveEditedNotification(){
   try{
     if(editingOwnMessage){
       const uid=myUid();
-      if(!uid||!canEditOwnMessage(it))throw new Error('You can only edit your own message while the community is open.');
+      if(!uid||!canEditOwnMessage(it))throw new Error('You can only edit your own message.');
       await db.ref('notifications/'+id+'/memberEdits/'+uid).set({text:val,editedAt:firebase.database.ServerValue.TIMESTAMP});
       it.memberEdits=it.memberEdits||{};it.memberEdits[uid]={text:val,editedAt:Date.now()};
     }else{
