@@ -862,7 +862,7 @@ function renderCard(it){
   const viewsHtml = isAdmin ? `<div class="card-views-counter" style="cursor:pointer" onclick="openViewsViewer('${it.id}')">${viewCount} 👁️ Views, Click to see viewers</div>` : '';
 
   const adminMode=isAdmin||isCurrentEsiAdmin();
-  const ownMessage=it.type==='message'&&it.uid&&myUid()===it.uid&&communityOpen;
+  const ownMessage=it.type==='message'&&it.uid&&myUid()===it.uid;
   const adminRow = adminMode ? `<div class="admin-row">
       <button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>
       <button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button>
@@ -1143,7 +1143,7 @@ function shareCard(id){
 }
 async function deleteNotif(id){
   const it=cache[id],user=auth.currentUser,adminMode=isAdmin||isCurrentEsiAdmin();
-  const ownMessage=!!(it&&it.type==='message'&&user&&it.uid===user.uid&&communityOpen);
+  const ownMessage=!!(it&&it.type==='message'&&user&&it.uid===user.uid);
   if(!adminMode&&!ownMessage){toast('You can only delete your own message while the community is open.','orange');return;}
   if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
   if(!confirm(adminMode?'Delete this notification for everyone?':'Delete your message for everyone?'))return;
@@ -1152,7 +1152,7 @@ async function deleteNotif(id){
   const recordRef=db.ref('notifications/'+id);
   try{
     if(adminMode){const current=auth.currentUser;if(!current||String(current.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase())throw new Error('admin-session');}
-    else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid||!communityOpen)throw new Error('owner-session');}
+    else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid)throw new Error('owner-session');}
     const before=await recordRef.once('value');
     if(!before.exists()){deletedNotificationIds.add(String(id));delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();toast('This message was already deleted for everyone.','blue');return;}
     const item=cache[id]||{...before.val(),id};
@@ -1182,7 +1182,7 @@ function togglePin(id){
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
 let editingOwnMessage=false;
-function canEditOwnMessage(it){return !!(it && it.type==='message' && it.uid && myUid()===it.uid && communityOpen);}
+function canEditOwnMessage(it){return !!(it && it.type==='message' && it.uid && myUid()===it.uid);}
 function openEditModal(id){
   const it=cache[id];if(!it)return;
   const admin=isAdmin||isCurrentEsiAdmin();
