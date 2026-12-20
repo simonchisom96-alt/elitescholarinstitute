@@ -96,6 +96,8 @@ let initialLoadDone = false;
 const LAST_BROADCAST_TS_KEY = 'esi_last_broadcast_ts_v1';
 const OFFLINE_CHECKPOINT_KEY = 'esi_offline_checkpoint_v1';
 const NOTIFICATION_CACHE_KEY = 'esi_notification_cache_v1';
+// Firebase tombstones prevent old offline/local caches from resurrecting deleted broadcasts.
+const deletedNotificationIds = new Set();
 let lastMaxTimestamp = Number(localStorage.getItem(LAST_BROADCAST_TS_KEY) || 0);
 let replayOnReconnect = false;
 const announcedNotificationIds = new Set();
@@ -335,7 +337,7 @@ function restoreNotificationCache(){
     if(!Array.isArray(list) || !list.length) return false;
     const restored = {};
     list.forEach(item=>{
-      if(item && item.id) restored[item.id] = item;
+      if(item && item.id && !deletedNotificationIds.has(String(item.id))) restored[item.id] = item;
     });
     if(!Object.keys(restored).length) return false;
     cache = restored;
@@ -386,7 +388,7 @@ async function replayMissedBroadcasts(){
     snap.forEach(child=>{
       const raw = child.val();
       const item = raw && typeof raw === 'object' ? { ...raw, id: child.key } : { id: child.key, text: String(raw || '') };
-      if(Number(item.timestamp || 0) > since) missed.push(item);
+      if(Number(item.timestamp || 0) > since && !deletedNotificationIds.has(String(item.id))) missed.push(item);
     });
     missed.sort((a,b)=>Number(a.timestamp||0)-Number(b.timestamp||0));
     if(!missed.length){
@@ -479,6 +481,7 @@ function processSnapshot(snap){
   replayOnReconnect = false;
 
   const mergedCache = { ...cache, ...newCache };
+  Object.keys(mergedCache).forEach(id=>{ if(deletedNotificationIds.has(String(id))) delete mergedCache[id]; });
   const mergedItems = Object.values(mergedCache).sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0)).slice(0, Math.max(50, pageLimit));
   cache = {};
   mergedItems.forEach(item=>{ if(item && item.id) cache[item.id] = item; });
@@ -1062,6 +1065,10 @@ async function deleteNotif(id){
     const attachmentUrls=Array.isArray(cache[id].attachments)
       ? cache[id].attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||'')))
       : [];
+    // Record the deletion centrally before removing the broadcast. Every device
+    // filters this tombstone from restored/offline caches, so refresh cannot resurrect it.
+    await db.ref('notificationDeletions/'+id).set(true);
+    deletedNotificationIds.add(String(id));
     await db.ref('notifications/'+id).remove();
     await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
     delete cache[id];
@@ -1646,9 +1653,21 @@ async function init(){
   updateAdminUI();
   setupObserver();
 
+  // Load shared deletion tombstones before restoring local cache or subscribing.
+  // This prevents deleted broadcasts from briefly reappearing on a cold refresh.
+  try{
+    const deletedSnap=await db.ref('notificationDeletions').once('value');
+    deletedSnap.forEach(child=>{ if(child.val()===true) deletedNotificationIds.add(String(child.key)); });
+  }catch(error){ console.warn('[ESI deletion tombstones] Could not load deletion records:',error.code||error.message); }
+  db.ref('notificationDeletions').on('child_added',snap=>{
+    if(snap.val()!==true)return;
+    const id=String(snap.key);
+    deletedNotificationIds.add(id);
+    if(cache[id]){ delete cache[id]; saveNotificationCache(cache); renderFeed(); updateUnreadBadge(); }
+  });
+
   // Restore the last Firebase snapshot immediately so previously loaded
-  // messages/images remain visible even if the device is offline or the page
-  // is reopened before Firebase reconnects.
+  // messages/images remain visible if the device is offline or Firebase reconnects.
   restoreNotificationCache();
   warmNotificationImageCache(cache);
 
