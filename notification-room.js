@@ -141,7 +141,7 @@ function boot(){
     input.disabled=!allowed;
     sendBtn.disabled=!allowed;
     attachBtn.disabled=!allowed;
-    input.placeholder='Enter message...';
+    input.placeholder=(!communityOpen && !(typeof isCurrentEsiAdmin==='function' && isCurrentEsiAdmin()))?'Only admin can send messages. Group is locked.':'Enter message...';
     if(typeof window.ESI_ROOM_STATE_CHANGED==='function')window.ESI_ROOM_STATE_CHANGED(allowed,communityOpen===true);
   }
   window.ESI_UPDATE_ROOM_COMPOSER=updateComposer;
