@@ -862,6 +862,7 @@ function renderCard(it){
   return `<div class="notif-card ${urgent?'urgent':''} ${it.pinned?'pinned':''} ${unread?'unread':''}" data-card-id="${it.id}">
     <div class="card-top">
       <div class="card-author">
+        <div class="author-avatar"><img src="./logo.jpg" alt="ESI"></div>
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
