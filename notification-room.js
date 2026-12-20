@@ -6,13 +6,40 @@ function boot(){
  const css='body{padding-bottom:calc(104px + env(safe-area-inset-bottom))!important}#esiRoomComposer{position:fixed;z-index:170;left:0;right:0;bottom:0;padding:9px 12px calc(9px + env(safe-area-inset-bottom));background:var(--card-solid);border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;box-shadow:0 -5px 22px rgba(0,0,0,.18)}#esiRoomTyping{font-size:10px;color:var(--muted);min-height:14px;padding-left:4px}#esiRoomReply{display:none;align-items:center;gap:8px;padding:6px 9px;border-left:3px solid var(--orange);background:var(--card2);border-radius:7px;font-size:10px;color:var(--muted)}#esiRoomReply.show{display:flex}#esiRoomReplyText{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#esiRoomReply button{border:0;background:transparent;color:var(--muted);font-size:16px}#esiRoomComposerRow{display:flex;align-items:flex-end;gap:8px;max-width:760px;width:100%;margin:auto}#esiRoomText{flex:1;min-width:0;max-height:112px;min-height:42px;resize:none;border:1px solid var(--border);border-radius:22px;padding:10px 15px;background:var(--card2);color:var(--text);font:12px/1.4 Poppins,sans-serif;outline:none}#esiRoomText:focus{border-color:var(--blue-light)}#esiRoomSend{height:42px;min-width:48px;padding:0 15px;border:0;border-radius:22px;background:var(--orange);color:#201300;font-weight:800}#esiRoomSend:disabled{opacity:.45}#fab{bottom:calc(76px + env(safe-area-inset-bottom))!important}#composeModal .compose-tab-btn[data-ct=message]{font-size:0}#composeModal .compose-tab-btn[data-ct=message]:after{content:"📎 PDF / Video";font-size:10px}.esi-room-quote{border-left:3px solid var(--orange);background:var(--card2);border-radius:7px;padding:7px 9px;margin:2px 0 8px;font-size:10px;color:var(--muted);overflow-wrap:anywhere}.esi-room-quote strong{display:block;color:var(--blue-light);margin-bottom:2px}.notif-card.esi-swipe-active{transform:translateX(5px);border-left-color:var(--orange);transition:transform .12s ease}';
  const style=document.createElement('style');style.id='esiRoomV1Styles';style.textContent=css;document.head.appendChild(style);
  const messageSection=$('composeSection-message');
- if(messageSection){const tf=$('composeText')&&$('composeText').closest('.field');if(tf)tf.style.display='none';const pf=$('composePriority')&&$('composePriority').closest('.field');if(pf)pf.style.display='none';const sb=messageSection.querySelector('.btn-send');if(sb)sb.textContent='Upload PDF / Video';const tab=document.querySelector('.compose-tab-btn[data-ct=message]');if(tab)tab.textContent='📎 PDF / Video';}
+ if(messageSection){
+   messageSection.innerHTML='<div class="field"><label>PDF direct HTTPS URL</label><input id="esiPdfUrl" type="url" inputmode="url" placeholder="https://…/document.pdf"><input id="esiPdfName" type="text" placeholder="PDF file name (optional)" style="margin-top:7px"><textarea id="composePdfCaption" placeholder="PDF caption (optional)" rows="2" style="margin-top:7px"></textarea></div><div class="field"><label>Video direct HTTPS URL</label><input id="esiVideoUrl" type="url" inputmode="url" placeholder="https://…/video.mp4"><input id="esiVideoName" type="text" placeholder="Video file name (optional)" style="margin-top:7px"><textarea id="composeVideoCaption" placeholder="Video caption (optional)" rows="2" style="margin-top:7px"></textarea><small style="display:block;color:var(--muted);font-size:10px;margin-top:6px">Paste a direct HTTPS file link. The link and file details are saved in Firebase; the file opens or plays from its original host.</small></div><button class="btn-send" id="esiSendUrlFiles" type="button">Share PDF / Video</button>';
+   const btn=$('esiSendUrlFiles');btn.addEventListener('click',sendUrlAttachments);
+   const tab=document.querySelector('.compose-tab-btn[data-ct="message"]');if(tab)tab.textContent='📎 PDF / Video';
+ }
  const title=document.querySelector('#composeModal .modal-head h2');if(title)title.textContent='＋ Share with the community';
  const composer=document.createElement('section');composer.id='esiRoomComposer';composer.innerHTML='<div id="esiRoomTyping" aria-live="polite"></div><div id="esiRoomReply"><span>↪</span><span id="esiRoomReplyText"></span><button type="button" id="esiRoomCancelReply" aria-label="Cancel reply">×</button></div><div id="esiRoomComposerRow"><textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder="Message the community…"></textarea><button id="esiRoomSend" type="button">➤</button></div>';document.body.appendChild(composer);
+ async function sendUrlAttachments(){
+   const pdfUrl=$('esiPdfUrl').value.trim(),videoUrl=$('esiVideoUrl').value.trim();
+   const pdfName=$('esiPdfName').value.trim(),videoName=$('esiVideoName').value.trim();
+   const pdfCaption=$('composePdfCaption').value.trim(),videoCaption=$('composeVideoCaption').value.trim();
+   if(!pdfUrl&&!videoUrl){toast('Paste a PDF or video HTTPS link first.','orange');return;}
+   const attachments=[];
+   function makeAttachment(raw,kind,name,caption){
+     if(!raw)return;
+     let parsed;try{parsed=new URL(raw);}catch(_){throw new Error('Enter a valid '+kind.toUpperCase()+' URL.');}
+     if(parsed.protocol!=='https:')throw new Error('Only secure HTTPS file links are accepted.');
+     const pathName=decodeURIComponent(parsed.pathname.split('/').pop()||'');
+     const filename=name||pathName||(kind==='pdf'?'document.pdf':'video.mp4');
+     if(kind==='pdf'&&!/\.pdf$/i.test(filename))throw new Error('The PDF filename must end in .pdf.');
+     if(kind==='video&&!/\.(mp4|webm|mov|m4v|3gp|ogv)$/i.test(filename))throw new Error('Use an MP4, WebM, MOV, M4V, 3GP or OGV video filename.');
+     attachments.push({filename,mimeType:kind==='pdf'?'application/pdf':(filename.toLowerCase().endsWith('.webm')?'video/webm':filename.toLowerCase().endsWith('.mov')?'video/quicktime':'video/mp4'),url:parsed.href,source:'external-url',caption});
+   }
+   try{makeAttachment(pdfUrl,'pdf',pdfName,pdfCaption);makeAttachment(videoUrl,'video',videoName,videoCaption);}catch(error){toast(error.message,'orange');return;}
+   const btn=$('esiSendUrlFiles');btn.disabled=true;btn.textContent='Saving links…';
+   try{
+     const ok=await pushNotif({type:'message',text:'',attachments,priority:'normal',pinned:false,authorName:displayName||'Scholar',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},[],true);
+     if(ok){$('esiPdfUrl').value='';$('esiVideoUrl').value='';$('esiPdfName').value='';$('esiVideoName').value='';$('composePdfCaption').value='';$('composeVideoCaption').value='';clearReply();}
+   }finally{btn.disabled=false;btn.textContent='Share PDF / Video';}
+ }
  let replyTarget=null,typingTimer=null,typingRef=null;const replyBox=$('esiRoomReply'),replyText=$('esiRoomReplyText'),input=$('esiRoomText'),sendBtn=$('esiRoomSend');
- function clearReply(){replyTarget=null;replyBox.classList.remove('show');replyText.textContent='';}
+ function clearReply(){replyTarget=null;window.ESI_REPLY_TARGET=null;replyBox.classList.remove('show');replyText.textContent='';}
  $('esiRoomCancelReply').addEventListener('click',clearReply);
- function setReply(item){if(!item)return;replyTarget={id:item.id,authorName:item.authorName||'Scholar',text:item.text||(item.poll&&item.poll.question)||(item.quiz&&item.quiz.question)||'Shared attachment'};replyText.textContent='Replying to '+replyTarget.authorName+': '+replyTarget.text;replyBox.classList.add('show');input.focus();}
+ function setReply(item){if(!item)return;replyTarget={id:item.id,authorName:item.authorName||'Scholar',text:item.text||(item.poll&&item.poll.question)||(item.quiz&&item.quiz.question)||'Shared attachment'};replyText.textContent='Replying to '+replyTarget.authorName+': '+replyTarget.text;replyBox.classList.add('show');window.ESI_REPLY_TARGET={id:replyTarget.id,authorName:replyTarget.authorName,text:replyTarget.text};input.value='@'+replyTarget.authorName+' ';input.focus();}
  function canPost(){return !!(isAdmin||communityOpen);}
  function updateComposer(){const allowed=canPost();input.disabled=!allowed;sendBtn.disabled=!allowed;input.placeholder=allowed?'Message the community…':'Community is locked by the admin';}
  function adjustForKeyboard(){if(!window.visualViewport)return;const bottom=Math.max(0,window.innerHeight-window.visualViewport.height-window.visualViewport.offsetTop);composer.style.bottom=bottom+'px';}
