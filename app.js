@@ -1,4 +1,4 @@
-/* Elite Scholar Institute — application controller 36.2443 */
+/* Elite Scholar Institute — application controller 36.2506 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
@@ -11,7 +11,7 @@
     if (!isNotificationPage) return;
     const removeBell = root => {
       if (!root || root.nodeType !== 1) return;
-      const selectors = '#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell],.notification-bell,.floating-notification-bell';
+      const selectors = '#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell],.notification-bell,.floating-notification-bell,[aria-label*="notification" i],[title*="notification" i]';
       if (root.matches?.(selectors)) { root.remove(); return; }
       root.querySelectorAll?.(selectors).forEach(node => node.remove());
       const candidates = [];
@@ -29,14 +29,19 @@
       if (!document.getElementById('esi-notification-bell-blocker-style')) {
         const style = document.createElement('style');
         style.id = 'esi-notification-bell-blocker-style';
-        style.textContent = '#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell],.notification-bell,.floating-notification-bell{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+        style.textContent = '#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell],.notification-bell,.floating-notification-bell,[aria-label*="notification" i],[title*="notification" i]{display:none!important;visibility:hidden!important;pointer-events:none!important}';
         (document.head || document.documentElement).appendChild(style);
       }
       if (!window.__esiNotificationBellBlocker) {
         window.__esiNotificationBellBlocker = new MutationObserver(records => {
-          records.forEach(record => record.addedNodes.forEach(node => {
-            if (node.nodeType === 1) removeBell(node);
-          }));
+          const inspect = node => {
+            const element = node && node.nodeType === 1 ? node : node && node.parentElement;
+            if (element) removeBell(element);
+          };
+          records.forEach(record => {
+            inspect(record.target);
+            record.addedNodes.forEach(inspect);
+          });
         });
         window.__esiNotificationBellBlocker.observe(document.documentElement,{childList:true,subtree:true});
       }
@@ -45,7 +50,7 @@
     else document.addEventListener('DOMContentLoaded',start,{once:true});
   })();
 
-  const BUILD = '36.2484';
+  const BUILD = '36.2506';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -84,16 +89,17 @@
       sweep();
       if(!window.__esiNotificationPageNoBellObserver){
         window.__esiNotificationPageNoBellObserver=new MutationObserver(records=>{
-          records.forEach(record=>record.addedNodes.forEach(node=>{
-            if(!node||node.nodeType!==1)return;
-            if(node.matches&&node.matches(bellSelector)){node.remove();return;}
-            if(node.querySelectorAll)node.querySelectorAll(bellSelector).forEach(el=>el.remove());
-            if(node.matches&&node.matches('button,a')){
-              const glyph=(node.textContent||'').replace(/\s+/g,'').trim();
-              const label=((node.getAttribute('aria-label')||'')+' '+(node.getAttribute('title')||'')+' '+String(node.className||'')+' '+node.id).toLowerCase();
-              if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph))node.remove();
+          const inspect=node=>{
+            const el=node&&node.nodeType===1?node:node&&node.parentElement;
+            if(!el)return;
+            if(el.matches&&el.matches(bellSelector)){el.remove();return;}
+            if(el.querySelectorAll)el.querySelectorAll(bellSelector).forEach(item=>item.remove());
+            if(el.matches&&el.matches('button,a,[role="button"]')){
+              const glyph=(el.textContent||'').replace(/\s+/g,'').trim();
+              if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph))el.remove();
             }
-          }));
+          };
+          records.forEach(record=>{inspect(record.target);record.addedNodes.forEach(inspect);});
         });
         window.__esiNotificationPageNoBellObserver.observe(document.documentElement,{childList:true,subtree:true});
       }
