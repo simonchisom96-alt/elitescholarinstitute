@@ -3,7 +3,7 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2455';
+  const BUILD = '36.2456';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -723,6 +723,7 @@
   }
 
   function setupFloatingNotificationBell(){
+    if(location.pathname.toLowerCase().endsWith('/notification.html'))return;
     ensureFloatingNotificationBell();
     if(!window.__esiFloatingNotificationBellObserver){
       window.__esiFloatingNotificationBellObserver=new MutationObserver(()=>{
