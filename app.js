@@ -778,24 +778,9 @@
     });
   }
   addEventListener('online',()=>{toast('Back Online','#16a34a');if(!window.__esiFloatingNotificationFeedStarted)setupFloatingNotificationBell();}); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
-  function ensureNglSuggestionButton(){
-    if(!document.body||document.getElementById('esiNglFloatingSuggestion'))return;
-    if(location.hostname==='ngl.link')return;
-    if(!document.getElementById('esiNglFloatingSuggestionCSS')){
-      const style=document.createElement('style');style.id='esiNglFloatingSuggestionCSS';
-      style.textContent='#esiNglFloatingSuggestion{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:179;display:flex;align-items:center;gap:7px;padding:10px 13px;border:1px solid rgba(212,175,55,.8);border-radius:999px;background:#04142f;color:#fff;font:700 11px/1.2 system-ui,sans-serif;box-shadow:0 5px 18px rgba(0,0,0,.28);cursor:pointer}#esiNglFloatingSuggestion:focus-visible{outline:3px solid #f5c451;outline-offset:3px}';
-      document.head.appendChild(style);
-    }
-    const button=document.createElement('button');button.id='esiNglFloatingSuggestion';button.type='button';
-    button.textContent='✉ Ask Anonymously';button.setAttribute('aria-label','Send an anonymous suggestion');
-    button.addEventListener('click',()=>{const win=window.open('https://ngl.link/simon14919','_blank','noopener,noreferrer');if(!win)location.assign('https://ngl.link/simon14919');});
-    document.body.appendChild(button);
-  }
-
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
     try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureFloatingNotificationBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
-    try{ensureNglSuggestionButton();}catch(error){console.error('[ESI NGL suggestion button]',error);}
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
