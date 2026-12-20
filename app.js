@@ -65,30 +65,36 @@
     if(meta)meta.content=value==='light'?'#f8fafd':'#071426';
     try { localStorage.setItem(ESI_THEME_KEY, value); } catch (_) {}
     const control=document.getElementById('esiGlobalThemeToggle');
-    if(control){
-      control.setAttribute('aria-pressed',value==='light'?'true':'false');
-      control.textContent='🌗';
-      control.title=value==='dark'?'Switch to light mode':'Switch to dark mode';
-      control.setAttribute('aria-label',control.title);
-    }
-    window.dispatchEvent(new CustomEvent('esi:theme-changed',{detail:{theme:value}}));
-  }
-  function installESIThemeControl(){
-    const path=location.pathname.toLowerCase();
-    // Notifications is the destination page: never show a floating or header bell there.
     if(/(?:^|\/)notification\.html$/.test(path)){
-      const removeNotificationBells=()=>{
-        ['esiFloatingNotificationBell','notifBellBtn','notifBell','notificationBell'].forEach(id=>document.getElementById(id)?.remove());
-        document.querySelectorAll('.esi-notification-btn,[data-notification-bell]').forEach(node=>node.remove());
+      // Hard block: the notification destination never owns a bell control.
+      const bellSelector='#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,.notification-bell,.floating-notification-bell,[data-notification-bell],[aria-label*="notification" i],[title*="notification" i]';
+      const sweep=()=>{
+        document.querySelectorAll(bellSelector).forEach(el=>el.remove());
+        document.querySelectorAll('button,a').forEach(el=>{
+          const glyph=(el.textContent||'').replace(/\s+/g,'').trim();
+          const label=((el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+String(el.className||'')+' '+el.id).toLowerCase();
+          if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph)&&/notification|bell/.test(label))el.remove();
+        });
       };
-      removeNotificationBells();
       if(!document.getElementById('esiNotificationPageNoBellCSS')){
         const style=document.createElement('style');style.id='esiNotificationPageNoBellCSS';
-        style.textContent='#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell]{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+        style.textContent=bellSelector+'{display:none!important;visibility:hidden!important;pointer-events:none!important}';
         (document.head||document.documentElement).appendChild(style);
       }
+      sweep();
       if(!window.__esiNotificationPageNoBellObserver){
-        window.__esiNotificationPageNoBellObserver=new MutationObserver(removeNotificationBells);
+        window.__esiNotificationPageNoBellObserver=new MutationObserver(records=>{
+          records.forEach(record=>record.addedNodes.forEach(node=>{
+            if(!node||node.nodeType!==1)return;
+            if(node.matches&&node.matches(bellSelector)){node.remove();return;}
+            if(node.querySelectorAll)node.querySelectorAll(bellSelector).forEach(el=>el.remove());
+            if(node.matches&&node.matches('button,a')){
+              const glyph=(node.textContent||'').replace(/\s+/g,'').trim();
+              const label=((node.getAttribute('aria-label')||'')+' '+(node.getAttribute('title')||'')+' '+String(node.className||'')+' '+node.id).toLowerCase();
+              if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph)&&/notification|bell/.test(label))node.remove();
+            }
+          }));
+        });
         window.__esiNotificationPageNoBellObserver.observe(document.documentElement,{childList:true,subtree:true});
       }
       return;
