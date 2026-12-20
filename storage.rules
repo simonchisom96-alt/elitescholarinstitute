@@ -7,7 +7,7 @@ service firebase.storage {
    allow create: if request.auth != null && request.auth.uid == uid
     && request.resource.size <= 2 * 1024 * 1024
     && ((kind == 'pdf' && request.resource.contentType == 'application/pdf')
-      || (kind == 'video' && request.resource.contentType.matches('video/(mp4|webm|quicktime|3gpp|ogg)')));
+      || (kind == 'video' && request.resource.contentType.matches('video/(mp4|webm|quicktime|3gpp|ogg|x-m4v)')));
    allow update: if false;
    allow delete: if request.auth != null && (request.auth.uid == uid || isEsiAdmin());
   }
