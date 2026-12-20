@@ -1372,13 +1372,15 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       if(!communityOpen)throw new Error('The admin has locked community posting.');
     }
     // Every post carries its Firebase UID so database rules can enforce ownership.
-    const payload={...data,uid:user.uid,authorRole:isAdmin?'admin':'member'};
+    const replyTarget=window.ESI_REPLY_TARGET||null;
+    const payload={...data,...(!data.replyTo&&replyTarget?{replyTo:replyTarget}:{}),uid:user.uid,authorRole:isAdmin?'admin':'member'};
     const ref = db.ref('notifications').push();
     await ref.set(payload);
     data=payload;
 
     const savedTimestamp = typeof data.timestamp === 'number' ? data.timestamp : Date.now();
     cache[ref.key] = { ...data, id: ref.key, timestamp: savedTimestamp };
+    if(replyTarget)window.ESI_REPLY_TARGET=null;
     // For URL-based images, build the local offline copy in the background.
     const pushImageUrl = data.type==='image' ? data.imageUrl : (data.type==='poll' ? data.poll?.imageUrl : (data.type==='quiz' ? data.quiz?.imageUrl : ''));
     if(pushImageUrl) cacheNotificationImageUrl(pushImageUrl);
