@@ -832,13 +832,11 @@ function renderFeed(){
   // edit or response changes. Preserve unchanged card DOM nodes and rebuild
   // only the card whose data actually changed.
   const desiredIds=new Set(items.map(it=>String(it.id)));
-  Array.from(listEl.children).forEach(node=>{
-    if(!desiredIds.has(String(node.dataset.cardId||'')))node.remove();
-  });
-  const renderState=[communityOpen,!!isAdmin,!!isCurrentEsiAdmin()];
+  const cardById=new Map(Array.from(listEl.children).map(node=>[String(node.dataset.cardId||''),node]));
+  cardById.forEach((node,id)=>{if(!desiredIds.has(id)){node.remove();cardById.delete(id);}});
   items.forEach((it,index)=>{
     const id=String(it.id);
-    let card=listEl.querySelector('[data-card-id="'+CSS.escape(id)+'"]');
+    let card=cardById.get(id)||null;
     const previous=card&&cardRenderState.get(card);
     const unchanged=!!(card&&previous&&previous.item===it&&
       previous.read===readIds.has(id)&&previous.saved===savedIds.has(id)&&
@@ -853,6 +851,7 @@ function renderFeed(){
         community:communityOpen,admin:!!isAdmin,esiAdmin:!!isCurrentEsiAdmin()});
       if(card){if(observer)observer.unobserve(card);card.replaceWith(fresh);}
       else{card=fresh;listEl.appendChild(card);}
+      cardById.set(id,fresh);
       if(observer)observer.observe(card);
     }
     const current=listEl.children[index];
@@ -1062,16 +1061,20 @@ function updateUnreadBadge(){
   else badge.classList.remove('show');
 }
 function registerView(id){
-  if(!id || viewedIds.has(id)) return;
+  if(!id||viewedIds.has(id))return;
   viewedIds.add(id);
-  getUid().then(uid => {
-    const viewsRef = db.ref(`notifications/${id}/views`);
-    viewsRef.once('value').then(snap => {
-      const all = snap.val() || {};
-      const alreadyOnThisDevice = Object.values(all).some(v => v && v.deviceId === deviceId);
-      if(alreadyOnThisDevice) return; // this device already has a view here, under ANY identity — stop, permanently
-      db.ref(`notifications/${id}/views/${uid}`).set({at: firebase.database.ServerValue.TIMESTAMP, uid: uid, name: displayName, deviceId: deviceId}).catch(err=>console.warn('[views] failed', err.code));
-    });
+  getUid().then(uid=>{
+    if(!uid)return;
+    const item=cache[id];
+    const all=item&&item.views||{};
+    // The feed snapshot already includes the current view records. Reuse it
+    // instead of issuing another full views read for every card entering view.
+    const alreadyOnThisDevice=Object.values(all).some(v=>v&&v.deviceId===deviceId);
+    if(alreadyOnThisDevice)return;
+    const record={at:firebase.database.ServerValue.TIMESTAMP,uid,name:displayName,deviceId};
+    if(item){item.views={...all,[uid]:record};}
+    db.ref(`notifications/${id}/views/${uid}`).set(record)
+      .catch(err=>console.warn('[views] failed',err.code));
   });
 }
 function setupObserver(){
