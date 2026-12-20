@@ -797,7 +797,6 @@ function renderCard(it){
     const myVote = normalizeVote(myVoteRecord).choices;
     const hasVoted = hasCurrentUserRecord(votes,myUid());
     const isMultiple = !!postData.poll.allowMultiple;
-    const pending = pendingPollSelections[it.id] || [];
     const pollImg = postData.poll.imageUrl ? `<img class="card-img" src="${esc(postData.poll.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.poll.imageUrl)}" data-action="lightbox" data-url="${esc(postData.poll.imageUrl)}" alt="poll image">` : '';
     
     bodyHtml = pollImg + `<div class="poll-q" style="margin-top:${pollImg?'8px':'0'}">${esc(messageText||postData.poll.question)}</div>` +
@@ -805,14 +804,12 @@ function renderCard(it){
         const count = voterEntries.filter(e=>e.choices.includes(idx)).length;
         const pct = total>0 ? Math.round(count/total*100) : 0;
         const mine = myVote.includes(idx);
-        const selected=isMultiple&&pending.includes(idx);
-        const action=!canWriteCommunity?'':(isMultiple?(hasVoted?'':'poll-select'):'vote');
-        return `<div class="poll-opt ${mine?'mine':''} ${selected?'pending-selected':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${!canWriteCommunity?'pointer-events:none;opacity:.78;':''}${selected?'border:1px solid var(--accent-color);':''}">
+        const action=!canWriteCommunity?'':(isMultiple?'poll-select':'vote');
+        return `<div class="poll-opt ${mine?'mine':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${!canWriteCommunity?'pointer-events:none;opacity:.78;':''}">
           <div class="poll-fill ${mine?'mine':''}" style="width:${pct}%"></div>
-          <div class="poll-opt-label"><span>${mine?'✓ ':selected?'☑ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
+          <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
         </div>`;
       }).join('') +
-      `${isMultiple&&!hasVoted&&canWriteCommunity?`<button class="response-send-btn poll-submit-btn" data-action="poll-submit" data-id="${it.id}" ${pending.length?'':'disabled'}>Submit vote${pending.length?` (${pending.length})`:''}</button>`:''}`+
       `<div class="poll-total">${total} vote${total===1?'':'s'} total${hasVoted?' · You voted':''}${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
   } else if(it.type==='quiz' && postData.quiz){
     const quizVotes = postData.quiz.votes || {};
@@ -1040,33 +1037,26 @@ async function vote(notifId, optIdx){
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
-    // Single-choice polls allow the member to change their selected option.
-    // Quiz answers remain final and are handled separately.
+    // Single-choice polls are always editable: selecting another option replaces
+    // the previous choice, and tapping the selected option keeps that choice.
     await ref.set({opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
   }catch(err){console.warn('[ESI poll vote]',err.code||err.message||err);toast('Your vote could not be saved. Please try again.','orange');}
 }
-function toggleMultiplePollChoice(notifId,optIdx){
-  if(!communityWriteAllowed())return;
-  const it=cache[notifId],poll=it&&effectivePostData(it).poll,uid=myUid();
-  if(!poll||!poll.allowMultiple||!uid)return;
-  if(hasCurrentUserRecord(poll.votes,uid)){toast('You have already voted in this poll.','orange');return;}
-  const selected=pendingPollSelections[notifId]||(pendingPollSelections[notifId]=[]);
-  const pos=selected.indexOf(optIdx);if(pos>=0)selected.splice(pos,1);else selected.push(optIdx);
-  renderFeed();
-}
-async function submitMultiplePollVote(notifId){
+async function toggleMultiplePollChoice(notifId,optIdx){
   if(!communityWriteAllowed())return;
   const it=cache[notifId],poll=it&&effectivePostData(it).poll;
-  const choices=[...(pendingPollSelections[notifId]||[])].sort((a,b)=>a-b);
-  if(!poll||!poll.allowMultiple||!choices.length)return;
-  if(hasCurrentUserRecord(poll.votes,myUid())){delete pendingPollSelections[notifId];renderFeed();toast('You have already voted in this poll.','orange');return;}
+  if(!poll||!poll.allowMultiple)return;
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
-    const result=await ref.transaction(current=>current===null?{opts:choices,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}:undefined,undefined,false);
-    delete pendingPollSelections[notifId];
-    if(!result.committed)toast('You have already voted in this poll.','orange');
-  }catch(err){console.warn('[ESI multi poll vote]',err.code||err.message||err);toast('Your vote could not be saved. Please try again.','orange');}
+    const result=await ref.transaction(current=>{
+      const choices=normalizeVote(current).choices.filter(Number.isInteger);
+      const next=choices.includes(optIdx)?choices.filter(choice=>choice!==optIdx):[...choices,optIdx].sort((a,b)=>a-b);
+      if(!next.length)return null;
+      return {opts:next,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId};
+    },undefined,false);
+    if(!result.committed)toast('Your poll selection could not be updated. Please try again.','orange');
+  }catch(err){console.warn('[ESI multi poll vote]',err.code||err.message||err);toast('Your poll selection could not be saved. Please try again.','orange');}
   renderFeed();
 }
 async function answerQuiz(notifId,optIdx){
@@ -1310,7 +1300,6 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const id = target.dataset.id;
     if(action==='vote') vote(id, parseInt(target.dataset.opt,10));
     else if(action==='poll-select') toggleMultiplePollChoice(id,parseInt(target.dataset.opt,10));
-    else if(action==='poll-submit') submitMultiplePollVote(id);
     else if(action==='quiz-ans') {
       const it = cache[id];
       if (it && it.quiz && it.quiz.votes && it.quiz.votes[myUid()] !== undefined) {
