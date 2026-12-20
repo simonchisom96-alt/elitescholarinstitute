@@ -1165,7 +1165,7 @@ async function onFabClick(){
     catch(error){toast('Could not check group access. Please try again.','orange');return;}
   }
   if(communityOpen){openCompose();return;}
-  if(isAdmin){openCompose();return;}
+  if(isAdmin){openSettings();return;}
   openAdminLogin();
 }
 function openCompose(){const modal=$('composeModal');if(modal)modal.classList.add('show');}
