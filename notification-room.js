@@ -322,8 +322,8 @@ function boot(){
     window.auth.onAuthStateChanged(user=>{
       if(!user){
         stopTyping();
-        if(typingWatchRef&&typingWatchCb)['child_added','child_changed','child_removed'].forEach(event=>typingWatchRef.off(event,typingWatchCb));
-        typingWatchRef=null;typingWatchCb=null;$('esiRoomTyping').textContent='';
+        if(typingWatchRef&&typingWatchCb){['child_added','child_changed'].forEach(event=>typingWatchRef.off(event,typingWatchCb));if(typingRemovedCb)typingWatchRef.off('child_removed',typingRemovedCb);}
+        typingWatchRef=null;typingWatchCb=null;typingRemovedCb=null;typingEntries={};lastStoppedName='';if(lastStoppedTimer)clearTimeout(lastStoppedTimer);$('esiRoomTyping').textContent='';
         return;
       }
       attachCommunityListener();
