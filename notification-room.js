@@ -169,7 +169,9 @@ function boot(){
       return;
     }
     sendBtn.disabled=true;
-    const authorIsAdmin=typeof isCurrentEsiAdmin==='function'&&isCurrentEsiAdmin();
+    const authorIsAdmin=typeof isCurrentEsiAdmin==='function'&&isCurrentEsiAdmin() ||
+      (typeof isAdmin!=='undefined'&&isAdmin===true&&auth.currentUser&&
+       String(auth.currentUser.email||'').trim().toLowerCase()==='admin@elitescholarinstitute.app');
     const item={
       type:'message',text,attachments:[],priority:'normal',pinned:false,
       authorName:displayName||'Scholar',authorRole:authorIsAdmin?'admin':'member',
