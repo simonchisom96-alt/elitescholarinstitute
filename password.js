@@ -816,7 +816,7 @@ function renderCard(it){
     const quizVoterEntries = Object.keys(quizVotes).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
     const myQuizRecord=recordForCurrentUser(quizVotes,myUid());
     const myQuizAns = normalizeVote(myQuizRecord).choices[0];
-    const hasAnswered = hasCurrentUserRecord(quizVotes,myUid());
+    const currentQuizRecord=recordForCurrentUser(quizVotes,myUid());const quizRevision=Number(postData.quiz.revision)||0;const hasAnswered=!!currentQuizRecord&&Number(currentQuizRecord.revision||0)===quizRevision;
     const quizImg = postData.quiz.imageUrl ? `<img class="card-img" src="${esc(postData.quiz.imageUrl)}" loading="lazy" data-notification-image-url="${esc(postData.quiz.imageUrl)}" data-action="lightbox" data-url="${esc(postData.quiz.imageUrl)}" alt="quiz image">` : '';
 
     bodyHtml = quizImg + `<div class="poll-q" style="margin-top:${quizImg?'8px':'0'}">💡 Quiz: ${esc(messageText||postData.quiz.question)}</div>` +
@@ -1039,7 +1039,7 @@ async function vote(notifId, optIdx){
     const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
     // Single-choice polls are always editable: selecting another option replaces
     // the previous choice, and tapping the selected option keeps that choice.
-    await ref.set({opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
+    const record={opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId};await ref.set(record);it.poll=it.poll||{};it.poll.votes=it.poll.votes||{};it.poll.votes[uid]=record;renderFeed();
   }catch(err){console.warn('[ESI poll vote]',err.code||err.message||err);toast('Your vote could not be saved. Please try again.','orange');}
 }
 async function toggleMultiplePollChoice(notifId,optIdx){
@@ -1055,7 +1055,7 @@ async function toggleMultiplePollChoice(notifId,optIdx){
       if(!next.length)return null;
       return {opts:next,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId};
     },undefined,false);
-    if(!result.committed)toast('Your poll selection could not be updated. Please try again.','orange');
+    if(!result.committed)toast('Your poll selection could not be updated. Please try again.','orange');else{it.poll=it.poll||{};it.poll.votes=it.poll.votes||{};if(result.snapshot.exists())it.poll.votes[uid]=result.snapshot.val();else delete it.poll.votes[uid];}
   }catch(err){console.warn('[ESI multi poll vote]',err.code||err.message||err);toast('Your poll selection could not be saved. Please try again.','orange');}
   renderFeed();
 }
@@ -1066,7 +1066,7 @@ async function answerQuiz(notifId,optIdx){
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/quiz/votes/${uid}`);
-    const result=await ref.transaction(current=>current===null?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}:undefined,undefined,false);
+    const quiz=effectivePostData(it).quiz||{},revision=Number(quiz.revision)||0;const result=await ref.transaction(current=>!current||Number(current.revision||0)!==revision?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId,revision}:undefined,undefined,false);
     if(!result.committed)toast('Your quiz answer has already been submitted.','orange');
   }catch(err){console.warn('[ESI quiz answer]',err.code||err.message||err);toast('Your answer could not be saved. Please try again.','orange');}
 }
@@ -1224,9 +1224,40 @@ function canEditOwnMessage(it){return !!(it&&it.uid&&myUid()===it.uid);}
 function editEsc(v){return esc(v==null?'':String(v));}
 function editField(label,id,value,area=false){return '<div class="field"><label>'+editEsc(label)+'</label>'+(area?'<textarea id="'+id+'">'+editEsc(value)+'</textarea>':'<input id="'+id+'" type="text" value="'+editEsc(value)+'">')+'</div>';}
 function editFormMessage(message){const el=$('editValidationMessage');if(!el)return;el.textContent=message||'';el.style.display=message?'block':'none';}
-function editCorrectControl(index,correct){return '<label class="edit-correct-wrap"><span>Answer key</span><select class="edit-correct-select" aria-label="Is option '+(index+1)+' the correct answer?"><option value="wrong" '+(correct?'':'selected')+'>Not correct</option><option value="correct" '+(correct?'selected':'')+'>✓ Correct answer</option></select></label>';}
-function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field edit-options-field"><label>Options</label>'+(quiz?'<p class="edit-help">Choose “Correct answer” on exactly one option.</p>':'')+'<div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row edit-option-row" data-edit-row><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'" aria-label="Option '+(i+1)+' text">'+(quiz?editCorrectControl(i,i===Number(correctIndex)):'')+'<button type="button" class="opt-remove" aria-label="Remove option '+(i+1)+'" onclick="this.parentElement.remove();editFormMessage(\'\')">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
-function addEditOption(){const wrap=$('editOptionsContainer');if(!wrap)return;if(wrap.children.length>=6){editFormMessage('A poll or quiz can have at most 6 options.');return;}const index=wrap.children.length,row=document.createElement('div');row.className='poll-opt-row edit-option-row';row.setAttribute('data-edit-row','');const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(index+1);input.setAttribute('aria-label','Option '+(index+1)+' text');row.appendChild(input);if(editingNotificationType==='quiz'){const holder=document.createElement('label');holder.className='edit-correct-wrap';const label=document.createElement('span');label.textContent='Answer key';const sel=document.createElement('select');sel.className='edit-correct-select';sel.setAttribute('aria-label','Is option '+(index+1)+' the correct answer?');sel.innerHTML='<option value="wrong" selected>Not correct</option><option value="correct">✓ Correct answer</option>';holder.append(label,sel);row.appendChild(holder);}const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.setAttribute('aria-label','Remove option '+(index+1));rm.textContent='✕';rm.onclick=()=>{row.remove();editFormMessage('');};row.appendChild(rm);wrap.appendChild(row);editFormMessage('');}
+function editCorrectControl(index,correct){return '<label class="edit-correct-wrap"><input class="edit-correct-radio" type="radio" name="editCorrectAnswer" value="'+index+'" '+(correct?'checked':'')+'><span>Correct answer</span></label>';}
+function editOptionsMarkup(options,quiz,correctIndex){return '<div class="field edit-options-field"><label>Options</label>'+(quiz?'<p class="edit-help">Select one radio button to mark the correct answer. Use ↑ and ↓ to reorder options; the answer selection moves with its option.</p>':'<p class="edit-help">Add, remove, and reorder poll options.</p>')+'<div id="editOptionsContainer">'+(options||[]).map((v,i)=>'<div class="poll-opt-row edit-option-row" data-edit-row><span class="edit-option-index">'+(i+1)+'</span><input class="edit-option-input" type="text" value="'+editEsc(v)+'" placeholder="Option '+(i+1)+'" aria-label="Option '+(i+1)+' text">'+(quiz?editCorrectControl(i,i===Number(correctIndex)):'')+'<button type="button" class="opt-move" aria-label="Move option '+(i+1)+' up" onclick="moveEditOption(this,-1)">↑</button><button type="button" class="opt-move" aria-label="Move option '+(i+1)+' down" onclick="moveEditOption(this,1)">↓</button><button type="button" class="opt-remove" aria-label="Remove option '+(i+1)+'" onclick="removeEditOption(this)">✕</button></div>').join('')+'</div><button type="button" class="small-btn" onclick="addEditOption()">+ Add option</button></div>';}
+function refreshEditOptionRows(){
+ const wrap=$('editOptionsContainer');if(!wrap)return;
+ Array.from(wrap.querySelectorAll('[data-edit-row]')).forEach((row,i)=>{
+  const n=i+1,b=row.querySelector('.edit-option-index'),input=row.querySelector('.edit-option-input'),radio=row.querySelector('.edit-correct-radio');
+  if(b)b.textContent=n;if(input){input.placeholder='Option '+n;input.setAttribute('aria-label','Option '+n+' text');}
+  if(radio){radio.value=String(i);radio.setAttribute('aria-label','Mark option '+n+' as correct');}
+  const moves=row.querySelectorAll('.opt-move');if(moves[0]){moves[0].disabled=i===0;moves[0].setAttribute('aria-label','Move option '+n+' up');}if(moves[1]){moves[1].disabled=i===wrap.children.length-1;moves[1].setAttribute('aria-label','Move option '+n+' down');}
+ });
+}
+function removeEditOption(button){
+ const wrap=$('editOptionsContainer'),row=button&&button.closest('[data-edit-row]');if(!wrap||!row)return;
+ const wasCorrect=!!row.querySelector('.edit-correct-radio:checked');row.remove();
+ if(wasCorrect&&editingNotificationType==='quiz'){const first=wrap.querySelector('.edit-correct-radio');if(first)first.checked=true;}
+ refreshEditOptionRows();editFormMessage('');
+}
+function moveEditOption(button,direction){
+ const wrap=$('editOptionsContainer'),row=button&&button.closest('[data-edit-row]');if(!wrap||!row)return;
+ const rows=Array.from(wrap.querySelectorAll('[data-edit-row]')),next=rows[rows.indexOf(row)+direction];if(!next)return;
+ if(direction<0)wrap.insertBefore(row,next);else wrap.insertBefore(next,row);
+ refreshEditOptionRows();editFormMessage('');
+}
+function addEditOption(){
+ const wrap=$('editOptionsContainer');if(!wrap)return;if(wrap.children.length>=6){editFormMessage('A poll or quiz can have at most 6 options.');return;}
+ const i=wrap.children.length,row=document.createElement('div');row.className='poll-opt-row edit-option-row';row.setAttribute('data-edit-row','');
+ const badge=document.createElement('span');badge.className='edit-option-index';badge.textContent=String(i+1);row.appendChild(badge);
+ const input=document.createElement('input');input.type='text';input.className='edit-option-input';input.placeholder='Option '+(i+1);input.setAttribute('aria-label','Option '+(i+1)+' text');row.appendChild(input);
+ if(editingNotificationType==='quiz'){const holder=document.createElement('label');holder.className='edit-correct-wrap';const radio=document.createElement('input');radio.type='radio';radio.name='editCorrectAnswer';radio.className='edit-correct-radio';radio.value=String(i);const label=document.createElement('span');label.textContent='Correct answer';holder.append(radio,label);row.appendChild(holder);}
+ const up=document.createElement('button');up.type='button';up.className='opt-move';up.textContent='↑';up.onclick=()=>moveEditOption(up,-1);row.appendChild(up);
+ const down=document.createElement('button');down.type='button';down.className='opt-move';down.textContent='↓';down.onclick=()=>moveEditOption(down,1);row.appendChild(down);
+ const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.textContent='✕';rm.onclick=()=>removeEditOption(rm);row.appendChild(rm);
+ wrap.appendChild(row);refreshEditOptionRows();editFormMessage('');
+}
 async function openEditModal(id){try{await getUid();}catch(error){console.warn('[ESI edit auth]',error);return;}const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label class="edit-multiple-wrap"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
 function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}editingOwnMessage=false;editingNotificationType='message';}
 async function saveEditedNotification(){
@@ -1253,11 +1284,11 @@ async function saveEditedNotification(){
         if(own)overlay.poll=data;
         else{payload['poll/question']=question;payload['poll/options']=options;payload['poll/allowMultiple']=data.allowMultiple;}
       }else{
-        const correctRows=rows.filter(row=>row.querySelector('.edit-correct-select')&&row.querySelector('.edit-correct-select').value==='correct');
+        const correctRows=rows.filter(row=>row.querySelector('.edit-correct-radio')&&row.querySelector('.edit-correct-radio').checked);
         if(correctRows.length!==1){editFormMessage('Choose exactly one option as the correct answer.');return;}
         const correctIndex=rows.indexOf(correctRows[0]),explanation=$('editExplanation').value.trim();
         if(!explanation){editFormMessage('Add an explanation for the correct answer.');return;}
-        const data={question,options,correctIndex,explanation};
+        const currentQuiz=effectivePostData(it).quiz||{};const data={question,options,correctIndex,explanation,revision:(Number(currentQuiz.revision)||0)+1};
         if(own)overlay.quiz=data;
         else{payload['quiz/question']=question;payload['quiz/options']=options;payload['quiz/correctIndex']=correctIndex;payload['quiz/explanation']=explanation;}
       }
@@ -1302,7 +1333,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     else if(action==='poll-select') toggleMultiplePollChoice(id,parseInt(target.dataset.opt,10));
     else if(action==='quiz-ans') {
       const it = cache[id];
-      if (it && it.quiz && it.quiz.votes && it.quiz.votes[myUid()] !== undefined) {
+      if (it && it.quiz && it.quiz.votes && it.quiz.votes[myUid()] !== undefined && Number(it.quiz.votes[myUid()].revision||0)===(Number(effectivePostData(it).quiz&&effectivePostData(it).quiz.revision)||0)) {
         toast('Your answer is final and cannot be changed!', 'orange');
         return;
       }
