@@ -70,41 +70,7 @@
     if(meta)meta.content=value==='light'?'#f8fafd':'#071426';
     try { localStorage.setItem(ESI_THEME_KEY, value); } catch (_) {}
     const control=document.getElementById('esiGlobalThemeToggle');
-    if(/(?:^|\/)notification\.html$/.test(path)){
-      // Hard block: the notification destination never owns a bell control.
-      const bellSelector='#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,.notification-bell,.floating-notification-bell,[data-notification-bell],[aria-label*="notification" i],[title*="notification" i]';
-      const sweep=()=>{
-        document.querySelectorAll(bellSelector).forEach(el=>el.remove());
-        document.querySelectorAll('button,a').forEach(el=>{
-          const glyph=(el.textContent||'').replace(/\s+/g,'').trim();
-          const label=((el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+String(el.className||'')+' '+el.id).toLowerCase();
-          if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph))el.remove();
-        });
-      };
-      if(!document.getElementById('esiNotificationPageNoBellCSS')){
-        const style=document.createElement('style');style.id='esiNotificationPageNoBellCSS';
-        style.textContent=bellSelector+'{display:none!important;visibility:hidden!important;pointer-events:none!important}';
-        (document.head||document.documentElement).appendChild(style);
-      }
-      sweep();
-      if(!window.__esiNotificationPageNoBellObserver){
-        window.__esiNotificationPageNoBellObserver=new MutationObserver(records=>{
-          const inspect=node=>{
-            const el=node&&node.nodeType===1?node:node&&node.parentElement;
-            if(!el)return;
-            if(el.matches&&el.matches(bellSelector)){el.remove();return;}
-            if(el.querySelectorAll)el.querySelectorAll(bellSelector).forEach(item=>item.remove());
-            if(el.matches&&el.matches('button,a,[role="button"]')){
-              const glyph=(el.textContent||'').replace(/\s+/g,'').trim();
-              if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph))el.remove();
-            }
-          };
-          records.forEach(record=>{inspect(record.target);record.addedNodes.forEach(inspect);});
-        });
-        window.__esiNotificationPageNoBellObserver.observe(document.documentElement,{childList:true,subtree:true});
-      }
-      return;
-    }
+    if(/(?:^|\/)notification\.html$/i.test(path)) return;
     // Password reset is a standalone flow; keep its styling untouched.
     if(path.endsWith('/reset-password.html'))return;
     const isHome=(path==='/'||path.endsWith('/index.html'));
