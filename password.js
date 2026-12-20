@@ -1157,17 +1157,6 @@ document.addEventListener('DOMContentLoaded', ()=>{
 /* ============================================================
    COMPOSE & BASE64 IMAGE UPLOAD WORKAROUND
 ============================================================ */
-async function onFabClick(){
-  if(isAdminBanned())return;
-  try{
-    const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
-    communityOpen=modeSnap.val()===true;
-    updateAdminUI();
-  }catch(error){toast('Could not check group access. Please try again.','orange');return;}
-  if(communityOpen){openCompose();return;}
-  // Locked group: the plus is a password gate, never a shortcut to posting.
-  openAdminLogin();
-}
 function openCompose(){const modal=$('composeModal');if(modal)modal.classList.add('show');}
 function closeCompose(){const modal=$('composeModal');if(modal)modal.classList.remove('show');try{resetComposeForm();}catch(error){console.warn('[ESI compose reset]',error);}}
 function switchComposeTab(tab){
@@ -1509,14 +1498,11 @@ function recordFailedAdminAttempt(){
   }
   return false;
 }
-async function tryAdminLogin(){
-  const input=$('adminPwInput');
-  const pw=input?input.value:'';
-  await attemptAdminSignIn(pw,()=>{closeAdminLogin();openSettings();});
-}
 async function trySettingsAdminLogin(){
-  const pw = $('settingsAdminPw').value;
-  await attemptAdminSignIn(pw, closeSettings);
+  const input=$('settingsAdminPw');
+  await attemptAdminSignIn(input ? input.value : '', ()=>{
+    if(input) input.value='';
+  });
 }
 async function attemptAdminSignIn(pw, onSuccessClose){
   if(isAdminBanned())return;
@@ -1562,13 +1548,9 @@ auth.onAuthStateChanged(user=>{
   if(reallyAdmin!==isAdmin){isAdmin=reallyAdmin;updateAdminUI();renderFeed();}
   if(!reallyAdmin)sessionStorage.removeItem('notif_is_admin');
 });
-function openAdminLogin(){const modal=$('adminLoginModal');if(modal)modal.classList.add('show');}
-function closeAdminLogin(){const modal=$('adminLoginModal'),input=$('adminPwInput');if(modal)modal.classList.remove('show');if(input)input.value='';}
 function updateAdminUI(){
-  $('fab').style.display = isAdminBanned() ? 'none' : '';
-  $('fabIcon').textContent = '＋';
-  $('fabLock').classList.toggle('show', !communityOpen);
   refreshSettingsAdminSection();
+  if(typeof window.ESI_UPDATE_ROOM_COMPOSER==='function')window.ESI_UPDATE_ROOM_COMPOSER();
 }
 async function setCommunityMode(enabled){
   if(!isAdmin){toast('Only an authenticated ESI admin can change community access.','orange');refreshSettingsAdminSection();return;}
@@ -1593,10 +1575,10 @@ async function refreshSettingsAdminSection(){
   const el=$('settingsAdminArea');
   if(!el)return;
   if(!isAdmin){
-    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><button class="admin-control admin-full" onclick="closeSettings();openAdminLogin()"><strong>Unlock Admin Dashboard</strong><span>Sign in with the ESI administrator account to publish announcements.</span></button>';
+    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password" onkeydown="if(event.key===\'Enter\')trySettingsAdminLogin()"></div><button class="admin-control admin-full" onclick="trySettingsAdminLogin()"><strong>Unlock Admin Controls</strong><span>Only the ESI administrator can manage group access and announcements.</span></button><p class="admin-hint">Admin access locks again when this page is refreshed.</p>';
     return;
   }
-  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Open Group</strong><br><small>Members can send messages, photos, polls and quizzes. This setting stays saved after refresh.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
+  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Administrator unlocked on this device</strong><span>Group access is shared with everyone and is not reset by refreshing.</span></div></div><div class="settings-row"><span><strong>Open Group</strong><br><small>When off, only authenticated admins can send. Members cannot post or reply. This setting is saved for everyone.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Lock Admin Controls</strong><span>End admin access on this device without changing the group setting.</span></button></div>';
 }
 function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');}
 function closeSettings(){$('settingsModal').classList.remove('show');}
