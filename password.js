@@ -1071,7 +1071,7 @@ async function deleteNotif(id){
   const btn = document.querySelector('[data-action="delete"][data-id="'+CSS.escape(String(id))+'"]');
   if(btn){ btn.disabled = true; btn.textContent = 'Deleting…'; }
   try{
-    if(!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL){
+    if(!auth.currentUser || String(auth.currentUser.email||'').toLowerCase() !== String(ADMIN_EMAIL).toLowerCase()){
       throw new Error('Your Firebase admin session has expired. Sign in again and retry.');
     }
     await auth.currentUser.getIdToken(true);
@@ -1666,11 +1666,8 @@ async function init(){
   updateAdminUI();
   setupObserver();
 
-  // Load shared deletion tombstones before restoring local cache or subscribing.
-  // This prevents deleted broadcasts from briefly reappearing on a cold refresh.
-  try{
-    // Firebase notification records remain the source of truth for deletions.
-  }catch(error){ console.warn('[ESI deletion state]',error.code||error.message); }
+  // Firebase notification records are the source of truth. No separate
+  // deletion-marker write or extra Realtime Database rule is needed.
 
   // Restore the last Firebase snapshot immediately so previously loaded
   // messages/images remain visible if the device is offline or Firebase reconnects.
