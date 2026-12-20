@@ -177,6 +177,12 @@ const changedHtml = [];
     '',
     'prevent Multiplayer clear from syncing Single Player flags'
   );
+  core = mustReplaceText(
+    core,
+    "            if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){\n                await window.ESIAccount.syncSinglePlayerData().catch(syncError=>\n                    console.warn('[Multiplayer] account sync deferred',syncError)\n                );\n            }\n",
+    '',
+    'prevent Multiplayer flag restore from syncing Single Player flags'
+  );
   if (core.includes("const FLAG_KEY='elite_flagged_v55'") ||
       core.includes("singlePlayer/elite_flagged_v55") ||
       core.includes('syncSinglePlayerData()')) {
