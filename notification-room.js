@@ -9,7 +9,9 @@ function boot(){
   const css = `
     body{padding-bottom:calc(94px + env(safe-area-inset-bottom))!important}
     #esiRoomComposer{position:fixed;z-index:170;left:0;right:0;bottom:0;padding:9px 12px calc(9px + env(safe-area-inset-bottom));background:var(--card-solid);border-top:1px solid var(--border);display:flex;flex-direction:column;gap:7px;box-shadow:0 -5px 22px rgba(0,0,0,.18)}
-    #esiRoomTyping{font-size:10px;color:var(--muted);min-height:14px;padding-left:4px}
+    #esiRoomTyping{display:block;max-width:760px;width:100%;margin:0 auto;padding:2px 8px;min-height:0;font-size:11px;line-height:18px;font-weight:600;letter-spacing:.1px;color:var(--blue-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #esiRoomTyping:not(:empty)::after{content:' •••';display:inline-block;letter-spacing:2px;animation:esiTypingPulse 1s ease-in-out infinite}
+    @keyframes esiTypingPulse{0%,100%{opacity:.35}50%{opacity:1}}
     #esiRoomReply{display:none;align-items:center;gap:8px;padding:7px 10px;border-left:3px solid var(--orange);background:var(--card2);border-radius:8px;font-size:11px;color:var(--muted)}
     #esiRoomReply.show{display:flex}
     #esiRoomReplyText{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -77,12 +79,12 @@ function boot(){
     </div>
     <div id="esiRoomComposerRow">
       <button id="esiRoomAttach" type="button" aria-label="Open images, polls and quizzes" aria-expanded="false">📎</button>
-      <textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder="Message the community…"></textarea>
+      <textarea id="esiRoomText" rows="1" aria-label="Write a message" placeholder=""></textarea>
       <button id="esiRoomSend" type="button" aria-label="Send message">➤</button>
     </div>`;
   document.body.appendChild(composer);
 
-  let replyTarget=null,typingTimer=null,typingRef=null;
+  let replyTarget=null,typingTimer=null,typingRef=null,typingWatchRef=null,typingWatchCb=null,typingExpiryTimer=null;
   const replyBox=$('esiRoomReply');
   const replyText=$('esiRoomReplyText');
   const input=$('esiRoomText');
@@ -139,7 +141,7 @@ function boot(){
     input.disabled=!allowed;
     sendBtn.disabled=!allowed;
     attachBtn.disabled=!allowed;
-    input.placeholder=allowed?'Message the community…':(communityOpen?'Message the community…':'Only admins can message — group is locked');
+    input.placeholder='';
     if(typeof window.ESI_ROOM_STATE_CHANGED==='function')window.ESI_ROOM_STATE_CHANGED(allowed,communityOpen===true);
   }
   window.ESI_UPDATE_ROOM_COMPOSER=updateComposer;
@@ -216,20 +218,48 @@ function boot(){
   });
   function stopTyping(){
     if(typingTimer){clearTimeout(typingTimer);typingTimer=null;}
-    if(typingRef){typingRef.remove().catch(err=>console.warn('[ESI typing cleanup]',err.code,err.message));}
+    const ref=typingRef;typingRef=null;
+    if(ref)ref.remove().catch(err=>console.warn('[ESI typing cleanup]',err.code,err.message));
+  }
+  function canShowTyping(){
+    return communityOpen===true || (typeof isCurrentEsiAdmin==='function'&&isCurrentEsiAdmin());
+  }
+  function showTyping(snapshot){
+    if(!canShowTyping()){$('esiRoomTyping').textContent='';return;}
+    const now=Date.now(),selfUid=(window.auth&&window.auth.currentUser&&window.auth.currentUser.uid)||'',names=[];
+    let nextExpiry=6000;
+    snapshot.forEach(child=>{
+      const v=child.val()||{},uid=String(v.uid||child.key||''),name=String(v.name||'').trim(),age=now-Number(v.at||0);
+      if(uid!==selfUid&&name&&Number.isFinite(age)&&age>=0&&age<5500){names.push(name);nextExpiry=Math.min(nextExpiry,5500-age);}
+    });
+    const unique=[...new Set(names)].slice(0,5);
+    let label='';
+    if(unique.length===1)label=unique[0]+' is typing';
+    else if(unique.length===2)label=unique[0]+' and '+unique[1]+' are typing';
+    else if(unique.length>2)label=unique.slice(0,2).join(', ')+' +'+(unique.length-2)+' others are typing';
+    $('esiRoomTyping').textContent=label;
+    if(typingExpiryTimer)clearTimeout(typingExpiryTimer);
+    if(label)typingExpiryTimer=setTimeout(()=>{
+      if(typingWatchRef&&typingWatchCb)typingWatchRef.once('value').then(showTyping).catch(()=>{$('esiRoomTyping').textContent='';});
+    },Math.max(250,Math.min(2500,nextExpiry+80)));
+  }
+  function attachTypingListener(){
+    if(!window.auth||!window.auth.currentUser||typeof db==='undefined')return;
+    if(typingWatchRef&&typingWatchCb)typingWatchRef.off('value',typingWatchCb);
+    typingWatchRef=db.ref('notificationSettings/typing');
+    typingWatchCb=showTyping;
+    typingWatchRef.on('value',typingWatchCb,err=>console.warn('[ESI typing listener]',err.code,err.message));
   }
   function startTyping(){
-    if(!canPost()||!window.auth||!auth.currentUser||!input.value.trim()){
-      stopTyping();
-      return;
-    }
-    const uid=auth.currentUser.uid;
-    typingRef=db.ref('notificationSettings/typing/'+uid);
-    typingRef.set({uid:uid,name:displayName||'Scholar',at:Date.now()})
+    const user=window.auth&&window.auth.currentUser;
+    if(!canPost()||!user||!input.value.trim()){stopTyping();return;}
+    const uid=user.uid,target=db.ref('notificationSettings/typing/'+uid);
+    typingRef=target;
+    target.set({uid,name:String(displayName||'Scholar').slice(0,60),at:firebase.database.ServerValue.TIMESTAMP})
       .catch(err=>console.warn('[ESI typing]',err.code,err.message));
-    typingRef.onDisconnect().remove().catch(err=>console.warn('[ESI typing disconnect]',err.code,err.message));
+    target.onDisconnect().remove().catch(err=>console.warn('[ESI typing disconnect]',err.code,err.message));
     if(typingTimer)clearTimeout(typingTimer);
-    typingTimer=setTimeout(stopTyping,3500);
+    typingTimer=setTimeout(stopTyping,4200);
   }
   input.addEventListener('input',()=>{
     input.style.height='44px';
@@ -238,29 +268,32 @@ function boot(){
   });
   input.addEventListener('blur',stopTyping);
 
-  function showTyping(snapshot){
-    const now=Date.now(),selfUid=(auth.currentUser&&auth.currentUser.uid)||'',names=[];
-    snapshot.forEach(child=>{
-      const v=child.val()||{};
-      const age=now-Number(v.at||0);
-      if(child.key!==selfUid&&v.name&&age>=0&&age<6000)names.push(String(v.name).trim());
-    });
-    const unique=[...new Set(names)].filter(Boolean);
-    let label='';
-    if(unique.length===1)label=unique[0]+' is typing…';
-    else if(unique.length===2)label=unique[0]+' and '+unique[1]+' are typing…';
-    else if(unique.length>2)label=unique.slice(0,2).join(', ')+' +'+(unique.length-2)+' are typing…';
-    $('esiRoomTyping').textContent=label;
+  function communityStateListener(snap){
+    communityOpen=snap.val()===true;
+    updateComposer();
+    if(!canShowTyping())$('esiRoomTyping').textContent='';
+    else if(typingWatchRef)typingWatchRef.once('value').then(showTyping).catch(()=>{});
   }
-  if(typeof db!=='undefined'){
-    db.ref('notificationSettings/typing').on('value',showTyping,err=>console.warn('[ESI typing listener]',err.code));
-    db.ref('notificationSettings/communityOpen').on('value',snap=>{
-      communityOpen=snap.val()===true;
+  function attachCommunityListener(){
+    if(typeof db==='undefined'||!window.auth||!window.auth.currentUser)return;
+    const ref=db.ref('notificationSettings/communityOpen');
+    ref.off('value',communityStateListener);
+    ref.on('value',communityStateListener,err=>console.warn('[ESI group state]',err.code,err.message));
+  }
+  if(window.auth){
+    window.auth.onAuthStateChanged(user=>{
+      if(!user){
+        stopTyping();
+        if(typingWatchRef&&typingWatchCb)typingWatchRef.off('value',typingWatchCb);
+        typingWatchRef=null;typingWatchCb=null;$('esiRoomTyping').textContent='';
+        return;
+      }
+      attachCommunityListener();
+      attachTypingListener();
       updateComposer();
-    },err=>console.warn('[ESI group state]',err.code));
-  }
-  if(window.auth)auth.onAuthStateChanged(updateComposer);
-  updateComposer();
+      if(input.value.trim()&&document.activeElement===input)startTyping();
+    });
+  }else console.warn('[ESI typing] Firebase Auth is not available.');
 
   let sx=0,sy=0,sc=null;
   const feed=$('feedList');
@@ -324,8 +357,10 @@ function boot(){
     addQuotes();
   }
 
+  window.addEventListener('pagehide',()=>{try{stopTyping();}catch(_){} });
   window.addEventListener('beforeunload',()=>{
     try{stopTyping();}catch(_){}
+    try{if(typingWatchRef&&typingWatchCb)typingWatchRef.off('value',typingWatchCb);}catch(_){}
   });
 }
 
