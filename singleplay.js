@@ -3486,6 +3486,8 @@ function draw(){
     }else{ex.style.display='none';}
     let isLast=i===Q.length-1;
     $('nextBtn').style.display=isLast?'none':'inline-flex';
+    // Spark mode advances one question at a time; make its action explicit.
+    $('nextBtn').textContent=mode==='spak'?'Skip ⏭':'Next ⏭';
     $('submitBtn').style.display=isLast?'inline-flex':'none';
     calculateEngineTelemetry();updPal();
 }
