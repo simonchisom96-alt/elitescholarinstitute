@@ -191,13 +191,15 @@ async function getCachedNotificationImageUrl(url){
 }
 
 async function hydrateNotificationImages(){
-  const images = Array.from(document.querySelectorAll('img[data-notification-image-url]'));
+  // Only process images added by a newly rendered/updated card.
+  const images = Array.from(document.querySelectorAll('img[data-notification-image-url]:not([data-image-hydration-checked])'));
   if(!images.length) return;
   await Promise.all(images.map(async img=>{
     const source = img.dataset.notificationImageUrl;
+    img.dataset.imageHydrationChecked='1';
     if(!source) return;
     const cachedUrl = await getCachedNotificationImageUrl(source);
-    if(cachedUrl) img.src = cachedUrl;
+    if(cachedUrl && img.isConnected) img.src = cachedUrl;
   }));
 }
 
@@ -731,47 +733,74 @@ function renderFeed(){
     return (b.timestamp||0)-(a.timestamp||0);
   });
 
-  const listEl = $('feedList');
-  // Snapshot whatever's mid-interaction BEFORE tearing the list down — a view/reaction/vote
-  // from someone else, anywhere in the feed, triggers this same rebuild, and without this
-  // an open reaction picker or a focused input would just get wiped.
-  const active = document.activeElement;
-  let restoreInput = null;
-  if(active && active.tagName==='INPUT' && active.id && active.id.startsWith('respInput-')){
-    restoreInput = { id: active.id, value: active.value, selStart: active.selectionStart, selEnd: active.selectionEnd };
+  const listEl=$('feedList');
+  const emptyState=$('emptyState');
+  if(!items.length){
+    if(listEl.children.length){
+      if(observer)Array.from(listEl.children).forEach(node=>observer.unobserve(node));
+      listEl.replaceChildren();
+    }
+    emptyState.style.display='block';
+    $('emptyMsg').textContent=(q||activeTab!=='all')?'Nothing matches this filter':'No notifications yet';
+    return;
   }
-  const openPicker = document.querySelector('.emoji-picker.show');
-  const restorePickerId = openPicker ? openPicker.id : null;
-  const prevScrollTop = listEl.scrollTop;
+  emptyState.style.display='none';
 
-  if(items.length===0){
-    listEl.innerHTML='';
-    $('emptyState').style.display='block';
-    $('emptyMsg').textContent = (q || activeTab!=='all') ? 'Nothing matches this filter' : 'No notifications yet';
-  } else {
-    $('emptyState').style.display='none';
-    listEl.innerHTML = items.map(renderCard).join('');
-  }
+  // Keep unchanged notification cards alive. Firebase sends a full feed snapshot
+  // for a single reaction, view, vote, edit or response; rebuilding every card
+  // made unrelated controls lag and interrupted active interactions.
+  const active=document.activeElement;
+  const restoreInput=active&&active.tagName==='INPUT'&&active.id&&active.id.startsWith('respInput-')
+    ? {id:active.id,value:active.value,start:active.selectionStart,end:active.selectionEnd}:null;
+  const openPicker=document.querySelector('.emoji-picker.show');
+  const restorePickerId=openPicker?openPicker.id:null;
+  const renderState=[!!communityOpen,!!isAdmin,!!isCurrentEsiAdmin()];
+  const existing=new Map(Array.from(listEl.children).map(node=>[String(node.dataset.cardId||''),node]));
+  const wanted=new Set(items.map(it=>String(it.id)));
+
+  existing.forEach((node,id)=>{
+    if(!wanted.has(id)){
+      if(observer)observer.unobserve(node);
+      node.remove();
+    }
+  });
+
+  items.forEach((it,index)=>{
+    const id=String(it.id);
+    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),renderState]);
+    let card=existing.get(id);
+    if(!card||card.dataset.renderKey!==signature){
+      const template=document.createElement('template');
+      template.innerHTML=renderCard(it).trim();
+      const fresh=template.content.firstElementChild;
+      if(!fresh)return;
+      fresh.dataset.renderKey=signature;
+      if(card){
+        if(observer)observer.unobserve(card);
+        card.replaceWith(fresh);
+      }else{
+        card=fresh;
+      }
+      card=fresh;
+      if(observer)observer.observe(card);
+      existing.set(id,card);
+    }
+    const current=listEl.children[index];
+    if(current!==card)listEl.insertBefore(card,current||null);
+  });
 
   if(restoreInput){
-    const el = $(restoreInput.id);
-    if(el){
-      el.value = restoreInput.value;
-      el.focus();
-      try{ el.setSelectionRange(restoreInput.selStart, restoreInput.selEnd); }catch(e){}
+    const input=$(restoreInput.id);
+    if(input){
+      input.value=restoreInput.value;
+      try{input.focus();input.setSelectionRange(restoreInput.start,restoreInput.end);}catch(_){}
     }
   }
   if(restorePickerId){
-    const p = $(restorePickerId);
-    if(p) p.classList.add('show');
+    const picker=$(restorePickerId);
+    if(picker)picker.classList.add('show');
   }
-  listEl.scrollTop = prevScrollTop;
-  // Restore notification images from the local cache as soon as the cards exist.
   hydrateNotificationImages();
-  if(observer){
-    document.querySelectorAll('.notif-card.unread').forEach(el=>observer.observe(el));
-    document.querySelectorAll('.notif-card').forEach(el=>observer.observe(el));
-  }
 }
 
 function renderCard(it){
