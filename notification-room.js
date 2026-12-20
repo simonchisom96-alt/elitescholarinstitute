@@ -20,11 +20,11 @@ function boot(){
  const messageSection=$('composeSection-message');
  if(messageSection){
    const textField=$('composeText')&&$('composeText').closest('.field');
-   if(textField)textField.style.display='none';
+   if(textField)textField.style.display='block';
    const tab=document.querySelector('.compose-tab-btn[data-ct="message"]');
-   if(tab)tab.textContent='📎 PDF / Video';
+   if(tab)tab.textContent='💬 Message / 📎 PDF / Video';
    const submit=messageSection.querySelector('.btn-send');
-   if(submit)submit.textContent='Upload and Share Selected Files';
+   if(submit)submit.textContent='Send Message / Upload Files';
  }
  const title=document.querySelector('#composeModal .modal-head h2');
  if(title)title.textContent='＋ Share with the community';
