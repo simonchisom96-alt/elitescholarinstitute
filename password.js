@@ -299,7 +299,8 @@ function initIdentity(){
   changeTheme(savedTheme, false);
   $('themeSelector').value = savedTheme;
 
-  const savedFont = localStorage.getItem('notif_font') || '16px';
+  const rawSavedFont = localStorage.getItem('notif_font') || '1';
+  const savedFont = rawSavedFont === '11px' ? '0.9' : rawSavedFont === '20px' || rawSavedFont === '16px' || rawSavedFont === '33px' ? (rawSavedFont === '33px' ? '1.12' : '1') : rawSavedFont;
   changeFontSize(savedFont, false);
   $('fontSelector').value = savedFont;
 }
@@ -318,12 +319,27 @@ function updateDisplayName(val){
   toast('Display name updated', 'blue');
 }
 function changeTheme(color, save=true){
-  document.documentElement.style.setProperty('--accent-color', color);
+  const root=document.documentElement;
+  root.style.setProperty('--accent-color', color);
+  // Keep text readable on both bright and dark accent colours.
+  let hex=String(color||'').trim();
+  if(/^#[0-9a-f]{3}$/i.test(hex))hex='#'+hex.slice(1).split('').map(ch=>ch+ch).join('');
+  let luminance=0;
+  if(/^#[0-9a-f]{6}$/i.test(hex)){
+    const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2));
+    luminance=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+  }
+  root.style.setProperty('--accent-contrast',luminance>0.42?'#111827':'#ffffff');
   if(save) localStorage.setItem('notif_theme', color);
 }
 function changeFontSize(size, save=true){
-  document.body.style.fontSize = size;
-  if(save) localStorage.setItem('notif_font', size);
+  const legacy={'11px':'0.9','16px':'1','20px':'1','33px':'1.12'};
+  const scale=legacy[String(size)]||String(size);
+  const parsed=Math.min(1.2,Math.max(0.85,Number(scale)||1));
+  // CSS zoom scales the whole notification interface, including controls and cards,
+  // rather than changing only the body text while fixed-size elements stay unchanged.
+  document.documentElement.style.zoom=String(parsed);
+  if(save) localStorage.setItem('notif_font', String(parsed));
 }
 
 /* ============================================================
