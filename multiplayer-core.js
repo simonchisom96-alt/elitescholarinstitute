@@ -8560,7 +8560,6 @@ function startMultiplayerLeaderboardAutoSlide(){
         wrap.addEventListener('pointerup',resume);
         wrap.addEventListener('mouseenter',pause);
         wrap.addEventListener('mouseleave',resume);
-        wrap.addEventListener('wheel',pause,{passive:true});
     }
     wrap.style.overflowX='auto';
     wrap.style.webkitOverflowScrolling='touch';
