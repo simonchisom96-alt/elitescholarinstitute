@@ -33,6 +33,8 @@
   }
   function installESIThemeControl(){
     const path=location.pathname.toLowerCase();
+    // Password reset is a standalone flow; keep its styling untouched while still allowing the shared bell.
+    if(path.endsWith('/reset-password.html'))return;
     const isHome=(path==='/'||path.endsWith('/index.html'));
     const head=document.querySelector('.esi-app-head');
     const bell=head&&head.querySelector('.esi-notification-btn');
@@ -789,6 +791,7 @@
   }
   addEventListener('online',()=>{toast('Back Online','#16a34a');if(!window.__esiFloatingNotificationFeedStarted)setupFloatingNotificationBell();}); addEventListener('offline',()=>toast('You are offline','#dc2626')); addEventListener('storage',e=>{if(e.key==='notif_read_ids')updateFloatingNotificationBadge();});
   function normalizeESIPageHeader(){
+    if(location.pathname.toLowerCase().endsWith('/reset-password.html'))return;
     if(!document.getElementById('esiHeaderOrderCSS')){
       const style=document.createElement('style');style.id='esiHeaderOrderCSS';
       style.textContent='header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}header>.back-btn,header>.back-textbook-btn{order:0!important;margin-right:auto!important;margin-left:0!important;flex-shrink:0!important}header>.logo,header>.logo-box,header>.left{order:1!important;margin-left:auto!important;margin-right:0!important;display:flex!important;align-items:center!important;gap:10px!important}header>.header-right{order:0!important;margin-right:auto!important;display:flex!important;align-items:center!important;gap:8px!important}header>.logo img,header>.logo-box img,header>.left img{flex-shrink:0!important}';
@@ -825,6 +828,8 @@
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
     try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureFloatingNotificationBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
+    // Do not run install/theme/PWA setup over the standalone password-reset form.
+    if(location.pathname.toLowerCase().endsWith('/reset-password.html'))return;
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
