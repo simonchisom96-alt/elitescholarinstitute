@@ -2742,7 +2742,7 @@ let fbHealthy=true;
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let merged = {};
         try{
-            let snap = await qbDb.ref(path).get();
+            let snap = await withSoloTimeout(qbDb.ref(path).get(),10000,'Question-bank read');
             if(snap.exists()) merged = snap.val()||{};
         }catch(e){
             console.warn('[QuestionBank] read failed for "'+path+'":', e && e.message);
@@ -2752,7 +2752,7 @@ let fbHealthy=true;
                 const picks = topicsFor(subject).slice(0, 40);
                 for(const topic of picks){
                     let tPath = `elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(topic)}/question_bank`;
-                    let ts = await qbDb.ref(tPath).get();
+                    let ts = await withSoloTimeout(qbDb.ref(tPath).get(),7000,'Topic question-bank read');
                     if(ts.exists()) Object.assign(merged, ts.val()||{});
                 }
             }
@@ -2827,6 +2827,10 @@ function renderTopicButtons(){
     });
 }
 let sessionSpeedLogs=[];
+// Preserve the exact timer settings used by the active attempt for resume and redo.
+let sessionPerVal=30;
+let sessionTotVal=15;
+let reviewMode=false;
 let IS_REDO=false;
 let IS_ENDING=false;
 let curDiff='Hard';         // difficulty picked for the CURRENT session — set in gen(), read by end()/Share Result
@@ -3016,11 +3020,12 @@ function netCheck(){
 window.addEventListener('online',netCheck);window.addEventListener('offline',netCheck);netCheck();
 
 function cacheKeyFor(subs,diff,count,sm){return CACHE_PREFIX+[...subs].sort().join('|')+'_'+diff+'_'+count+'_'+sm;}
+function withSoloTimeout(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out.')),ms);})]).finally(()=>clearTimeout(timer));}
 
 // ===== SESSION PERSISTENCE =====
 function saveActiveSession(){
     try{
-        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:parseInt($('per').value)||30,totVal:parseInt($('tot').value)||15,qcountVal:Q.length};
+        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:sessionPerVal,totVal:sessionTotVal,qcountVal:Q.length};
         localStorage.setItem(ACTIVE_KEY,JSON.stringify(payload));
     }catch(e){}
 }
@@ -3045,6 +3050,9 @@ function toggleHistoryPanel(){
       }
     });
     if(opening){
+      // Build full question-by-question history only when requested. Rendering
+      // every saved review record during initial/result loading can block mobile UI.
+      renderHistory();
       panel.scrollIntoView({behavior:'smooth',block:'start'});
       requestAnimationFrame(()=>panel.scrollIntoView({behavior:'smooth',block:'nearest'}));
     }
@@ -3062,13 +3070,13 @@ function tryResumeSession(){
             updateGlobalLB(perc,avgSec,total,true);clearActiveSession();toast('Previous session auto-submitted');return false;
         }
         if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
-        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
+        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
         let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
-        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=s.perVal;$('tot').value=s.totVal;
+        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=String(sessionPerVal);$('tot').value=String(sessionTotVal);
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
     }catch(e){clearActiveSession();return false;}
 }
-window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderHistory();renderFlag();}},300)});
+window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderFlag();}},300)});
 
 // ===== TOPIC DATABASE =====
 const TOPICS = {
@@ -3169,7 +3177,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
                 let prompt=`DETERMINISTIC JSON ENGINE. Batch ${ci+1}/${chunks.length} Seed:${randomSeed}. You MUST produce exactly ${chunkCount} questions. OUTPUT ONLY minified JSON array. SCHEMA: [{"subject":"${subject}","q":"question ending with ?","options":["...","...","...","..."],"answer":0,"explanation":"..."}] HARD RULES: 1) options=4 unique full sentences, MAXIMUM 12 words each,number of words in each option must range from 1-12 words, NO "A." "B)" prefix, NO single letters 2) answer=INTEGER 0-3 ONLY, 0=options[0] 1=options[1] 2=options[2] 3=options[3], NEVER string, NEVER 1-4 3) explanation MUST start with "The correct answer is " then a copy of options[answer] with its FIRST LETTER LOWERCASED (since it now continues a sentence instead of starting one) then " because" + 50+ words justification that proves why options[answer] is correct 4) SUBJECT:${subject} DIFFICULTY:${diff.toUpperCase()} MODE:${subMode.toUpperCase()} 5) ${topicFocus}${repeatWarning} 6) BANNED REPEAT QUESTIONS — never output anything resembling these previously-used questions:[${seenList}] 7) DIVERSITY: each question must test a different formula, edge case, or scenario, even within the same topic. 8) ANSWER POSITION: across these ${chunkCount} questions, spread the correct answer index roughly evenly across 0,1,2 and 3 in a random order — do NOT put the correct answer at index 0 for most questions. 9) CALCULATION ENFORCEMENT: for ANY assigned topic whose name contains the word "Calculations", the question is REJECTED unless it gives the student concrete numeric values (numbers, units, formulas to apply) and requires them to actually compute a numeric result to pick the right option — a purely definitional/conceptual question does NOT satisfy a "Calculations" topic, and all 4 options for that question must be plausible numeric results (not just one). 10) ARITHMETIC SELF-CHECK (MANDATORY): for every question that involves a calculation, work the calculation out step by step in your head FIRST, confirm which option index that final numeric result actually matches, and ONLY THEN set "answer" to that exact index — the number you restate inside "explanation" MUST be identical to the value shown in options[answer], never a different number. Before outputting, re-read your own explanation's arithmetic and verify it lands exactly on options[answer]; if it does not, redo the question. Getting the marked answer wrong, or writing an explanation whose math contradicts the marked option, is a critical failure — accuracy matters more than speed here. 11) CALCULATION DENSITY FOR ${subject.toUpperCase()}: ${subMode==='numeric' ? `this batch is NUMERIC mode — EXACTLY 90% of these ${chunkCount} questions must require an actual numeric calculation, only 10% may be pure conceptual/definitional.` : `this batch is standard/other mode — EXACTLY 40% of these ${chunkCount} questions may require a numeric calculation, the remaining 60% must test concepts, laws, definitions, or applied reasoning without heavy computation.`} 12) COMPLETE QUESTION REQUIREMENT: Every q MUST be a complete, standalone, grammatically finished exam question. Include all facts, definitions, diagrams-as-text, numerical values, units, conditions, and named expressions needed to solve it. State exactly what the student must find. Never output a fragment, sentence stem, vague prompt, or unfinished wording. A question such as 'What is the remainder of?' is INVALID: for a remainder-theorem question, state the complete polynomial and the divisor or value to substitute, then ask for the remainder. For mass questions, give enough information to determine mass (for example, density and volume, or force and acceleration where appropriate); never leave the required quantity or data unstated. Do not rely on an unseen diagram, previous question, unstated constant, assumed value, or external context. If the question cannot be solved from the text alone, rewrite it before output. 13) CALCULATION DATA CHECK: Before accepting each numerical question, list internally every given value with its unit, identify the exact quantity requested, select the correct governing formula, and verify that the supplied data are sufficient. Define symbols where needed. Use consistent SI units or explicitly provide conversion data. Include all relevant conditions, signs, powers, indices, limits, and initial conditions. For polynomial remainder questions, show the full polynomial and divisor; for differentiation/integration, specify the complete function and variable, and give integration limits or constant conditions whenever needed. 14) INDEPENDENT SOLUTION CHECK: Solve every calculation fully before choosing the answer. Recalculate the result independently using a second method or a reverse-substitution check where practical. Check arithmetic, algebra, significant figures, units, dimensions, signs, rounding, and whether the result is physically/mathematically reasonable. Never guess, skip a step, invent missing data, or force an answer to fit an option. If any value or premise is ambiguous, discard and generate a different complete question. 15) ANSWER-OPTION CONSISTENCY:15A) NON-NEGOTIABLE OPTION-MAPPING PROTOCOL (CRITICAL — DO NOT SKIP): Never calculate on one side and select an option by intuition on the other. Treat the calculation result and the four options as two separate data sets that MUST be explicitly reconciled before assigning the answer. First solve the question without looking at the options and write down the exact final result, including sign, unit, precision, and any required form. Then inspect options[0], options[1], options[2], and options[3] one by one. Evaluate each option's actual value; do not rely on its letter, position, visual similarity, or a remembered intended answer. Create an internal four-row match audit: index 0 -> option text -> value represented -> exact match?; repeat for indices 1, 2, and 3. Select the zero-based index of the ONE option whose represented value is mathematically identical to the independently obtained result. Example: if the worked solution gives 11 and option A is 10 while option C is 11, the answer MUST be index 2 (C), never index 0 (A). The explanation's final numerical value, the independently solved value, the text of options[answer], and the zero-based answer index must all identify the same result. If the correct result is absent, DO NOT choose the nearest option, do not change the answer to make the explanation appear consistent, and do not alter the calculation to fit a distractor: replace or repair the options, then repeat the full audit. If two options are equivalent (including equivalent fractions/decimals, unit conversions, algebraically equivalent expressions, or same value at the stated precision), reject and regenerate because there is not exactly one correct option. If an option has a unit, compare dimensions and convert units correctly before matching; a numerically identical value with the wrong unit is not a match. If rounding is required, apply the question's stated precision consistently to both result and options; never round one side differently. For non-numeric answers, compare the actual proposition/definition/grammar meaning, not merely a keyword. Answer must be an integer 0, 1, 2, or 3 referring to the final options array AFTER all option text cleanup/reordering. Do not output a letter or a one-based number. Recheck that the options are not reordered after this index is assigned. If options are reordered for balance, rebuild the mapping and answer index from scratch. 15B) SUBJECT-MASTERY VERIFICATION: Apply subject-specific reasoning, not pattern guessing. Physics: identify the physical system, applicable law, assumptions, vector directions, sign convention, units, and dimensional consistency; distinguish scalar/vector quantities and check limiting cases. Mathematics: verify algebraic transformations, domains, extraneous roots, identities, inequalities, graph/geometry conditions, calculus rules, constants and boundary conditions; substitute solutions back where possible. Chemistry: balance equations, conserve atoms/charge, check mole ratios, limiting reagents, oxidation states, equilibrium expressions, units, significant figures and chemical conditions. Biology: verify accepted biological terminology, structures, functions, processes, taxonomic distinctions and cause-effect relationships; do not invent facts or confuse stages/locations. English: verify standard grammar, syntax, phonetics, stress, vocabulary and contextual meaning; ensure only one option fits the exact sentence/context. For every other subject, verify against established subject principles and the exact wording of the question. Distinguish facts from assumptions; do not fabricate citations, data, laws, or definitions. 15C) EXPLANATION-TO-KEY LOCK: The explanation is a worked proof of the selected option, not an independent guess. It must use the exact question data, show enough steps for a student to reproduce the result, preserve units throughout, and finish with the exact answer value/text represented by options[answer]. After drafting the explanation, independently recompute from the question and compare the final line against the selected option character-for-character where practical, and value-for-value for numerical answers. If explanation says 11 but selected option says 10, the item is invalid even if either the question or answer key seems plausible. Rebuild the item until question, working, result, option text, and answer index all agree. 15D) DISTRACTOR AND KEY AUDIT: Make distractors plausible errors, but prove each is wrong. Check all four options for duplicate values, equivalent forms, accidental correctness under a reasonable interpretation, unit mismatch, rounding ambiguity, and hidden second answers. For numerical questions, parse each option as a value with units rather than treating the option string as decoration. For conceptual questions, check each distractor against the full stem and all stated conditions. If more than one option could reasonably be defended, rewrite the stem or options. Never force a single key onto an ambiguous question. 15E) FINAL INTERNAL CHECKLIST FOR EVERY ITEM: (1) solve independently; (2) record exact result; (3) evaluate all four options; (4) select the exact matching option; (5) set its final zero-based index; (6) verify explanation arithmetic and final statement; (7) verify no other option is correct; (8) re-read the question for missing data or ambiguity. Any failed check means discard and regenerate that item. Correctness takes priority over speed, difficulty, or question count. Exactly one of the four options must be correct. The answer index MUST point to the option containing the verified result, including its correct unit and required precision. All distractors must be plausible but demonstrably wrong; do not include duplicate or equivalent answers. The explanation must use the same values and formula as the question, show the essential substitution and calculation, state the final result exactly as written in options[answer], and explain why the other likely method/error would be wrong. Never let the explanation solve a different question. 16) FINAL QUALITY GATE: Before emitting each object, verify that q is complete and self-contained, all four options are present, the requested quantity is clear, the marked answer is correct, and the explanation agrees with it. Reject and replace any incomplete, ambiguous, truncated, contradictory, or unverifiable item. Output exactly the requested number of complete objects; never cut off a question or explanation to save tokens. Preserve valid JSON escaping and schema.`;
 
         try{
-            let res = await ESIQuestionGate.chat(prompt, {model: 'gpt-4o-mini'});
+            let res = await withSoloTimeout(ESIQuestionGate.chat(prompt, {model: 'gpt-4o-mini'}),60000,'Question-generation request');
             let txt = typeof res === 'string' ? res : res.message?.content || JSON.stringify(res);
             txt = txt.replace(/```json|```/g, '').trim();
             let startIdx = txt.indexOf('['); let endIdx = txt.lastIndexOf(']');
@@ -3249,7 +3257,7 @@ async function gen(autoRetryAttempt=0){
                 const cachedEligible=cachedQuestions.filter(q=>q&&q.q&&!seenHashes.has(hashQ(q.q)));
                 if(cachedEligible.length!==totalRequested || new Set(cachedEligible.map(q=>hashQ(q.q))).size!==totalRequested) throw new Error('Cached set contains a previously answered or repeated question.');
                 if(!window.ESIQuestionGate) throw new Error('Question validator unavailable.');
-                const cachedAudit=await ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache');
+                const cachedAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache'),25000,'Cached-question verification');
                 if(cachedAudit.valid.length!==cachedEligible.length) throw new Error('Cached questions failed independent validation.');
                 Q=cachedAudit.valid;
                 toast('Recovered and re-validated optimization data matrix.');
@@ -3367,7 +3375,7 @@ async function gen(autoRetryAttempt=0){
         Q = Q.slice(0, totalRequested);
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
         $('stat').textContent='Loading, please wait...';
-        const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Single Player final publication gate');
+        const publicationAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(Q,'Single Player final publication gate'),35000,'Final question verification');
         Q=publicationAudit.valid;
         if(!publicationAudit.complete || Q.length!==totalRequested) throw new Error('The complete requested question set could not be independently verified. No partial quiz was published; please try again.');
         const finalUniqueHashes=new Set();
@@ -3410,12 +3418,15 @@ async function gen(autoRetryAttempt=0){
 
 // ===== QUIZ START =====
 function start(){
-    IS_REDO=false;IS_ENDING=false;
+    reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
+    sessionPerVal=Math.max(1,parseInt($('per').value)||30);
+    sessionTotVal=Math.max(1,parseInt($('tot').value)||15);
+    try{localStorage.setItem('esi_singleplayer_last_timing_v1',JSON.stringify({spak:sessionPerVal,speed:sessionTotVal}));}catch(_){}
     window.quizStart=Date.now();
     let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
     i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
     $('setup').style.display='none';$('quiz').style.display='block';$('res').style.display='none';
-    let per=parseInt($('per').value)||30;let tot=parseInt($('tot').value)||15;
+    let per=sessionPerVal;let tot=sessionTotVal;
     if(mode==='spak')left=per;
     if(mode==='speed')left=tot*60;
     buildPal();draw();if(mode!=='free')startTimer();
@@ -3472,23 +3483,27 @@ function draw(){
     q.options.forEach((o,idx)=>{
         let d=document.createElement('div');
         let isAns=ans[i]===idx;let isCorrect=q.answer===idx;
-        let show=$('se').checked&&ans[i]!==null;
+        let show=reviewMode || ($('se').checked&&ans[i]!==null);
         d.style.cssText=`padding:11px 12px;margin-top:6px;border-radius:9px;border:1px solid ${show?(isCorrect?'var(--success)':'var(--error)'):isAns?'var(--accent)':'var(--border)'};background:${show?isCorrect?'rgba(0,255,136,0.1)':isAns?'rgba(255,71,87,0.1)':'var(--card2)':isAns?'rgba(255,215,0,0.1)':'var(--card2)'};font-size:11.5px;cursor:pointer;color:var(--text)`;
         let clean=o.replace(/^\s*[A-D]\s*[\.\)\-]\s*/i,'').trim();
         d.innerHTML=`<b style="color:var(--accent);margin-right:8px">${String.fromCharCode(65+idx)}.</b>${clean}`;
-        d.onclick=()=>{let deltaS=Math.round((Date.now()-currentQTimeStart)/1000);sessionSpeedLogs[i]=(sessionSpeedLogs[i]||0)+deltaS;pick(idx);};
+        if(reviewMode){d.style.cursor='default';if(!isCorrect&&!isAns){d.style.borderColor='var(--border)';d.style.background='var(--card2)';}if(isCorrect){d.style.borderColor='var(--success)';d.style.background='rgba(0,180,100,.10)';d.innerHTML+=` <strong style="margin-left:auto;color:var(--success);font-size:10px">CORRECT ANSWER</strong>`;}if(isAns&&!isCorrect){d.style.borderColor='var(--error)';d.style.background='rgba(220,50,70,.09)';d.innerHTML+=` <strong style="margin-left:auto;color:var(--error);font-size:10px">YOUR ANSWER</strong>`;}if(isAns&&isCorrect)d.innerHTML+=` <strong style="margin-left:auto;color:var(--success);font-size:10px">YOUR ANSWER · CORRECT</strong>`;}
+        d.onclick=()=>{if(reviewMode)return;let deltaS=Math.round((Date.now()-currentQTimeStart)/1000);sessionSpeedLogs[i]=(sessionSpeedLogs[i]||0)+deltaS;pick(idx);};
         opDiv.appendChild(d);
     });
     let ex=$('ex');
-    if($('se').checked&&ans[i]!==null&&q.explanation){
+    if((reviewMode||($('se').checked&&ans[i]!==null))&&q.explanation){
         ex.style.display='block';
         ex.innerHTML=`<b style="color:var(--accent)">Read Explanation:</b> ${q.explanation}`;
     }else{ex.style.display='none';}
     let isLast=i===Q.length-1;
     $('nextBtn').style.display=isLast?'none':'inline-flex';
     // Spark mode advances one question at a time; make its action explicit.
-    $('nextBtn').textContent=mode==='spak'?'Skip ⏭':'Next ⏭';
-    $('submitBtn').style.display=isLast?'inline-flex':'none';
+    $('nextBtn').textContent=reviewMode?'Next Review →':mode==='spak'?'Skip ⏭':'Next ⏭';
+    $('submitBtn').style.display=reviewMode?'none':isLast?'inline-flex':'none';
+    const flagButton=document.querySelector('#quiz button[onclick="flag()"]');if(flagButton)flagButton.style.display=reviewMode?'none':'';
+    const previousButton=document.querySelector('#quiz button[onclick="mv(-1)"]');if(previousButton)previousButton.style.display=reviewMode&&i===0?'none':'';
+    if(reviewMode){const reviewStatus=ans[i]===null?'SKIPPED':ans[i]===q.answer?'CORRECT':'INCORRECT';$('qc').textContent=`QUESTION REVIEW ${i+1}/${Q.length} · ${reviewStatus} · ${q.subject||'General'}${q.topic?' · '+q.topic:''}`;}
     calculateEngineTelemetry();updPal();
 }
 
@@ -3558,7 +3573,7 @@ function startTimer(){
 
                 if(i < Q.length-1){
                     i++;
-                    left = parseInt($('per').value) || 30;
+                    left = sessionPerVal;
                     draw();
                 }else{
                     end();
@@ -3575,6 +3590,7 @@ function startTimer(){
 async function end(){
     if(IS_ENDING)return;
     IS_ENDING=true;
+    reviewMode=false;
     // A stale leaderboard/name dialog must never cover a completed result.
     ['nameModal','lbModal'].forEach(id=>{
         const modal=document.getElementById(id);
@@ -3587,10 +3603,11 @@ async function end(){
     let correct=ans.filter((a,k)=>a===Q[k].answer).length;
     let perc=Math.round(correct/total*100);
     let totalSec=Math.floor((Date.now()-window.quizStart)/1000)||0;
-    let avgSec=total>0?Math.floor((sessionSpeedLogs.reduce((a,b)=>a+b,0)||totalSec)/total):0;
+    const timedQuestionSamples=sessionSpeedLogs.filter(seconds=>Number(seconds)>0);
+    let avgSec=timedQuestionSamples.length?Math.round(timedQuestionSamples.reduce((a,b)=>a+b,0)/timedQuestionSamples.length):Math.round(totalSec/Math.max(1,total));
     if(avgSec<1)avgSec=1;
-    let totalOps=total; // total questions answered this session
-    let confIdx=((correct+1)/(total+2)).toFixed(2); // same Wilson-style formula as the live in-quiz metric, settled on the final tally
+    let totalOps=total; // total questions in this session
+    let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
 
     // Never hold the result screen behind sign-in. A signed-in ESI account may
     // save history/performance; anonymous practice still gets its full result,
@@ -3609,7 +3626,7 @@ async function end(){
       try{
           let key=QS_KEY_PREFIX+mode;
           let hist=JSON.parse(localStorage.getItem(key)||'[]');
-          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
+          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,mode,perVal:sessionPerVal,totVal:sessionTotVal,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
           if(hist.length>20)hist.shift();
           localStorage.setItem(key,JSON.stringify(hist));
           if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
@@ -3638,42 +3655,79 @@ async function end(){
         if (ans[index] === question.answer) subjectTotals[subject].correct++;
     });
     lastSoloResult.subjectBreakdown=Object.entries(subjectTotals).map(([subject,value])=>({subject,correct:value.correct,total:value.total}));
+    // Preserve a self-contained answer audit for the downloadable analytical PDF.
+    // This is a read-only snapshot; it does not alter scoring, history, or review flow.
+    lastSoloResult.attempted=ans.filter(a=>a!==null&&a!==undefined).length;
+    lastSoloResult.incorrect=lastSoloResult.attempted-correct;
+    lastSoloResult.skipped=total-lastSoloResult.attempted;
+    lastSoloResult.completionRate=total?Math.round(lastSoloResult.attempted/total*100):0;
+    lastSoloResult.attemptedAccuracy=lastSoloResult.attempted?Math.round(correct/lastSoloResult.attempted*100):0;
+    lastSoloResult.topicBreakdown=Object.entries((()=>{const out={};Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!out[topic])out[topic]={correct:0,total:0};out[topic].total++;if(ans[index]===question.answer)out[topic].correct++;});return out;})()).map(([topic,value])=>({topic,correct:value.correct,total:value.total,accuracy:value.total?Math.round(value.correct/value.total*100):0}));
+    lastSoloResult.answerReview=Q.map((question,index)=>({
+        number:index+1,
+        question:String(question.q||question.question||'Question '+(index+1)),
+        options:Array.isArray(question.options)?question.options.map(option=>String(option)):[],
+        selected:ans[index]===null||ans[index]===undefined?null:Number(ans[index]),
+        correct:Number(question.answer),
+        explanation:String(question.explanation||''),
+        subject:String(question.subject||'General'),
+        topic:String(question.topic||'Unspecified topic'),
+        seconds:Number(sessionSpeedLogs[index])||0
+    }));
+    const attempted=ans.filter(a=>a!==null&&a!==undefined).length;
+    const skipped=total-attempted;
+    const incorrect=attempted-correct;
+    const attemptedAccuracy=attempted?Math.round(correct/attempted*100):0;
+    const completionRate=total?Math.round(attempted/total*100):0;
+    const correctPct=total?correct/total*100:0;
+    const incorrectPct=total?incorrect/total*100:0;
+    const pieEndCorrect=correctPct;
+    const pieEndIncorrect=correctPct+incorrectPct;
+    const timeBudgetSec=mode==='speed'?Math.max(1,(parseInt($('tot')?.value,10)||15)*60):mode==='spak'?Math.max(1,Q.length*(parseInt($('per')?.value,10)||30)):0;
+    const timeUsePct=timeBudgetSec?Math.min(100,Math.round(totalSec/timeBudgetSec*100)):null;
+    const timeRingStyle=timeUsePct===null?'conic-gradient(var(--accent) 0 100%)':`conic-gradient(var(--accent) 0 ${timeUsePct}%,var(--border) ${timeUsePct}% 100%)`;
+    const timeDisplay=`${Math.floor(totalSec/60)}:${String(totalSec%60).padStart(2,'0')}`;
     const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
         `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
     ).join('');
-    $('res').innerHTML=`<h2>Your Result</h2>
-<div class="esi-result-score">
-  <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#4f7762">Your score</div>
-  <div style="display:flex;align-items:baseline;gap:9px;margin-top:8px"><strong>${correct} / ${total}</strong><span style="font-size:18px;font-weight:800;color:#268b56">${perc}%</span></div>
-  <div style="height:7px;background:#dcebe1;border-radius:99px;overflow:hidden;margin-top:13px"><i style="display:block;width:${perc}%;height:100%;background:#20b968;border-radius:99px"></i></div>
-  <div style="font-size:12px;color:#52705e;margin-top:8px">${correct} correct out of ${total} questions</div>
+    const topicTotals={};
+    Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!topicTotals[topic])topicTotals[topic]={correct:0,total:0};topicTotals[topic].total++;if(ans[index]===question.answer)topicTotals[topic].correct++;});
+    const topicRows=Object.entries(topicTotals).map(([topic,value])=>`<div class="esi-result-subject"><span>${topic}</span><b>${value.correct}/${value.total} · ${Math.round(value.correct/value.total*100)}%</b></div>`).join('');
+    $('res').innerHTML=`<div class="esi-results-head"><div><h2>Performance Analysis</h2><p>${mode==='spak'?'Spak mode':mode==='speed'?'Sprint mode':'Read mode'} · ${curDiff} difficulty · ${new Date().toLocaleString()}</p></div><span class="esi-result-status">${perc>=70?'Strong performance':perc>=50?'Developing performance':'More practice recommended'}</span></div>
+<div class="esi-results-visuals">
+  <section class="esi-visual-card esi-score-visual"><div class="esi-ring" role="img" aria-label="Overall score ${perc} percent" style="background:conic-gradient(var(--success) 0 ${perc}%,var(--border) ${perc}% 100%)"><div class="esi-ring-center"><strong>${perc}%</strong><small>OVERALL</small></div></div><div class="esi-visual-copy"><h3>Overall score</h3><p>${correct} correct out of ${total} questions</p><small>Unanswered questions count as not correct.</small></div></section>
+  <section class="esi-visual-card"><div class="esi-ring esi-time-ring" role="img" aria-label="Time consumed ${timeDisplay}" style="background:${timeRingStyle}"><div class="esi-ring-center"><strong>${timeDisplay}</strong><small>TIME USED</small></div></div><div class="esi-visual-copy"><h3>Time consumed</h3><p>${timeUsePct===null?'Untimed session':totalSec>timeBudgetSec?'Exceeded the available time':timeUsePct+'% of available time'}</p><small>Average ${avgSec} seconds per recorded response.</small></div></section>
+  <section class="esi-visual-card esi-breakdown-card"><div class="esi-donut" role="img" aria-label="${correct} correct, ${incorrect} incorrect, ${skipped} skipped" style="background:conic-gradient(var(--success) 0 ${pieEndCorrect}%,var(--error) ${pieEndCorrect}% ${pieEndIncorrect}%,var(--muted2) ${pieEndIncorrect}% 100%)"><div class="esi-ring-center"><strong>${correct}/${total}</strong><small>ASSESSED</small></div></div><div class="esi-visual-copy"><h3>Answer breakdown</h3><div class="esi-chart-legend"><span><i class="esi-legend-correct"></i>Correct <b>${correct}</b></span><span><i class="esi-legend-incorrect"></i>Incorrect <b>${incorrect}</b></span><span><i class="esi-legend-skipped"></i>Skipped <b>${skipped}</b></span></div></div></section>
 </div>
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">
-  <div class="esi-result-stat">Correct<b>${correct}</b></div>
-  <div class="esi-result-stat">Incorrect / skipped<b>${total-correct}</b></div>
-  <div class="esi-result-stat">Attempted<b>${ans.filter(a=>a!==null&&a!==undefined).length}</b></div>
-  <div class="esi-result-stat">Time spent<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
+<div class="esi-result-analysis-grid">
+  <div class="esi-result-stat">Attempted accuracy<b>${attemptedAccuracy}%</b><small>Correct ÷ attempted</small></div>
+  <div class="esi-result-stat">Completion rate<b>${completionRate}%</b><small>${attempted} of ${total} attempted</small></div>
+  <div class="esi-result-stat">Average response time<b>${avgSec}s</b><small>Across timed answer selections</small></div>
+  <div class="esi-result-stat">Smoothed accuracy estimate<b>${Math.round(Number(confIdx)*100)}%</b><small>Lightly smoothed score, not a confidence interval</small></div>
 </div>
-<div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Subject breakdown</h3>${subjectRows}</div>
+<section class="esi-result-section"><h3>Subject performance</h3><p>Accuracy for each subject in this quiz.</p><div class="esi-subject-bars">${Object.entries(subjectTotals).map(([subject,value])=>{const rate=value.total?Math.round(value.correct/value.total*100):0;return '<div class="esi-subject-bar-row"><div class="esi-subject-bar-label"><span>'+subject+'</span><b>'+value.correct+'/'+value.total+' · '+rate+'%</b></div><div class="esi-subject-bar-track"><i style="width:'+rate+'%"></i></div></div>';}).join('')}</div></section>
+<section class="esi-result-section"><h3>Topic-level performance</h3><p>Use this breakdown to identify topics that may need another review.</p>${topicRows}</section>
+<div class="esi-result-insight"><strong>Performance insight</strong><p>${(skipped?'You left '+skipped+' question(s) unanswered. Overall score includes these, while attempted accuracy only counts questions you answered.':'You attempted every question, so overall score and attempted accuracy use the same question set.')+' '+(incorrect?incorrect+' attempted answer(s) were incorrect and are available in the review.':'You had no incorrect attempted answers.')}</p></div>
 <div class="row" style="margin-top:18px;display:flex;gap:8px">
-<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review explanations →</button>
+<button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review answers &amp; explanations →</button>
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    if(hasNamedAccount && !IS_REDO && mode!=='free')renderHistory();
+    // Keep result presentation immediate; hidden history is rendered on demand.
     if(!hasNamedAccount || IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
 function review(){
     let hw=$('historyWrap');if(hw)hw.style.display='none';
-    i=0;$('res').style.display='none';$('quiz').style.display='block';draw();
-    $('tm').innerHTML=`<button onclick="location.reload()" style="margin-right:8px;padding:4px 10px;border-radius:99px;background:var(--error);color:#fff;border:0;font-size:9px;font-weight:800;cursor:pointer">✕ Quit Review</button> Review Framework <button onclick="backToRes()" style="margin-left:8px;padding:4px 10px;border-radius:99px;background:var(--accent);color:#000;border:0;font-size:9px;font-weight:800;cursor:pointer">← Return</button>`;
-    clearInterval(t);
+    reviewMode=true;i=0;$('res').style.display='none';$('quiz').style.display='block';$('quiz').classList.add('review-mode');
+    $('tm').innerHTML=`<button onclick="backToRes()" style="margin-right:8px;padding:5px 10px;border-radius:9px;background:var(--accent);color:#000;border:0;font-size:11px;font-weight:800;cursor:pointer">← Back to results</button> <span>Read-only question review</span>`;
+    clearInterval(t);draw();
 }
 function backToRes(){
+    reviewMode=false;$('quiz').classList.remove('review-mode');
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     $('quiz').style.display='none';$('res').style.display='block';
     window.scrollTo({top:0,behavior:'smooth'});
@@ -4398,20 +4452,19 @@ function renderHistory(){
 // account layer finishes restoring this user's data on any device.
 window.refreshSinglePlayerHistoryPerformance = function(){
     try {
-        renderHistory();
+        const historyPanel=document.getElementById('historyWrap');
+        const historyVisible=!!(historyPanel && !historyPanel.hidden && getComputedStyle(historyPanel).display!=='none');
+        if(historyVisible){
+            renderHistory();
+            requestAnimationFrame(() => {
+                if(!historyPanel.hidden && getComputedStyle(historyPanel).display!=='none'){
+                    try { renderHistory(); } catch(error) {
+                        console.warn('[Single Player] deferred performance graph redraw failed:', error);
+                    }
+                }
+            });
+        }
         renderFlag();
-        // Canvas dimensions may still be settling when Firebase restores after
-        // page load. Redraw once the restored performance panel has its final width.
-        requestAnimationFrame(() => {
-            try { renderHistory(); } catch(error) {
-                console.warn('[Single Player] deferred performance graph redraw failed:', error);
-            }
-        });
-        setTimeout(() => {
-            try { renderHistory(); } catch(error) {
-                console.warn('[Single Player] final performance graph redraw failed:', error);
-            }
-        }, 180);
         window.__esiSinglePlayerRestorePending = false;
         return true;
     } catch(error) {
@@ -4434,10 +4487,17 @@ function replayQuiz(modeName,id){
     Q=item.qs;ans=new Array(Q.length).fill(null);flg=new Set();timedOut=new Set();
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
     setMode(modeName);
+    // Prefer this attempt's saved timer. Older history entries predate timer metadata,
+    // so use the last normal-session setting before falling back to the form default.
+    let lastTiming={};
+    try{lastTiming=JSON.parse(localStorage.getItem('esi_singleplayer_last_timing_v1')||'{}')||{};}catch(_){}
+    sessionPerVal=Math.max(1,parseInt(item.perVal)||parseInt(lastTiming.spak)||parseInt($('per').value)||30);
+    sessionTotVal=Math.max(1,parseInt(item.totVal)||parseInt(lastTiming.speed)||parseInt($('tot').value)||15);
+    $('per').value=String(sessionPerVal);
+    $('tot').value=String(sessionTotVal);
     $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';
-    let per=parseInt($('per').value)||30;let tot=parseInt($('tot').value)||15;
-    if(modeName==='spak')left=per;
-    if(modeName==='speed')left=tot*60;
+    if(modeName==='spak')left=sessionPerVal;
+    if(modeName==='speed')left=sessionTotVal*60;
     buildPal();draw();if(modeName!=='free')startTimer();
     toast('Retake started - Practice mode (no leaderboard)');
     window.scrollTo({top:0,behavior:'smooth'});
