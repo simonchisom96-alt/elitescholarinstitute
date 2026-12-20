@@ -459,9 +459,17 @@ function subscribe(){
   const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
   dbRefCb = ref.on('value', processSnapshot, err=>{
     console.warn('[ESI notification feed]',err.code||'',err.message||String(err));
-    if(err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||''))return;
-    toast('Connection error. Please refresh and try again.', 'orange');
-    $('skeletonWrap').style.display='none';
+    // A listener error is still a completed loading outcome. Never leave the
+    // skeleton covering the page, especially when Firebase rejects permissions.
+    const skeleton=$('skeletonWrap');
+    if(skeleton)skeleton.style.display='none';
+    try{renderFeed();}catch(renderError){console.warn('[ESI notification fallback render]',renderError);}
+    if(window.__esiNotificationSkeletonWatchdog){
+      clearTimeout(window.__esiNotificationSkeletonWatchdog);
+      window.__esiNotificationSkeletonWatchdog=null;
+    }
+    const denied=err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||'');
+    toast(denied?'Notifications could not be read. Please check the account connection.':'Connection error. Please refresh and try again.', 'orange');
   });
   dbRefHandle = ref;
 }
@@ -588,6 +596,10 @@ function processSnapshot(snap){
   hasMore = ids.length >= pageLimit;
   $('loadMoreBtn').style.display = hasMore ? 'block' : 'none';
   $('skeletonWrap').style.display = 'none';
+  if(window.__esiNotificationSkeletonWatchdog){
+    clearTimeout(window.__esiNotificationSkeletonWatchdog);
+    window.__esiNotificationSkeletonWatchdog=null;
+  }
   initialLoadDone = true;
   renderFeed();
   updateUnreadBadge();
@@ -1853,16 +1865,17 @@ async function init(){
   // promise; it only releases the visual placeholder and does not cancel or
   // skip Firebase initialization. If the feed arrives later, its listener
   // renders the real notifications normally.
-  const skeletonWatchdog=setTimeout(()=>{
+  window.__esiNotificationSkeletonWatchdog=setTimeout(()=>{
     const skeleton=$('skeletonWrap');
     if(skeleton && getComputedStyle(skeleton).display!=='none'){
       skeleton.style.display='none';
       try{renderFeed();}catch(error){console.warn('[ESI notification skeleton fallback]',error);}
       if(!Object.keys(cache||{}).length){
-        toast('Still connecting to notifications. Your feed will appear when the connection is ready.','orange');
+        toast('Notifications are taking longer to connect. Please check your connection and retry.','orange');
       }
     }
-  },8000);
+    window.__esiNotificationSkeletonWatchdog=null;
+  },10000);
 
   // Render locally cached posts immediately. The visible feed must never
   // depend on Firebase Auth, storage, or a network round-trip to become usable.
@@ -1886,7 +1899,7 @@ async function init(){
     if(skeleton)skeleton.style.display='none';
     renderFeed();
     toast('Live notifications could not connect. Cached posts remain available; check your connection and try again.','orange');
-    clearTimeout(skeletonWatchdog);
+    if(window.__esiNotificationSkeletonWatchdog){clearTimeout(window.__esiNotificationSkeletonWatchdog);window.__esiNotificationSkeletonWatchdog=null;}
     return;
   }
 
@@ -1928,9 +1941,7 @@ async function init(){
   subscribe();
   void replayMissedBroadcasts();
 
-  // The independent watchdog above already protects the skeleton while
-  // authentication is pending. Clear it now that the live feed listeners
-  // have been attached; future feed events own the normal loading state.
-  clearTimeout(skeletonWatchdog);
+  // Keep the watchdog active until the first Firebase snapshot or a listener
+  // error arrives. Auth success alone does not mean the feed has loaded.
 }
 window.addEventListener('DOMContentLoaded', init);
