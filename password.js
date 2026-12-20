@@ -226,9 +226,16 @@ function relTime(ts){
   return new Date(ts).toLocaleDateString();
 }
 function toast(msg, color){
+  const message = String(msg == null ? '' : msg);
+  // Never expose raw Firebase permission diagnostics in the member-facing UI.
+  // Keep the detail in the console for troubleshooting instead.
+  if(/permission_denied|permission denied|client.{0,40}(doesn't|does not) have permission/i.test(message)){
+    console.warn('[ESI Firebase permission diagnostic]', message);
+    return;
+  }
   const t = document.createElement('div');
   t.className = 'toast ' + (color==='orange' ? 'toast-orange' : 'toast-blue');
-  t.textContent = String(msg == null ? '' : msg);
+  t.textContent = message;
   let host = $('toastContainer');
   if(!host){
     host = document.createElement('div');
@@ -370,11 +377,31 @@ function restoreNotificationCache(){
   }
 }
 
+function removeDeletedNotificationFromThisDevice(snapshot){
+  const id=String(snapshot && snapshot.key || '');
+  if(!id)return;
+  // A child_removed event is emitted by Firebase on every connected device
+  // when an admin removes the canonical notification record.
+  deletedNotificationIds.add(id);
+  const existed=!!cache[id];
+  if(existed)delete cache[id];
+  try{
+    const raw=JSON.parse(localStorage.getItem(NOTIFICATION_CACHE_KEY)||'[]');
+    const filtered=Array.isArray(raw)?raw.filter(item=>String(item&&item.id||'')!==id):[];
+    localStorage.setItem(NOTIFICATION_CACHE_KEY,JSON.stringify(filtered));
+  }catch(error){console.warn('[ESI deleted notification cache cleanup]',error);}
+  if(existed){
+    renderFeed();
+    updateUnreadBadge();
+  }
+}
 function subscribe(){
   if(dbRefHandle && dbRefCb) dbRefHandle.off('value', dbRefCb);
   const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
   dbRefCb = ref.on('value', processSnapshot, err=>{
-    toast('Connection error: '+err.message, 'orange');
+    console.warn('[ESI notification feed]',err.code||'',err.message||String(err));
+    if(err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||''))return;
+    toast('Connection error. Please refresh and try again.', 'orange');
     $('skeletonWrap').style.display='none';
   });
   dbRefHandle = ref;
@@ -1092,12 +1119,9 @@ async function deleteNotif(id){
   }catch(e){
     deletedNotificationIds.delete(String(id));
     console.error('[ESI delete broadcast]', {code:e.code||'', message:e.message||String(e)});
-    let message = e.message || String(e);
-    if(e.code === 'PERMISSION_DENIED' || /permission_denied|permission denied/i.test(message)){
-      const tokenEmail=String(auth.currentUser&&auth.currentUser.email||'not signed in');
-      message = 'Firebase rejected DELETE /notifications/'+id+'. The active Firebase account is '+tokenEmail+'. The live Realtime Database rules for project elite-notification must grant this exact email write permission at /notifications/$notifId. The repository rules already contain that admin condition; if this email matches, the rules currently published in Firebase Console are different or are attached to another database.';
-    }
-    toast('Delete failed: '+message,'orange');
+    // Keep Firebase permission details out of the visible UI.
+    // The operation remains admin-only; a failed delete is reported generically.
+    toast('Could not delete this notification. Please check admin access and try again.','orange');
   }finally{
     if(btn && btn.isConnected){ btn.disabled = false; btn.textContent = '🗑️ Delete'; }
   }
@@ -1667,6 +1691,13 @@ async function init(){
 
   // Firebase notification records are the source of truth. No separate
   // deletion-marker write or extra Realtime Database rule is needed.
+
+  // Listen for canonical record removals. Firebase broadcasts child_removed to
+  // every connected client, so an admin deletion also clears each device's
+  // in-memory and offline notification cache.
+  db.ref('notifications').on('child_removed',removeDeletedNotificationFromThisDevice,error=>{
+    console.warn('[ESI notification removal listener]',error.code||'',error.message||String(error));
+  });
 
   // Restore the last Firebase snapshot immediately so previously loaded
   // messages/images remain visible if the device is offline or Firebase reconnects.
