@@ -1843,6 +1843,22 @@ function downloadLightboxImage(){
    INITIALIZATION
 ============================================================ */
 async function init(){
+  // Never let a slow Firebase Auth handshake keep the notification skeleton
+  // on screen forever. This watchdog runs independently of the awaited auth
+  // promise; it only releases the visual placeholder and does not cancel or
+  // skip Firebase initialization. If the feed arrives later, its listener
+  // renders the real notifications normally.
+  const skeletonWatchdog=setTimeout(()=>{
+    const skeleton=$('skeletonWrap');
+    if(skeleton && getComputedStyle(skeleton).display!=='none'){
+      skeleton.style.display='none';
+      try{renderFeed();}catch(error){console.warn('[ESI notification skeleton fallback]',error);}
+      if(!Object.keys(cache||{}).length){
+        toast('Still connecting to notifications. Your feed will appear when the connection is ready.','orange');
+      }
+    }
+  },8000);
+
   // Firebase rules require an authenticated visitor. Wait for anonymous
   // sign-in to finish BEFORE attaching any notification/database listeners;
   // starting them together can produce a permanent first-load permission error.
@@ -1902,16 +1918,9 @@ async function init(){
   subscribe();
   void replayMissedBroadcasts();
 
-  // If Firebase never emits a value/error (for example, a stalled connection),
-  // release the skeleton and leave the listener active for a later recovery.
-  setTimeout(()=>{
-    const skeleton = $('skeletonWrap');
-    if(skeleton && getComputedStyle(skeleton).display !== 'none'){
-      skeleton.style.display = 'none';
-      if(!Object.keys(cache).length){
-        toast('Notifications are taking too long to load. Check your connection and tap refresh.', 'orange');
-      }
-    }
-  }, 10000);
+  // The independent watchdog above already protects the skeleton while
+  // authentication is pending. Clear it now that the live feed listeners
+  // have been attached; future feed events own the normal loading state.
+  clearTimeout(skeletonWatchdog);
 }
 window.addEventListener('DOMContentLoaded', init);
