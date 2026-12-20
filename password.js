@@ -656,7 +656,7 @@ function renderCard(it){
 
   let bodyHtml = '';
   if(it.type==='message'){
-    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map((file,index)=>{const video=String(file.mimeType||'').startsWith('video/');const filename=esc(file.filename||(video?'Open video':'Open PDF'));return '<div class="notification-attachment"><a class="notification-file-link" href="'+esc(file.url)+'" download="'+esc(file.filename||'')+'" target="_blank" rel="noopener">'+(video?'🎬':'📄')+' '+filename+' · ⬇ Download</a>'+(file.caption?'<div class="notification-file-caption">'+esc(file.caption)+'</div>':'')+'<div class="notification-attachment-actions"><button class="tool-btn" data-action="share-attachment" data-id="'+it.id+'" data-url="'+esc(file.url)+'" data-filename="'+filename+'">↗ Share</button>'+(isAdmin?'<button class="tool-btn danger" data-action="delete-attachment" data-id="'+it.id+'" data-index="'+index+'">🗑 Delete file</button>':'')+'</div></div>';}).join('') : '';
+    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map((file,index)=>{const video=String(file.mimeType||'').startsWith('video/');const filename=esc(file.filename||(video?'Open video':'Open PDF'));const preview=video?'<video class="notification-video-preview" controls playsinline preload="metadata" src="'+esc(file.url)+'">Your browser cannot play this video. <a href="'+esc(file.url)+'">Open video</a></video>':'';return '<div class="notification-attachment">'+preview+'<a class="notification-file-link" href="'+esc(file.url)+'" download="'+esc(file.filename||'')+'" target="_blank" rel="noopener noreferrer">'+(video?'🎬':'📄')+' '+filename+' · ⬇ Open / Download</a>'+(file.caption?'<div class="notification-file-caption">'+esc(file.caption)+'</div>':'')+'<div class="notification-attachment-actions"><button class="tool-btn" data-action="share-attachment" data-id="'+it.id+'" data-url="'+esc(file.url)+'" data-filename="'+filename+'">↗ Share</button>'+(isAdmin?'<button class="tool-btn danger" data-action="delete-attachment" data-id="'+it.id+'" data-index="'+index+'">🗑 Delete file</button>':'')+'</div></div>';}).join('') : '';
     bodyHtml = `<div class="card-body">${esc(it.text)}</div>` + (fileLinks ? `<div class="notification-attachments">${fileLinks}</div>` : '');
   } else if(it.type==='image'){
     bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
@@ -1394,15 +1394,17 @@ async function fileToBase64Payload(file){
 }
 const ESI_ANNOUNCEMENT_MAX_BYTES=2*1024*1024;
 async function compressPdfAnnouncement(file){
-  if(!file || file.size<=ESI_ANNOUNCEMENT_MAX_BYTES || !window.PDFLib) return file;
+  if(!file || file.size<=ESI_ANNOUNCEMENT_MAX_BYTES) return file;
+  if(!window.PDFLib) throw new Error('The PDF optimiser is still loading. Refresh the page and try again.');
   try{
     const doc=await window.PDFLib.PDFDocument.load(await file.arrayBuffer(),{ignoreEncryption:false});
     const bytes=await doc.save({useObjectStreams:true,addDefaultPage:false});
+    // PDF re-serialisation preserves page content; retain only a smaller result.
     if(bytes.byteLength>=file.size) return file;
     return new File([bytes],file.name,{type:'application/pdf',lastModified:Date.now()});
   }catch(error){
-    console.warn('[ESI PDF compression] keeping original file:',error);
-    return file;
+    console.warn('[ESI PDF compression] optimisation failed:',error);
+    throw new Error('This PDF could not be safely optimised. No file was uploaded.');
   }
 }
 async function compressVideoAnnouncement(file){
@@ -1449,7 +1451,7 @@ async function compressVideoAnnouncement(file){
     if(recorder.state!=='inactive')recorder.stop();
     const blob=await recorded;
     if(blob.size>=file.size)return file;
-    const name=file.name.replace(/.[^.]+$/,'')+'.webm';
+    const name=file.name.replace(/\.[^.]+$/,'')+'.webm';
     return new File([blob],name,{type:'video/webm',lastModified:Date.now()});
   }catch(error){
     console.warn('[ESI video compression] keeping original file:',error);
