@@ -1240,8 +1240,7 @@ function refreshEditOptionRows(){
 }
 function removeEditOption(button){
  const wrap=$('editOptionsContainer'),row=button&&button.closest('[data-edit-row]');if(!wrap||!row)return;
- const wasCorrect=!!row.querySelector('.edit-correct-radio:checked');row.remove();
- if(wasCorrect&&editingNotificationType==='quiz'){const first=wrap.querySelector('.edit-correct-radio');if(first)first.checked=true;}
+ row.remove();
  refreshEditOptionRows();editFormMessage('');
 }
 function moveEditOption(button,direction){
