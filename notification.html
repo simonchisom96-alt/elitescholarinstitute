@@ -617,6 +617,9 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
   #editStructuredFields .edit-correct-select{width:100%;min-width:0;box-sizing:border-box;padding:10px 7px;border:1px solid var(--border);border-radius:9px;background:var(--card2);color:var(--text);font-size:11px;}
   #editStructuredFields .edit-multiple-wrap{display:flex;gap:9px;align-items:center;margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:12px;}
   #editValidationMessage{display:none;margin:10px 0;padding:9px 11px;border:1px solid rgba(220,90,70,.35);border-radius:9px;background:rgba(220,90,70,.09);color:var(--text);font-size:12px;line-height:1.45;}
+  #editModal .edit-modal-actions{display:flex;gap:9px;align-items:center;margin-top:8px;}
+  #editModal .edit-modal-actions .small-btn{flex:0 0 auto;min-width:84px;min-height:42px;}
+  #editModal .edit-modal-actions .btn-send{flex:1;margin:0;}
   #editModal .btn-send:disabled{opacity:.65;cursor:wait;}
   @media(max-width:420px){
     #editStructuredFields .edit-option-row{grid-template-columns:minmax(0,1fr) 36px;gap:7px;}
@@ -814,7 +817,7 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
       <label>Updated Text / Image Caption</label>
       <textarea id="editTextContent"></textarea>
     </div>
-    <div id="editValidationMessage" role="alert" aria-live="polite"></div><p style="font-size:11px;color:var(--muted);margin:8px 0 12px">Your changes update this same post for everyone.</p><button class="btn-send" onclick="saveEditedNotification()">Save Changes</button>
+    <div id="editValidationMessage" role="alert" aria-live="polite"></div><p style="font-size:11px;color:var(--muted);margin:8px 0 12px">Your changes update this same post for everyone.</p><div class="edit-modal-actions"><button type="button" class="small-btn" onclick="closeEditModal()">Cancel</button><button type="button" class="btn-send" onclick="saveEditedNotification()">Save Changes</button></div>
   </div>
 </div>
 
