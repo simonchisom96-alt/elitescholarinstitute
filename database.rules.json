@@ -11,18 +11,18 @@
       "typing": {
         "$uid": {
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || ((auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true) && newData.child('uid').val() === auth.uid))",
-          ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','at']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('at').isNumber())"
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','at']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 60 && newData.child('at').isNumber())"
         }
       }
     },
     "notifications": {
       ".read": "auth != null",
       "$notifId": {
-        ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || (!data.exists() && root.child('notificationSettings/communityOpen').val() === true && newData.child('uid').val() === auth.uid && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('authorRole').val() === 'member' && (newData.child('type').val() === 'message' || newData.child('type').val() === 'image' || newData.child('type').val() === 'poll' || newData.child('type').val() === 'quiz')))",
+        ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || (!data.exists() && root.child('notificationSettings/communityOpen').val() === true && newData.child('uid').val() === auth.uid && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('authorRole').val() === 'member' && (newData.child('type').val() === 'message' || newData.child('type').val() === 'image' || newData.child('type').val() === 'poll' || newData.child('type').val() === 'quiz')) || (!newData.exists() && root.child('notificationSettings/communityOpen').val() === true && data.child('uid').val() === auth.uid && data.child('type').val() === 'message'))",
         ".validate": "newData.hasChildren(['uid','authorName','type','timestamp']) && newData.child('authorName').isString() && newData.child('authorName').val().length <= 60 && (newData.child('type').val() === 'message' || newData.child('type').val() === 'image' || newData.child('type').val() === 'poll' || newData.child('type').val() === 'quiz')",
         "reactions": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true)",
             ".validate": "newData.hasChildren(['emoji']) && newData.child('uid').val() === auth.uid && newData.child('emoji').isString()"
           }
         },
@@ -41,7 +41,7 @@
         "poll": {
           "votes": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true)",
               ".validate": "newData.hasChildren(['name','ts']) && newData.child('uid').val() === auth.uid && (newData.hasChild('opt') || newData.hasChild('opts')) && newData.child('name').isString() && newData.child('name').val().length <= 60"
             }
           }
@@ -49,9 +49,15 @@
         "quiz": {
           "votes": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && !data.exists()",
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true)",
               ".validate": "newData.hasChildren(['opt','name','ts']) && newData.child('uid').val() === auth.uid && newData.child('opt').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 60"
             }
+          }
+        },
+        "memberEdits": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('notificationSettings/communityOpen').val() === true && root.child('notifications').child($notifId).child('uid').val() === auth.uid && root.child('notifications').child($notifId).child('type').val() === 'message'",
+            ".validate": "newData.hasChildren(['text','editedAt']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('editedAt').isNumber()"
           }
         }
       }
