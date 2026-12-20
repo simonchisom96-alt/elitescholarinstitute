@@ -780,7 +780,6 @@ function renderCard(it){
   return `<div class="notif-card ${urgent?'urgent':''} ${it.pinned?'pinned':''} ${unread?'unread':''}" data-card-id="${it.id}">
     <div class="card-top">
       <div class="card-author">
-        <div class="author-avatar"><img src="logo.jpg" alt="Admin"></div>
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
@@ -1160,12 +1159,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
 ============================================================ */
 async function onFabClick(){
   if(isAdminBanned())return;
-  if(!isAdmin){
-    try{const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');communityOpen=modeSnap.val()===true;updateAdminUI();}
-    catch(error){toast('Could not check group access. Please try again.','orange');return;}
-  }
+  try{
+    const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
+    communityOpen=modeSnap.val()===true;
+    updateAdminUI();
+  }catch(error){toast('Could not check group access. Please try again.','orange');return;}
   if(communityOpen){openCompose();return;}
-  if(isAdmin){openSettings();return;}
+  // A locked group always turns the plus into the admin-password entry point.
   openAdminLogin();
 }
 function openCompose(){const modal=$('composeModal');if(modal)modal.classList.add('show');}
@@ -1567,7 +1567,7 @@ function closeAdminLogin(){const modal=$('adminLoginModal'),input=$('adminPwInpu
 function updateAdminUI(){
   $('fab').style.display = isAdminBanned() ? 'none' : '';
   $('fabIcon').textContent = '＋';
-  $('fabLock').classList.toggle('show', !isAdmin&&!communityOpen);
+  $('fabLock').classList.toggle('show', !communityOpen);
   refreshSettingsAdminSection();
 }
 async function setCommunityMode(enabled){
