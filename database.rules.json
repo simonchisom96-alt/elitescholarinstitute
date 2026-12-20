@@ -15,6 +15,13 @@
         }
       }
     },
+    "notificationDeletions": {
+      ".read": "auth != null",
+      "$notifId": {
+        ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app' && newData.val() === true",
+        ".validate": "newData.isBoolean() && newData.val() === true"
+      }
+    },
     "notifications": {
       ".read": "auth != null",
       "$notifId": {
