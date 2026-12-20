@@ -3,6 +3,48 @@
   'use strict';
   window.__esiControllerBootstrapped = true;
 
+  // Hard-stop notification bell UI on notification.html before any other app
+  // feature can create it. This page is the destination, not a place to show
+  // another bell shortcut.
+  (function blockBellOnNotificationPage(){
+    const isNotificationPage = /(?:^|\\/)notification\\.html$/i.test(location.pathname || '');
+    if (!isNotificationPage) return;
+    const removeBell = root => {
+      if (!root || root.nodeType !== 1) return;
+      const selectors = '#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell],.notification-bell,.floating-notification-bell';
+      if (root.matches?.(selectors)) { root.remove(); return; }
+      root.querySelectorAll?.(selectors).forEach(node => node.remove());
+      const candidates = [];
+      if (root.matches?.('button,a,[role="button"]')) candidates.push(root);
+      root.querySelectorAll?.('button,a,[role="button"]').forEach(node => candidates.push(node));
+      candidates.forEach(node => {
+        const label = [node.textContent,node.getAttribute('aria-label'),node.getAttribute('title')].join(' ');
+        const href = node.getAttribute('href') || '';
+        if (label.includes('🔔') || label.includes('🔕') && /notification/i.test(label) ||
+            (/notification\\.html(?:$|[?#])/i.test(href) && /🔔|🔕/.test(label))) node.remove();
+      });
+    };
+    const start = () => {
+      removeBell(document.documentElement);
+      if (!document.getElementById('esi-notification-bell-blocker-style')) {
+        const style = document.createElement('style');
+        style.id = 'esi-notification-bell-blocker-style';
+        style.textContent = '#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell],.notification-bell,.floating-notification-bell{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+        (document.head || document.documentElement).appendChild(style);
+      }
+      if (!window.__esiNotificationBellBlocker) {
+        window.__esiNotificationBellBlocker = new MutationObserver(records => {
+          records.forEach(record => record.addedNodes.forEach(node => {
+            if (node.nodeType === 1) removeBell(node);
+          }));
+        });
+        window.__esiNotificationBellBlocker.observe(document.documentElement,{childList:true,subtree:true});
+      }
+    };
+    if (document.documentElement) start();
+    else document.addEventListener('DOMContentLoaded',start,{once:true});
+  })();
+
   const BUILD = '36.2484';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
