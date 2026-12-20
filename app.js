@@ -73,7 +73,7 @@
         document.querySelectorAll('button,a').forEach(el=>{
           const glyph=(el.textContent||'').replace(/\s+/g,'').trim();
           const label=((el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+String(el.className||'')+' '+el.id).toLowerCase();
-          if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph)&&/notification|bell/.test(label))el.remove();
+          if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph))el.remove();
         });
       };
       if(!document.getElementById('esiNotificationPageNoBellCSS')){
@@ -91,7 +91,7 @@
             if(node.matches&&node.matches('button,a')){
               const glyph=(node.textContent||'').replace(/\s+/g,'').trim();
               const label=((node.getAttribute('aria-label')||'')+' '+(node.getAttribute('title')||'')+' '+String(node.className||'')+' '+node.id).toLowerCase();
-              if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph)&&/notification|bell/.test(label))node.remove();
+              if(/^(🔔|🔕|🔔️|🛎️?)$/.test(glyph))node.remove();
             }
           }));
         });
