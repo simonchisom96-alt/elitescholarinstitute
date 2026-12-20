@@ -4,12 +4,30 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2516';
+  const BUILD = '36.2517';
+  // Website-first bell fallback: render a real link immediately, without waiting
+  // for Firebase, the service worker, or the standalone V3 script to finish.
+  (function mountWebsiteBellFallback(){
+    const path=String(location.pathname||'').toLowerCase();
+    if(path.endsWith('/notification.html')||path==='notification.html')return;
+    const styleId='esi-website-bell-fallback-style';
+    if(!document.getElementById(styleId)){
+      const st=document.createElement('style');st.id=styleId;
+      st.textContent='#esi-notification-bell-v3{position:fixed!important;right:12px!important;top:calc(260px + env(safe-area-inset-top))!important;z-index:2147483647!important;width:52px!important;height:52px!important;min-width:52px!important;display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;padding:0!important;margin:0!important;border:2px solid #fff!important;border-radius:50%!important;background:linear-gradient(145deg,#164fbd,#071e58)!important;color:#fff!important;font:normal 24px/1 system-ui,sans-serif!important;text-decoration:none!important;box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 4px rgba(29,105,255,.2)!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;cursor:pointer!important}#esi-notification-bell-v3-badge{position:absolute!important;right:-5px!important;top:-5px!important;min-width:19px!important;height:19px!important;box-sizing:border-box!important;padding:0 4px!important;border:2px solid #fff!important;border-radius:20px!important;display:none!important;align-items:center!important;justify-content:center!important;background:#ef233c!important;color:#fff!important;font:800 10px/15px Arial,sans-serif!important}#esi-notification-bell-v3-badge.show{display:flex!important}';
+      (document.head||document.documentElement).appendChild(st);
+    }
+    const mount=()=>{
+      if(!document.body||document.getElementById('esi-notification-bell-v3'))return;
+      const link=document.createElement('a');link.id='esi-notification-bell-v3';link.href='/notification.html';link.setAttribute('aria-label','Notifications');link.innerHTML='<span aria-hidden="true">🔔</span><span id="esi-notification-bell-v3-badge"></span>';document.body.appendChild(link);
+    };
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+  })();
+
   // Load the independent notification control on every page using the site controller.
   if(!location.pathname.toLowerCase().endsWith('/notification.html')&&!window.__esiBellV3Requested){
     window.__esiBellV3Requested=true;
     const bellScript=document.createElement('script');
-    bellScript.src='/esi-notification-bell-v3.js?v=36.2516';
+    bellScript.src='/esi-notification-bell-v3.js?v=36.2517';
     bellScript.async=false;
     bellScript.onerror=()=>console.error('[ESI Bell V3] Website script failed to load:',bellScript.src);
     (document.head||document.documentElement).appendChild(bellScript);

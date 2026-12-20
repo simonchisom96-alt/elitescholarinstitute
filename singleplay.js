@@ -3628,6 +3628,7 @@ async function end(){
     // Snapshot everything the Share Result card needs right now, while sel/mode/curDiff
     // still describe THIS session — Retake/New Quiz can change them a moment later.
     lastSoloResult={subjects:[...sel], topics:packedSelTopics(), mode, diff:curDiff, perc, correct, total, avgSec, totalSec, confIdx, when:Date.now()};
+    lastSoloResult.attempted=ans.filter(a=>a!==null&&a!==undefined).length;
 
     const subjectTotals = {};
     Q.forEach((question, index) => {
@@ -3636,6 +3637,7 @@ async function end(){
         subjectTotals[subject].total++;
         if (ans[index] === question.answer) subjectTotals[subject].correct++;
     });
+    lastSoloResult.subjectBreakdown=Object.entries(subjectTotals).map(([subject,value])=>({subject,correct:value.correct,total:value.total}));
     const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
         `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
     ).join('');
@@ -3657,8 +3659,9 @@ async function end(){
 <button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review explanations →</button>
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
-<button class="btn btn-p" style="width:100%;margin-top:9px" onclick="openShareFormatChoice()">📤 Share Result</button>
+<button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
+    document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
     if(hasNamedAccount && !IS_REDO && mode!=='free')renderHistory();
     if(!hasNamedAccount || IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
@@ -3973,152 +3976,94 @@ async function openLB(){
     }).join('');
 }
 
-// ===== SHARE RESULT — ported and adapted from the multiplayer app's receipt-style card,
-// reshaped for a single-player session (subjects/mode/difficulty instead of opponents). =====
-const DIFF_LABELS={Easy:'Standard Foundation', Medium:'Advanced Application', Hard:'Elite Masterclass', Olympian:'Olympian Theoretical Tier'};
-const MODE_LABELS={spak:'Spak Mode', speed:'Sprint Mode', free:'Read Mode'};
-
-function loadLogoImage(){
-    return new Promise(resolve=>{
-        let img=new Image();
-        img.onload=()=>resolve(img);
-        img.onerror=()=>resolve(null);
-        img.src='logo.jpg';
-    });
+// ===== SINGLE PLAYER SHARE RESULT V2 — independent receipt and share workflow =====
+const SOLO_SHARE_DIFF={Easy:'Standard Foundation',Medium:'Advanced Application',Hard:'Elite Masterclass',Olympian:'Olympian Theoretical Tier'};
+const SOLO_SHARE_MODE={spak:'Spak Mode',speed:'Sprint Mode',free:'Read Mode'};
+function openSoloResultShareV2(){
+  if(!lastSoloResult){toast('Complete a quiz before sharing its result.');return;}
+  document.getElementById('esiSoloShareV2')?.remove();
+  const overlay=document.createElement('div');overlay.id='esiSoloShareV2';
+  overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,8,23,.78);backdrop-filter:blur(8px)';
+  overlay.innerHTML=`<section style="width:min(100%,390px);max-height:88vh;overflow:auto;background:#071a35;color:#fff;border:1px solid rgba(255,215,0,.55);border-radius:22px;padding:22px;box-shadow:0 24px 80px rgba(0,0,0,.5)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div style="font-size:10px;letter-spacing:2px;color:#ffd700;font-weight:900">ELITE SCHOLAR INSTITUTE</div><h2 style="margin:5px 0 0;font-size:22px">Share your result</h2></div><button id="soloShareV2Close" aria-label="Close" style="width:38px;height:38px;border:1px solid #49617f;border-radius:50%;background:#102b50;color:white;font-size:22px">×</button></div>
+    <p style="font-size:13px;color:#b7c7dc;margin:10px 0 18px">Your result is ready. Choose how you want to share it.</p>
+    <button id="soloShareV2Image" style="width:100%;padding:14px;border:0;border-radius:13px;background:linear-gradient(110deg,#ffd700,#f4b400);color:#10203a;font-weight:900;font-size:14px">🖼️ Share result as image</button>
+    <button id="soloShareV2Pdf" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">📄 Share result as PDF</button>
+    <button id="soloShareV2Text" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">✉️ Share result as text</button>
+    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Your score and subject breakdown are included.</div>
+  </section>`;
+  document.body.appendChild(overlay);
+  const close=()=>overlay.remove();
+  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
+  overlay.querySelector('#soloShareV2Close').onclick=close;
+  overlay.querySelector('#soloShareV2Image').onclick=async()=>{close();try{toast('Preparing your result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}};
+  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Preparing your result PDF…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.pdf','Elite Scholar Institute — Single Player Result','pdf');}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF.');}};
+  overlay.querySelector('#soloShareV2Text').onclick=async()=>{close();await shareSoloResultTextV2();};
 }
-function drawSealOrLogo(ctx, cx, cy, r, logoImg, emblemChar){
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.closePath();
-    ctx.fillStyle='#0d1b3d'; ctx.fill();
-    ctx.strokeStyle='#ffd700'; ctx.lineWidth=4; ctx.stroke();
-    if(logoImg){
-        ctx.clip();
-        ctx.drawImage(logoImg, cx-r, cy-r, r*2, r*2);
-    }else{
-        ctx.fillStyle='#ffd700'; ctx.font=`${Math.floor(r*0.9)}px sans-serif`;
-        ctx.textAlign='center'; ctx.textBaseline='middle';
-        ctx.fillText(emblemChar, cx, cy+2);
-        ctx.textBaseline='alphabetic';
-    }
-    ctx.restore();
+function soloShareTextV2(){
+ const d=lastSoloResult;if(!d)return '';
+ const subjects=(d.subjectBreakdown||[]).map(x=>x.subject+': '+x.correct+'/'+x.total).join(' | ');
+ return 'ELITE SCHOLAR INSTITUTE — SINGLE PLAYER RESULT\nScore: '+d.correct+'/'+d.total+' ('+d.perc+'%)\nSubjects: '+(d.subjects||[]).join(', ')+'\nDifficulty: '+(SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+'\nMode: '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')+'\nAverage time: '+(d.avgSec||0)+' seconds per question'+(subjects?'\nSubject breakdown: '+subjects:'')+'\nPractise with ESI.';
 }
-
-function openShareFormatChoice(){
-    if(!lastSoloResult){toast('No result to share yet.');return;}
-    let box=document.createElement('div');
-    box.style.cssText='display:flex;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;z-index:9999';
-    box.innerHTML=`<div class="card" style="max-width:340px;text-align:center;padding:20px;border-radius:14px">
-        <h2 style="margin:0 0 4px">Share Result</h2>
-        <p style="font-size:12px;color:var(--muted);margin:0 0 14px">Choose a format</p>
-        <button class="btn btn-p" style="width:100%;margin-top:6px" id="shareChooseImg">🖼️ Share as Image</button>
-        <button class="btn btn-g" style="width:100%;margin-top:8px" id="shareChoosePdf">📄 Share as PDF</button>
-        <button class="btn btn-g" style="width:100%;margin-top:12px;font-size:11px" id="shareChooseCancel">Cancel</button>
-    </div>`;
-    document.body.appendChild(box);
-    let cleanup=()=>box.remove();
-    box.addEventListener('click', e=>{ if(e.target===box) cleanup(); });
-    box.querySelector('#shareChooseCancel').onclick=cleanup;
-    box.querySelector('#shareChooseImg').onclick=async()=>{ cleanup(); toast('Preparing image…'); let cv=await buildSoloResultCanvas(); if(cv) shareOrDownloadCanvas(cv, 'Elite Scholar Institute - Quiz Result.png', 'Elite Scholar Institute — Result'); };
-    box.querySelector('#shareChoosePdf').onclick=async()=>{ cleanup(); toast('Preparing PDF…'); let cv=await buildSoloResultCanvas(); if(cv) shareOrDownloadCanvasAsPDF(cv, 'Elite Scholar Institute - Quiz Result.pdf', 'Elite Scholar Institute — Result'); };
+async function shareSoloResultTextV2(){
+ const textValue=soloShareTextV2();if(!textValue){toast('No result to share yet.');return;}
+ try{
+  if(navigator.share){await navigator.share({title:'Elite Scholar Institute — Quiz Result',text:textValue});return;}
+ }catch(e){if(e&&e.name==='AbortError')return;}
+ try{await navigator.clipboard.writeText(textValue);toast('Result summary copied. Paste it into your message.');}
+ catch(e){const area=document.createElement('textarea');area.value=textValue;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();try{document.execCommand('copy');toast('Result summary copied.');}catch(_){toast('Could not copy the result summary.');}area.remove();}
 }
-
-async function buildSoloResultCanvas(){
-    let d=lastSoloResult;
-    if(!d){toast('No result to share yet.');return null;}
-    let logoImg=await loadLogoImage();
-    let lbUser=getLBUser();
-    let W=1000, PAD=40, logoBlock=210, titleBlock=110, headlineBlock=100, metaBlock=44, statsBlock=150, footerBlock=90;
-    let H=PAD+logoBlock+titleBlock+headlineBlock+metaBlock+statsBlock+footerBlock+PAD;
-    let cv=document.createElement('canvas'); cv.width=W; cv.height=H;
-    let ctx=cv.getContext('2d');
-    let g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#020818'); g.addColorStop(1,'#050f28');
-    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-    ctx.strokeStyle='#ffd700'; ctx.lineWidth=6; ctx.strokeRect(20,20,W-40,H-40);
-    ctx.textAlign='center';
-    let cursor=PAD;
-    drawSealOrLogo(ctx, W/2, cursor+95, 85, logoImg, '🎓');
-    cursor+=logoBlock;
-    ctx.fillStyle='#ffd700'; ctx.font='900 32px Poppins, sans-serif';
-    ctx.fillText('ELITE SCHOLAR INSTITUTE', W/2, cursor+30);
-    ctx.fillStyle='#8ea0c8'; ctx.font='600 19px Poppins, sans-serif';
-    ctx.fillText((lbUser?lbUser.name.toUpperCase()+' · ':'')+'SINGLE PLAYER', W/2, cursor+60);
-    cursor+=titleBlock;
-    let pct=d.perc;
-    ctx.fillStyle=pct>=70?'#00ff88':pct>=50?'#ffd700':'#ff4757'; ctx.font='900 60px Poppins, sans-serif';
-    ctx.fillText(pct+'%', W/2, cursor+60);
-    cursor+=headlineBlock;
-    let subjLine=(d.subjects||[]).join(', ').toUpperCase()||'PRACTICE';
-    let metaLine=`${subjLine} · ${(DIFF_LABELS[d.diff]||d.diff||'').toUpperCase()} · ${(MODE_LABELS[d.mode]||d.mode||'').toUpperCase()}`;
-    let topicLine = '';
-    ctx.fillStyle='#8ea0c8'; ctx.font='600 16px Poppins, sans-serif';
-    ctx.fillText(metaLine, W/2, cursor+18);
-    if(topicLine){
-        ctx.fillStyle='#c9b24a'; ctx.font='600 13px Poppins, sans-serif';
-        ctx.fillText(topicLine, W/2, cursor+36);
-    }
-    let dt=new Date(d.when);
-    ctx.fillStyle='#5d75ac'; ctx.font='600 14px Poppins, sans-serif';
-    ctx.fillText(dt.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})+' · '+dt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}), W/2, cursor+40);
-    cursor+=metaBlock;
-    let stats=[['CORRECT',`${d.correct}/${d.total}`],['ACCURACY',pct+'%'],['CONFIDENCE',d.confIdx],['AVG TIME',d.avgSec+'s']];
-    let boxW=(W-160)/stats.length;
-    stats.forEach((s,idx)=>{
-        let bx=80+idx*boxW;
-        ctx.fillStyle='#00ff88'; ctx.font='900 28px Poppins, sans-serif';
-        ctx.fillText(s[1], bx+boxW/2, cursor+55);
-        ctx.fillStyle='#8ea0c8'; ctx.font='700 14px Poppins, sans-serif';
-        ctx.fillText(s[0], bx+boxW/2, cursor+80);
-    });
-    cursor+=statsBlock;
-    ctx.strokeStyle='#1d356f'; ctx.lineWidth=1;
-    ctx.beginPath(); ctx.moveTo(80,cursor); ctx.lineTo(W-80,cursor); ctx.stroke();
-    ctx.fillStyle='#ffd700'; ctx.font='900 16px Poppins, sans-serif';
-    ctx.fillText('⚡ ELITE SCHOLAR INSTITUTE', W/2, cursor+38);
-    ctx.fillStyle='#5d75ac'; ctx.font='600 13px Poppins, sans-serif';
-    ctx.fillText('ALL RIGHTS RESERVED', W/2, cursor+60);
-    return cv;
+function loadSoloShareLogoV2(){
+ return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.jpg?v=36.2517';});
 }
-
-function shareOrDownloadCanvas(cv, filename, shareTitle){
-    cv.toBlob(async blob=>{
-        if(!blob){toast('Could not generate image.');return;}
-        let file=new File([blob], filename, {type:'image/png'});
-        if(navigator.canShare && navigator.canShare({files:[file]})){
-            try{ await navigator.share({files:[file], title:shareTitle}); return; }
-            catch(e){ /* user cancelled or share failed — fall through to download */ }
-        }
-        let url=URL.createObjectURL(blob);
-        let a=document.createElement('a'); a.href=url; a.download=filename;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(()=>URL.revokeObjectURL(url), 4000);
-        toast('Result image downloaded.');
-    }, 'image/png');
+async function buildSoloResultCanvasV2(){
+ const d=lastSoloResult;if(!d){toast('No result to share yet.');return null;}
+ const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
+ const W=1080,H=1120+Math.max(0,rows.length-3)*54;
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+ const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');
+ const grad=ctx.createLinearGradient(0,0,W,H);grad.addColorStop(0,'#06132b');grad.addColorStop(1,'#102d55');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#ffd700';ctx.lineWidth=7;ctx.strokeRect(24,24,W-48,H-48);
+ const logo=await loadSoloShareLogoV2();
+ ctx.save();ctx.beginPath();ctx.arc(W/2,150,78,0,Math.PI*2);ctx.fillStyle='#0a1c38';ctx.fill();ctx.strokeStyle='#ffd700';ctx.lineWidth=5;ctx.stroke();
+ if(logo){ctx.clip();ctx.drawImage(logo,W/2-73,77,146,146);}else{ctx.fillStyle='#ffd700';ctx.font='bold 78px Arial';ctx.textAlign='center';ctx.fillText('ESI',W/2,176);}ctx.restore();
+ ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 34px Arial';ctx.fillText('ELITE SCHOLAR INSTITUTE',W/2,285);
+ const lb=typeof getLBUser==='function'?getLBUser():null;
+ ctx.fillStyle='#d7e4f6';ctx.font='700 20px Arial';ctx.fillText(((lb&&lb.name)?lb.name.toUpperCase()+'  •  ':'')+'SINGLE PLAYER',W/2,326);
+ ctx.fillStyle=d.perc>=70?'#45e69a':d.perc>=50?'#ffd45a':'#ff7185';ctx.font='900 104px Arial';ctx.fillText(d.perc+'%',W/2,475);
+ ctx.fillStyle='#fff';ctx.font='700 34px Arial';ctx.fillText(d.correct+' CORRECT OUT OF '+d.total,W/2,530);
+ ctx.fillStyle='#a9bedb';ctx.font='600 20px Arial';ctx.fillText((d.subjects||[]).join(' • ')||'PRACTICE',W/2,580);
+ ctx.fillText((SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+'  •  '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice'),W/2,615);
+ const stats=[['CORRECT',d.correct+'/'+d.total],['ACCURACY',d.perc+'%'],['ATTEMPTED',String(d.attempted??d.total)],['AVG. TIME',(d.avgSec||0)+'s']];
+ const sx=80,sw=(W-160)/4;
+ stats.forEach((v,i)=>{const x=sx+i*sw;ctx.fillStyle='#153961';ctx.fillRect(x+8,660,sw-16,112);ctx.strokeStyle='#315982';ctx.lineWidth=2;ctx.strokeRect(x+8,660,sw-16,112);ctx.fillStyle='#ffd700';ctx.font='900 29px Arial';ctx.fillText(v[1],x+sw/2,708);ctx.fillStyle='#c1d2e8';ctx.font='700 15px Arial';ctx.fillText(v[0],x+sw/2,742);});
+ let y=830;ctx.textAlign='left';ctx.fillStyle='#ffd700';ctx.font='900 23px Arial';ctx.fillText('SUBJECT BREAKDOWN',85,y);y+=28;
+ rows.forEach((r,idx)=>{y+=48;ctx.fillStyle=idx%2?'#102b4e':'#153961';ctx.fillRect(80,y-31,W-160,42);ctx.fillStyle='#fff';ctx.font='700 18px Arial';ctx.fillText(String(r.subject||'Subject'),100,y-4);ctx.textAlign='right';ctx.fillStyle='#ffd700';ctx.fillText(r.correct+'/'+r.total, W-100,y-4);ctx.textAlign='left';});
+ ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 19px Arial';ctx.fillText('PRACTISE • IMPROVE • EXCEL',W/2,H-75);
+ ctx.fillStyle='#9fb3d1';ctx.font='14px Arial';ctx.fillText('Elite Scholar Institute | JAMB • WAEC • NECO • Post-UTME',W/2,H-48);
+ return cv;
 }
-// JPEG (not PNG) keeps this a few hundred KB instead of several MB for the same card —
-// this card is flat color blocks + text, not a photo, so 0.85 JPEG quality is visually
-// indistinguishable from the PNG source at normal viewing size.
-async function shareOrDownloadCanvasAsPDF(cv, filename, shareTitle){
-    try{
-        let { jsPDF }=window.jspdf;
-        let jpegUrl=cv.toDataURL('image/jpeg', 0.85);
-        let orientation = cv.width>=cv.height ? 'l' : 'p';
-        let pdf=new jsPDF({orientation, unit:'px', format:[cv.width, cv.height], compress:true});
-        pdf.addImage(jpegUrl, 'JPEG', 0, 0, cv.width, cv.height);
-        let blob=pdf.output('blob');
-        let file=new File([blob], filename, {type:'application/pdf'});
-        if(navigator.canShare && navigator.canShare({files:[file]})){
-            try{ await navigator.share({files:[file], title:shareTitle}); return; }
-            catch(e){ /* fall through to download */ }
-        }
-        let url=URL.createObjectURL(blob);
-        let a=document.createElement('a'); a.href=url; a.download=filename;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(()=>URL.revokeObjectURL(url), 4000);
-        toast('Result PDF downloaded.');
-    }catch(e){ console.warn('[Share] PDF export failed', e); toast('Could not generate PDF.'); }
+async function shareSoloCanvasV2(canvas,filename,title,kind){
+ let blob;
+ if(kind==='pdf'){
+  if(!window.jspdf||!window.jspdf.jsPDF)throw new Error('PDF generator unavailable');
+  const jpg=canvas.toDataURL('image/jpeg',.9);
+  const pdf=new window.jspdf.jsPDF({orientation:'p',unit:'px',format:[canvas.width,canvas.height],compress:true});
+  pdf.addImage(jpg,'JPEG',0,0,canvas.width,canvas.height);blob=pdf.output('blob');
+ }else{
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  if(!blob)throw new Error('Image export failed');
+ }
+ const mime=kind==='pdf'?'application/pdf':'image/png';
+ const file=new File([blob],filename,{type:mime});
+ if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file],title});toast('Result shared.');return;}
+  catch(e){if(e&&e.name==='AbortError')return;}
+ }
+ const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+ toast(kind==='pdf'?'Result PDF downloaded.':'Result image downloaded.');
 }
-
-
+ 
 // ===== GRAPH RENDER - CURVED LINES + GLOWING DOTS =====
 function drawGraph(canvasId, data, colorVar){
     let c=$(canvasId);if(!c||!data||data.length<1)return;
