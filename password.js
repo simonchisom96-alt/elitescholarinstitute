@@ -74,21 +74,6 @@ const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.LO
   try{toast('Secure sign-in failed: '+(err.code||'connection error'),'orange');}catch(_){}
   return null;
 });
-let notificationAuthRetryCount=0,notificationAuthRetryTimer=null;
-async function retryNotificationAuth(){
-  if(auth.currentUser){if(window.__esiNotificationInitAbandoned)location.reload();return;}
-  if(!navigator.onLine||notificationAuthRetryCount>=3||window.__esiNotificationAuthRetrying)return;
-  window.__esiNotificationAuthRetrying=true;
-  notificationAuthRetryCount++;
-  try{
-    await auth.signInAnonymously();
-    if(auth.currentUser){window.__esiNotificationInitAbandoned=false;location.reload();return;}
-  }catch(error){console.warn('[ESI notification auth retry]',error.code||'',error.message||String(error));}
-  finally{window.__esiNotificationAuthRetrying=false;}
-  if(notificationAuthRetryCount<3&&!notificationAuthRetryTimer){
-    notificationAuthRetryTimer=setTimeout(()=>{notificationAuthRetryTimer=null;void retryNotificationAuth();},15000*notificationAuthRetryCount);
-  }
-}
 
 // The security rules require every reactions/views/poll/quiz write path to be
 // keyed by the REAL Firebase auth uid (rule: auth.uid === $uid). deviceId is a
@@ -306,7 +291,6 @@ window.addEventListener('scroll', ()=>{
 // Offline detection
 window.addEventListener('online', ()=>{
   $('offlineBanner').classList.remove('show');
-  if(!auth.currentUser){if(window.__esiNotificationInitAbandoned)void retryNotificationAuth();return;}
   replayOnReconnect = true;
   void replayMissedBroadcasts();
   subscribe();
@@ -1911,21 +1895,17 @@ async function init(){
   // Firebase rules require an authenticated visitor before live database
   // listeners are attached. A slow or unsupported persistence mode must not
   // hold the cached feed or skeleton hostage.
-  let authWaitTimer=null;
   try{
-    await Promise.race([authPersistenceReady,new Promise(resolve=>{authWaitTimer=setTimeout(()=>resolve(null),12000);})]);
+    await authPersistenceReady;
   }catch(error){
     console.error('[ESI notification auth readiness]',error);
-  }finally{if(authWaitTimer)clearTimeout(authWaitTimer);}
+  }
   if(!auth.currentUser){
-    window.__esiNotificationInitAbandoned=true;
     const skeleton=$('skeletonWrap');
     if(skeleton)skeleton.style.display='none';
     renderFeed();
     toast('Live notifications could not connect. Cached posts remain available; check your connection and try again.','orange');
     if(window.__esiNotificationSkeletonWatchdog){clearTimeout(window.__esiNotificationSkeletonWatchdog);window.__esiNotificationSkeletonWatchdog=null;}
-    if(navigator.onLine)void retryNotificationAuth();
-    authPersistenceReady.then(user=>{if(user&&window.__esiNotificationInitAbandoned)location.reload();});
     return;
   }
 
@@ -1971,5 +1951,4 @@ async function init(){
   // Keep the watchdog active until the first Firebase snapshot or a listener
   // error arrives. Auth success alone does not mean the feed has loaded.
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
-else void init();
+window.addEventListener('DOMContentLoaded', init);
