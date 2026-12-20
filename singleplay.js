@@ -3626,7 +3626,7 @@ async function end(){
       try{
           let key=QS_KEY_PREFIX+mode;
           let hist=JSON.parse(localStorage.getItem(key)||'[]');
-          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,mode,perVal:sessionPerVal,totVal:sessionTotVal,qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
+          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,mode,perVal:sessionPerVal,totVal:sessionTotVal,timerSettings:{perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
           if(hist.length>20)hist.shift();
           localStorage.setItem(key,JSON.stringify(hist));
           if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
@@ -4480,26 +4480,39 @@ if (window.__esiSinglePlayerRestorePending) {
 function replayQuiz(modeName,id){
     IS_REDO=true;IS_ENDING=false;
     let hw=document.getElementById('historyWrap');if(hw){hw.hidden=true;hw.style.display='none';hw.setAttribute('aria-hidden','true');}
-    ['historyToggleSetup','historyToggleResult'].forEach(id=>{const button=document.getElementById(id);if(button){button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');}});
-    let key=QS_KEY_PREFIX+modeName;
-    let hist=JSON.parse(localStorage.getItem(key)||'[]');
-    let item=hist.find(h=>h.id===id);if(!item)return;
+    ['historyToggleSetup','historyToggleResult'].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button){button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');}});
+    const key=QS_KEY_PREFIX+modeName;
+    let hist=[];
+    try{const parsed=JSON.parse(localStorage.getItem(key)||'[]');hist=Array.isArray(parsed)?parsed:[];}catch(_){}
+    const item=hist.find(h=>String(h.id)===String(id));
+    if(!item||!Array.isArray(item.qs)||!item.qs.length){toast('This saved quiz could not be loaded.');return;}
+
     Q=item.qs;ans=new Array(Q.length).fill(null);flg=new Set();timedOut=new Set();
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
     setMode(modeName);
-    // Prefer this attempt's saved timer. Older history entries predate timer metadata,
-    // so use the last normal-session setting before falling back to the form default.
+
+    // Each history row owns its timer settings. Never borrow another quiz's
+    // timer when this row already contains a saved value.
     let lastTiming={};
     try{lastTiming=JSON.parse(localStorage.getItem('esi_singleplayer_last_timing_v1')||'{}')||{};}catch(_){}
-    sessionPerVal=Math.max(1,parseInt(item.perVal)||parseInt(lastTiming.spak)||parseInt($('per').value)||30);
-    sessionTotVal=Math.max(1,parseInt(item.totVal)||parseInt(lastTiming.speed)||parseInt($('tot').value)||15);
+    const savedPerRaw=item.timerSettings&&item.timerSettings.perQuestionSeconds!=null
+      ? item.timerSettings.perQuestionSeconds : item.perVal;
+    const savedTotalRaw=item.timerSettings&&item.timerSettings.totalMinutes!=null
+      ? item.timerSettings.totalMinutes : item.totVal;
+    const savedPer=Number(savedPerRaw);
+    const savedTotal=Number(savedTotalRaw);
+    const fallbackPer=Number(lastTiming.spak)||Number($('per').value)||30;
+    const fallbackTotal=Number(lastTiming.speed)||Number($('tot').value)||15;
+    sessionPerVal=Math.max(1,Number.isFinite(savedPer)&&savedPerRaw!==null&&savedPerRaw!==undefined&&savedPerRaw!==''?savedPer:fallbackPer);
+    sessionTotVal=Math.max(1,Number.isFinite(savedTotal)&&savedTotalRaw!==null&&savedTotalRaw!==undefined&&savedTotalRaw!==''?savedTotal:fallbackTotal);
     $('per').value=String(sessionPerVal);
     $('tot').value=String(sessionTotVal);
+
     $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';
     if(modeName==='spak')left=sessionPerVal;
     if(modeName==='speed')left=sessionTotVal*60;
     buildPal();draw();if(modeName!=='free')startTimer();
-    toast('Retake started - Practice mode (no leaderboard)');
+    toast(modeName==='spak'?'Retake started with the original per-question timer.':'Retake started with the original session timer.');
     window.scrollTo({top:0,behavior:'smooth'});
 }
 
