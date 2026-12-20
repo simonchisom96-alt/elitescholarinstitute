@@ -682,7 +682,8 @@ function handleNewItem(item){
 ============================================================ */
 function effectiveMessageText(it){
   const edit=it&&it.memberEdits&&it.uid&&it.memberEdits[it.uid];
-  return edit&&typeof edit.text==='string'?edit.text:(it&&it.text)||'';
+  if(edit&&typeof edit.text==='string')return edit.text;
+  return (it&&it.text)||(it&&it.poll&&it.poll.question)||(it&&it.quiz&&it.quiz.question)||'';
 }
 function matchesSearch(it, q){
   const hay = [effectiveMessageText(it), it.authorName, it.poll && it.poll.question, it.quiz && it.quiz.question, it.poll && it.poll.options && it.poll.options.join(' ')]
