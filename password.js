@@ -783,7 +783,7 @@ function renderCard(it){
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
-            <span class="chip-mini chip-admin">${esc(it.authorRole==='member'?'MEMBER':'ADMIN')}</span>
+            <span class="chip-mini chip-admin">${it.authorRole==='admin'?'ADMIN':'MEMBER'}</span>
           </div>
           <div class="card-meta">${relTime(it.timestamp)} ${it.edited?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
         </div>
@@ -1165,7 +1165,7 @@ async function onFabClick(){
     updateAdminUI();
   }catch(error){toast('Could not check group access. Please try again.','orange');return;}
   if(communityOpen){openCompose();return;}
-  // A locked group always turns the plus into the admin-password entry point.
+  // Locked group: the plus is a password gate, never a shortcut to posting.
   openAdminLogin();
 }
 function openCompose(){const modal=$('composeModal');if(modal)modal.classList.add('show');}
