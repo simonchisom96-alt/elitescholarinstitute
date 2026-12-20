@@ -4043,7 +4043,7 @@ function openSoloResultShareV2(){
     <p style="font-size:13px;color:#b7c7dc;margin:10px 0 18px">Your result is ready. Choose how you want to share it.</p>
     <button id="soloShareV2Image" style="width:100%;padding:14px;border:0;border-radius:13px;background:linear-gradient(110deg,#ffd700,#f4b400);color:#10203a;font-weight:900;font-size:14px">🖼️ Share result as image</button>
     <button id="soloShareV2Pdf" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">📄 Share result as PDF</button>
-    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Your score and subject breakdown are included.</div>
+    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Includes an executive scorecard, subject and topic diagnostics, pacing analysis, and a question-by-question answer audit.</div>
   </section>`;
   document.body.appendChild(overlay);
   const close=()=>overlay.remove();
@@ -4213,7 +4213,7 @@ async function shareSoloResultPdfV3(){
     label('AVERAGE RESPONSE TIME',margin+190,y+44);
     pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(...C.muted);
     pdf.text(d.mode==='free'?'Untimed practice session':'Pacing indicator; compare with your next attempt.',margin+350,y+29);
-    y+=88;
+    y+=78;
     label('ANALYST NOTE',margin,y);y+=12;
     const note=skipped>0
       ?'You left '+skipped+' question(s) unanswered. The overall score reflects all '+Number(d.total||0)+' questions, while attempted accuracy reflects only the '+attempted+' you answered.'
