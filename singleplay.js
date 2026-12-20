@@ -3597,10 +3597,11 @@ async function end(){
     let correct=ans.filter((a,k)=>a===Q[k].answer).length;
     let perc=Math.round(correct/total*100);
     let totalSec=Math.floor((Date.now()-window.quizStart)/1000)||0;
-    let avgSec=total>0?Math.floor((sessionSpeedLogs.reduce((a,b)=>a+b,0)||totalSec)/total):0;
+    const timedQuestionSamples=sessionSpeedLogs.filter(seconds=>Number(seconds)>0);
+    let avgSec=timedQuestionSamples.length?Math.round(timedQuestionSamples.reduce((a,b)=>a+b,0)/timedQuestionSamples.length):Math.round(totalSec/Math.max(1,total));
     if(avgSec<1)avgSec=1;
-    let totalOps=total; // total questions answered this session
-    let confIdx=((correct+1)/(total+2)).toFixed(2); // same Wilson-style formula as the live in-quiz metric, settled on the final tally
+    let totalOps=total; // total questions in this session
+    let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
 
     // Never hold the result screen behind sign-in. A signed-in ESI account may
     // save history/performance; anonymous practice still gets its full result,
@@ -3653,31 +3654,35 @@ async function end(){
     const incorrect=attempted-correct;
     const attemptedAccuracy=attempted?Math.round(correct/attempted*100):0;
     const completionRate=total?Math.round(attempted/total*100):0;
+    const correctPct=total?correct/total*100:0;
+    const incorrectPct=total?incorrect/total*100:0;
+    const pieEndCorrect=correctPct;
+    const pieEndIncorrect=correctPct+incorrectPct;
+    const timeBudgetSec=mode==='speed'?Math.max(1,(parseInt($('tot')?.value,10)||15)*60):mode==='spak'?Math.max(1,Q.length*(parseInt($('per')?.value,10)||30)):0;
+    const timeUsePct=timeBudgetSec?Math.min(100,Math.round(totalSec/timeBudgetSec*100)):null;
+    const timeRingStyle=timeUsePct===null?'conic-gradient(var(--accent) 0 100%)':`conic-gradient(var(--accent) 0 ${timeUsePct}%,var(--border) ${timeUsePct}% 100%)`;
+    const timeDisplay=`${Math.floor(totalSec/60)}:${String(totalSec%60).padStart(2,'0')}`;
     const subjectRows = Object.entries(subjectTotals).map(([subject, value]) =>
         `<div class="esi-result-subject"><span>${subject}</span><b>${value.correct} / ${value.total}</b></div>`
     ).join('');
     const topicTotals={};
     Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!topicTotals[topic])topicTotals[topic]={correct:0,total:0};topicTotals[topic].total++;if(ans[index]===question.answer)topicTotals[topic].correct++;});
     const topicRows=Object.entries(topicTotals).map(([topic,value])=>`<div class="esi-result-subject"><span>${topic}</span><b>${value.correct}/${value.total} · ${Math.round(value.correct/value.total*100)}%</b></div>`).join('');
-    $('res').innerHTML=`<h2>Performance Analysis</h2>
-<div class="esi-result-score">
-  <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#4f7762">Your score</div>
-  <div style="display:flex;align-items:baseline;gap:9px;margin-top:8px"><strong>${correct} / ${total}</strong><span style="font-size:18px;font-weight:800;color:#268b56">${perc}%</span></div>
-  <div style="height:7px;background:#dcebe1;border-radius:99px;overflow:hidden;margin-top:13px"><i style="display:block;width:${perc}%;height:100%;background:#20b968;border-radius:99px"></i></div>
-  <div style="font-size:12px;color:#52705e;margin-top:8px">${correct} correct out of ${total} questions</div>
+    $('res').innerHTML=`<div class="esi-results-head"><div><h2>Performance Analysis</h2><p>${mode==='spak'?'Spak mode':mode==='speed'?'Sprint mode':'Read mode'} · ${curDiff} difficulty · ${new Date().toLocaleString()}</p></div><span class="esi-result-status">${perc>=70?'Strong performance':perc>=50?'Developing performance':'More practice recommended'}</span></div>
+<div class="esi-results-visuals">
+  <section class="esi-visual-card esi-score-visual"><div class="esi-ring" role="img" aria-label="Overall score ${perc} percent" style="background:conic-gradient(var(--success) 0 ${perc}%,var(--border) ${perc}% 100%)"><div class="esi-ring-center"><strong>${perc}%</strong><small>OVERALL</small></div></div><div class="esi-visual-copy"><h3>Overall score</h3><p>${correct} correct out of ${total} questions</p><small>Unanswered questions count as not correct.</small></div></section>
+  <section class="esi-visual-card"><div class="esi-ring esi-time-ring" role="img" aria-label="Time consumed ${timeDisplay}" style="background:${timeRingStyle}"><div class="esi-ring-center"><strong>${timeDisplay}</strong><small>TIME USED</small></div></div><div class="esi-visual-copy"><h3>Time consumed</h3><p>${timeUsePct===null?'Untimed session':timeUsePct+'% of available time'}</p><small>Average ${avgSec} seconds per attempted question.</small></div></section>
+  <section class="esi-visual-card esi-breakdown-card"><div class="esi-donut" role="img" aria-label="${correct} correct, ${incorrect} incorrect, ${skipped} skipped" style="background:conic-gradient(var(--success) 0 ${pieEndCorrect}%,var(--error) ${pieEndCorrect}% ${pieEndIncorrect}%,var(--muted2) ${pieEndIncorrect}% 100%)"><div class="esi-ring-center"><strong>${correct}/${total}</strong><small>ASSESSED</small></div></div><div class="esi-visual-copy"><h3>Answer breakdown</h3><div class="esi-chart-legend"><span><i class="esi-legend-correct"></i>Correct <b>${correct}</b></span><span><i class="esi-legend-incorrect"></i>Incorrect <b>${incorrect}</b></span><span><i class="esi-legend-skipped"></i>Skipped <b>${skipped}</b></span></div></div></section>
 </div>
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">
-  <div class="esi-result-stat">Correct<b>${correct}</b></div>
-  <div class="esi-result-stat">Attempted accuracy<b>${attemptedAccuracy}%</b></div>
-  <div class="esi-result-stat">Completion rate<b>${completionRate}%</b></div>
-  <div class="esi-result-stat">Incorrect answers<b>${incorrect}</b></div>
-  <div class="esi-result-stat">Skipped questions<b>${skipped}</b></div>
-  <div class="esi-result-stat">Average time / question<b>${avgSec}s</b></div>
-  <div class="esi-result-stat">Confidence index<b>${confIdx}</b></div>
-  <div class="esi-result-stat">Total time<b>${Math.floor(totalSec/60)} min ${String(totalSec%60).padStart(2,'0')} sec</b></div>
+<div class="esi-result-analysis-grid">
+  <div class="esi-result-stat">Attempted accuracy<b>${attemptedAccuracy}%</b><small>Correct ÷ attempted</small></div>
+  <div class="esi-result-stat">Completion rate<b>${completionRate}%</b><small>${attempted} of ${total} attempted</small></div>
+  <div class="esi-result-stat">Average response time<b>${avgSec}s</b><small>Across timed answer selections</small></div>
+  <div class="esi-result-stat">Smoothed accuracy estimate<b>${Math.round(Number(confIdx)*100)}%</b><small>Lightly smoothed score, not a confidence interval</small></div>
 </div>
-<div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Subject breakdown</h3>${subjectRows}</div>
-<div style="margin-top:18px"><h3 style="font-size:15px;color:#19354b;margin:0 0 4px">Topic-level performance</h3>${topicRows}</div>
+<section class="esi-result-section"><h3>Subject performance</h3><p>Accuracy for each subject in this quiz.</p><div class="esi-subject-bars">${Object.entries(subjectTotals).map(([subject,value])=>{const rate=value.total?Math.round(value.correct/value.total*100):0;return '<div class="esi-subject-bar-row"><div class="esi-subject-bar-label"><span>'+subject+'</span><b>'+value.correct+'/'+value.total+' · '+rate+'%</b></div><div class="esi-subject-bar-track"><i style="width:'+rate+'%"></i></div></div>';}).join('')}</div></section>
+<section class="esi-result-section"><h3>Topic-level performance</h3><p>Use this breakdown to identify topics that may need another review.</p>${topicRows}</section>
+<div class="esi-result-insight"><strong>Performance insight</strong><p>${(skipped?'You left '+skipped+' question(s) unanswered. Overall score includes these, while attempted accuracy only counts questions you answered.':'You attempted every question, so overall score and attempted accuracy use the same question set.')+' '+(incorrect?incorrect+' attempted answer(s) were incorrect and are available in the review.':'You had no incorrect attempted answers.')}</p></div>
 <div class="row" style="margin-top:18px;display:flex;gap:8px">
 <button class="btn esi-review-btn" style="flex:1" onclick="review()">▤ Review answers &amp; explanations →</button>
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
