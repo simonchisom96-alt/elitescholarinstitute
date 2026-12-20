@@ -41,7 +41,7 @@
       const saved = localStorage.getItem(ESI_THEME_KEY);
       if (saved === 'light' || saved === 'dark') return saved;
     } catch (_) {}
-    return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark';
+    return 'dark'; // First visit always starts dark; only an explicit saved choice may select light.
   }
   function applyESITheme(theme){
     const value=theme==='light'?'light':'dark';
