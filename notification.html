@@ -1,8 +1,70 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<style id="esi-notification-page-no-bell">#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,.esi-notification-btn,[data-notification-bell]{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
-<script>try{['esiFloatingNotificationBell','notifBellBtn','notifBell','notificationBell'].forEach(id=>document.getElementById(id)?.remove());}catch(_){}</script>
+<style id="esi-notification-page-no-bell">
+  /* This page is the notification destination; never show a floating bell here. */
+  #esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,
+  .esi-notification-btn,[data-notification-bell],
+  [data-esi-floating-notification-bell]{
+    display:none!important;visibility:hidden!important;opacity:0!important;
+    pointer-events:none!important;width:0!important;height:0!important;
+  }
+</style>
+<script id="esi-notification-page-bell-guard">
+(function(){
+  'use strict';
+  window.__ESI_DISABLE_FLOATING_BELL__ = true;
+  const ids = new Set([
+    'esiFloatingNotificationBell','notifBellBtn','notifBell','notificationBell',
+    'esiNotificationBell','floatingNotificationBell','notification-bell'
+  ]);
+  const selector = [
+    '#esiFloatingNotificationBell','#notifBellBtn','#notifBell','#notificationBell',
+    '#esiNotificationBell','#floatingNotificationBell','#notification-bell',
+    '.esi-notification-btn','[data-notification-bell]',
+    '[data-esi-floating-notification-bell]'
+  ].join(',');
+  function isBell(node){
+    if(!(node instanceof Element)) return false;
+    if(node.matches(selector)) return true;
+    const id=(node.id||'').toLowerCase();
+    const label=((node.getAttribute('aria-label')||'')+' '+(node.getAttribute('title')||'')).toLowerCase();
+    const text=(node.children.length===0?(node.textContent||'').trim():'');
+    return ids.has(node.id) || ((/bell/.test(id)||/notification bell|open notifications/.test(label)) && /button|a/.test(node.tagName.toLowerCase()))
+      || (node.tagName==='BUTTON' && /^(🔔|🔕|♧)$/.test(text));
+  }
+  function purge(root){
+    if(!root) return;
+    if(root instanceof Element && isBell(root)) { root.remove(); return; }
+    if(root.querySelectorAll){
+      root.querySelectorAll(selector).forEach(el=>el.remove());
+      root.querySelectorAll('button,a,[role="button"]').forEach(el=>{if(isBell(el))el.remove();});
+    }
+  }
+  function start(){
+    purge(document);
+    if(!document.documentElement || window.__ESI_NOTIFICATION_BELL_OBSERVER__) return;
+    const observer=new MutationObserver(records=>{
+      for(const record of records){
+        if(record.type==='childList') record.addedNodes.forEach(purge);
+        else if(record.type==='attributes') purge(record.target);
+      }
+    });
+    observer.observe(document.documentElement,{
+      subtree:true,childList:true,attributes:true,
+      attributeFilter:['id','class','aria-label','title','data-notification-bell']
+    });
+    window.__ESI_NOTIFICATION_BELL_OBSERVER__=observer;
+    // A final sweep after deferred scripts and page initialization have run.
+    requestAnimationFrame(()=>purge(document));
+    setTimeout(()=>purge(document),0);
+    setTimeout(()=>purge(document),250);
+    setTimeout(()=>purge(document),1000);
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script>
 <script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
