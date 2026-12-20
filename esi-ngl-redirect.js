@@ -38,8 +38,8 @@
       if (!isNglTrigger(el)) return;
       if (el.tagName === 'A') { el.href = NGL_URL; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
       if (el.tagName === 'BUTTON') el.type = 'button';
-      el.textContent = 'Ask Anonymously';
-      el.setAttribute('aria-label', 'Ask Anonymously');
+      el.textContent = 'Make Suggestions';
+      el.setAttribute('aria-label', 'Make Suggestions');
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', updateLabels, { once: true });
