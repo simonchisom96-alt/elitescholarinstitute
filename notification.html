@@ -23,6 +23,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <!-- Every key + the admin email live here, and ONLY here. Must load before password.js. -->
 <script src="./firebase-config.js"></script>
 <script src="./app.js?v=36.2513-original-bell" defer></script>
@@ -928,102 +933,11 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 <div id="toastContainer"></div>
 
 
-<script id="esi-notification-runtime-loader">
-(function(){
-  'use strict';
-  var sdk=[
-    'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
-    'https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js',
-    'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
-    'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js',
-    'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js'
-  ];
-  var loading=false,ready=false,retryTimer=null,loadedScripts=Object.create(null);
-  var list=document.getElementById('feedList');
-  var skeleton=document.getElementById('skeletonWrap');
-  var empty=document.getElementById('emptyState');
-  function cachedItems(){
-    try{var data=JSON.parse(localStorage.getItem('esi_notification_cache_v1')||'[]');return Array.isArray(data)?data:[];}catch(_){return [];}
-  }
-  function showCachedFeed(message){
-    if(skeleton)skeleton.style.display='none';
-    if(!list||!empty)return;
-    var items=cachedItems().sort(function(a,b){return Number(b.timestamp||0)-Number(a.timestamp||0);});
-    list.textContent='';
-    if(items.length){
-      empty.style.display='none';
-      var note=document.createElement('div');
-      note.textContent=message||'Showing saved notifications. Live updates are reconnecting.';
-      note.style.cssText='padding:10px 12px;margin:0 0 10px;border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:11px;line-height:1.5;background:var(--card2)';
-      list.appendChild(note);
-      items.slice(0,50).forEach(function(item){
-        if(!item||!item.id)return;
-        var card=document.createElement('article');
-        card.style.cssText='padding:14px;margin:0 0 10px;border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);overflow-wrap:anywhere';
-        var meta=document.createElement('div');
-        meta.textContent=(item.authorName||'Elite Scholar Institute')+' · '+(item.timestamp?new Date(Number(item.timestamp)).toLocaleString():'Saved notification');
-        meta.style.cssText='font-size:10px;color:var(--muted);margin-bottom:8px';
-        var body=document.createElement('div');
-        body.textContent=String(item.text||(item.poll&&item.poll.question)||(item.quiz&&item.quiz.question)||'Notification');
-        body.style.cssText='font-size:13px;line-height:1.65;white-space:pre-wrap';
-        card.appendChild(meta);card.appendChild(body);
-        var imageUrl=item.imageUrl||(item.poll&&item.poll.imageUrl)||(item.quiz&&item.quiz.imageUrl);
-        if(typeof imageUrl==='string'&&/^https?:\/\//i.test(imageUrl)){
-          var img=document.createElement('img');img.src=imageUrl;img.alt='Saved notification image';img.loading='lazy';
-          img.style.cssText='display:block;width:100%;height:auto;max-height:360px;object-fit:contain;margin-top:10px;border-radius:9px';
-          card.appendChild(img);
-        }
-        list.appendChild(card);
-      });
-    }else{
-      empty.style.display='block';
-      var msg=document.getElementById('emptyMsg');
-      if(msg)msg.textContent=message||'Connecting to notifications. Saved posts will appear here when available.';
-    }
-    var more=document.getElementById('loadMoreBtn');if(more)more.style.display='none';
-  }
-  function loadScript(src){
-    if(loadedScripts[src])return Promise.resolve();
-    return new Promise(function(resolve,reject){
-      var script=document.createElement('script');
-      var settled=false;
-      var timer=setTimeout(function(){
-        if(settled)return;settled=true;script.remove();
-        reject(new Error('Timed out loading '+src));
-      },7000);
-      script.src=src;script.async=true;
-      script.onload=function(){if(settled)return;settled=true;clearTimeout(timer);loadedScripts[src]=true;resolve();};
-      script.onerror=function(){if(settled)return;settled=true;clearTimeout(timer);script.remove();reject(new Error('Could not load '+src));};
-      document.head.appendChild(script);
-    });
-  }
-  function scheduleRetry(){
-    if(retryTimer||ready)return;
-    retryTimer=setTimeout(function(){retryTimer=null;start();},15000);
-  }
-  async function start(){
-    if(loading||ready)return;
-    if(!navigator.onLine){showCachedFeed('You are offline. Showing saved notifications; live updates will resume when you reconnect.');return;}
-    loading=true;
-    showCachedFeed('Connecting to live notifications. Your saved posts remain available.');
-    try{
-      for(var i=0;i<sdk.length;i++)await loadScript(sdk[i]);
-      await loadScript('./password.js?v=20261220-notification-cache-loader-1');
-      await loadScript('./notification-room.js?v=20261220-notification-cache-loader-1');
-      ready=true;
-      if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
-    }catch(error){
-      console.warn('[ESI notification runtime loader]',error);
-      showCachedFeed('Live notifications could not connect yet. Saved posts are available; reconnecting automatically.');
-      scheduleRetry();
-    }finally{loading=false;}
-  }
-  window.addEventListener('online',start);
-  document.addEventListener('visibilitychange',function(){if(!document.hidden&&!ready)start();});
-  showCachedFeed('Connecting to live notifications. Your saved posts remain available.');
-  start();
-})();
-</script>
+<script src="./password.js?v=20261220-owner-edit-flow-11" defer></script>
+
+
+
+<script src="./notification-room.js?v=20261220-locked-placeholder-7" defer></script>
 <script id="esi-notification-page-bell-guard">
 /* This page is the notification destination, so no floating notification bell belongs here.
    Remove every known bell implementation without touching the page's own feed controls. */
