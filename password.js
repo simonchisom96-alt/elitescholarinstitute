@@ -1282,7 +1282,7 @@ async function deleteNotif(id){
     if(adminMode){const current=auth.currentUser;if(!current||String(current.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase())throw new Error('admin-session');}
     else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid)throw new Error('owner-session');}
     // The local feed already contains the post; avoid an extra read before deletion.
-    const item=it;
+    const item=it||{};
     const attachmentUrls=Array.isArray(item.attachments)?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
     deletedNotificationIds.add(String(id));await recordRef.remove();
     delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();
