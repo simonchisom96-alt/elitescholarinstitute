@@ -74,7 +74,7 @@ function getUid(){
 ============================================================ */
 const $ = id => document.getElementById(id);
 let deviceId = null, displayName = null;
-let isAdmin = false, soundOn = true;
+let isAdmin = false, soundOn = true, communityOpen = false;
 let readIds = new Set();
 let viewedIds = new Set();
 let savedIds = new Set();
@@ -1175,7 +1175,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 ============================================================ */
 function onFabClick(){
   if(isAdminBanned()) return;
-  if(!isAdmin){ openAdminLogin(); return; }
+  if(!isAdmin&&!communityOpen){ openAdminLogin(); return; }
   openCompose();
 }
 function openCompose(){ $('composeModal').classList.add('show'); }
@@ -1364,9 +1364,18 @@ async function sendEsiEmailBroadcast(data, notificationId, emailAttachments=[]){
 
 async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
   try{
-    // Firebase is the source of truth. Save and render first; Gmail delivery runs server-side.
+    const user=auth.currentUser;
+    if(!user)throw new Error('Your secure session is not ready. Please refresh and try again.');
+    if(!isAdmin){
+      const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
+      communityOpen=modeSnap.val()===true;
+      if(!communityOpen)throw new Error('The admin has locked community posting.');
+    }
+    // Every post carries its Firebase UID so database rules can enforce ownership.
+    const payload={...data,uid:user.uid};
     const ref = db.ref('notifications').push();
-    await ref.set(data);
+    await ref.set(payload);
+    data=payload;
 
     const savedTimestamp = typeof data.timestamp === 'number' ? data.timestamp : Date.now();
     cache[ref.key] = { ...data, id: ref.key, timestamp: savedTimestamp };
@@ -1725,8 +1734,20 @@ function closeAdminLogin(){ $('adminLoginModal').classList.remove('show'); $('ad
 function updateAdminUI(){
   $('fab').style.display = isAdminBanned() ? 'none' : '';
   $('fabIcon').textContent = '＋';
-  $('fabLock').classList.toggle('show', !isAdmin);
+  $('fabLock').classList.toggle('show', !isAdmin&&!communityOpen);
   refreshSettingsAdminSection();
+}
+async function setCommunityMode(enabled){
+  if(!isAdmin){toast('Only an authenticated ESI admin can change community access.','orange');refreshSettingsAdminSection();return;}
+  try{
+    await db.ref('notificationSettings/communityOpen').set(!!enabled);
+    communityOpen=!!enabled;
+    updateAdminUI();
+    toast(communityOpen?'Community posting is now OPEN.':'Community posting is now LOCKED.','blue');
+  }catch(error){
+    toast('Could not update community access: '+(error.message||'permission denied'),'orange');
+    refreshSettingsAdminSection();
+  }
 }
 
 
@@ -1742,7 +1763,7 @@ async function refreshSettingsAdminSection(){
     el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><button class="admin-control admin-full" onclick="closeSettings();openAdminLogin()"><strong>Unlock Admin Dashboard</strong><span>Sign in with the ESI administrator account to publish announcements.</span></button>';
     return;
   }
-  el.innerHTML='<div class="admin-panel-title">GMAIL ANNOUNCEMENTS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Announcements are sent to registered ESI account email addresses from elitescholarinstitute@gmail.com.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
+  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Allow everyone to post</strong><br><small>Messages, photos, PDFs, videos and polls</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
 }
 function openSettings(){$('soundToggle').checked=soundOn;refreshSettingsAdminSection();$('settingsModal').classList.add('show');}
 function closeSettings(){$('settingsModal').classList.remove('show');}
@@ -1808,6 +1829,12 @@ async function init(){
   restoreNotificationCache();
   warmNotificationImageCache(cache);
 
+  // The admin-controlled community switch is live across all connected clients.
+  db.ref('notificationSettings/communityOpen').on('value',snap=>{
+    communityOpen=snap.val()===true;
+    updateAdminUI();
+  },error=>console.warn('[ESI community mode] setting read failed:',error));
+  
   // Track Firebase's actual connection state as well as browser online/offline
   // events. Mobile networks can drop Firebase while navigator.onLine stays true.
   // Capture the checkpoint at the moment Firebase disconnects, then recover on
