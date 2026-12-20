@@ -3560,7 +3560,7 @@ const SHOP_TITLES=[
     {id:'title_grandmaster',label:'Grandmaster',price:40}
 ];
 const SHOP_REACTIONS=[
-    {id:'react_heart',emoji:'❤️',label:'Heart',price:30},
+    {id:'react_heart',emoji:'😈',label:'Mischief',price:30},
     {id:'react_100',emoji:'💯',label:'100',price:32},
     {id:'react_skull',emoji:'💀',label:'Skull',price:34},
     {id:'react_crown',emoji:'👑',label:'Crown',price:36},
