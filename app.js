@@ -7,7 +7,7 @@
   // feature can create it. This page is the destination, not a place to show
   // another bell shortcut.
   (function blockBellOnNotificationPage(){
-    const isNotificationPage = /(?:^|\\/)notification\\.html$/i.test(location.pathname || '');
+    const isNotificationPage = /(?:^|\/)notification\.html$/i.test(location.pathname || '');
     if (!isNotificationPage) return;
     const removeBell = root => {
       if (!root || root.nodeType !== 1) return;
