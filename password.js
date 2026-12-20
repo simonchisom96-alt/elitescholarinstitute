@@ -771,6 +771,7 @@ function renderCard(it){
         <div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="author-name">${esc(it.authorName||'Elite Scholar Institute')}</span>
+            <span class="chip-mini" style="display:inline-flex;align-items:center;gap:3px;background:rgba(255,178,43,.13);color:#d99a22;border:1px solid rgba(255,178,43,.38)"><img src="logo.jpg" alt="ESI" style="width:12px;height:12px;object-fit:contain;border-radius:50%"> ESI</span>
             <span class="chip-mini chip-admin">${esc(it.authorRole==='member'?'MEMBER':'ADMIN')}</span>
           </div>
           <div class="card-meta">${relTime(it.timestamp)} ${it.edited?'<span class="chip-mini chip-edited">Edited</span>':''}</div>
@@ -1175,9 +1176,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
 ============================================================ */
 function onFabClick(){
   if(isAdminBanned()) return;
-  if(isAdmin){ openCompose(); return; }
-  // The plus button is the administrator entry point: always request the password.
-  openAdminLogin();
+  if(isAdmin || communityOpen){ openCompose(); return; }
+  toast('The community is locked. Only the admin can open it in Settings.','orange');
 }
 function openCompose(){ $('composeModal').classList.add('show'); }
 function closeCompose(){ $('composeModal').classList.remove('show'); resetComposeForm(); }
@@ -1489,7 +1489,7 @@ function validateAnnouncementFile(file,kind){
   if(!file)return;
   if(!file.size)throw new Error(file.name+' is empty.');
   if(file.size>ESI_ANNOUNCEMENT_MAX_BYTES)throw new Error((kind==='pdf'?'PDF':'Video')+' is still larger than 2 MB after compression. This file was rejected before upload.');
-  const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|ogv)$/i.test(file.name));
+  const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|\.mov|\.m4v|\.3gp|\.ogv)$/i.test(file.name));
   if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
 }
 function updateMessageUploadProgress(tracker,label){
@@ -1543,9 +1543,14 @@ async function uploadAnnouncementFile(file,kind,tracker){
   return {emailFile,publicFile:{filename:file.name,mimeType,url,size:file.size,caption:''}};
 }
 async function sendMessage(){
-  const text=$('composeText').value.trim(),pdfPicker=$('composePdfFiles'),videoPicker=$('composeVideoFile');
+  const text=($('composeText')&&$('composeText').value.trim())||'',pdfPicker=$('composePdfFiles'),videoPicker=$('composeVideoFile');
   const selectedPdf=pdfPicker&&pdfPicker.files[0],selectedVideo=videoPicker&&videoPicker.files[0];
   if(!text&&!selectedPdf&&!selectedVideo){toast('Write a message or attach a PDF or video first','orange');return;}
+  if(!isAdmin){
+    const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
+    communityOpen=modeSnap.val()===true;
+    if(!communityOpen){toast('The admin has locked the community. Your files were not uploaded.','orange');return;}
+  }
   const button=document.querySelector('#composeSection-message .btn-send');
   if(button){button.disabled=true;button.textContent='Preparing files…';}
   const tracker={totalBytes:0,transferred:{}};
