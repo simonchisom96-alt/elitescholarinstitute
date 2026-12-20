@@ -220,7 +220,7 @@ function pumpNotificationImageWarmQueue(){
     cacheNotificationImageUrl(url).catch(()=>false).finally(()=>{
       notificationImageWarmActive--;
       if(notificationImageWarmQueue.length) scheduleNotificationImageWarm();
-      else notificationImageWarmQueued.clear();
+      else if(notificationImageWarmActive===0) notificationImageWarmQueued.clear();
     });
   }
 }
