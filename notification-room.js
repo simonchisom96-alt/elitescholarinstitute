@@ -230,7 +230,7 @@ function boot(){
     const now=Date.now(),selfUid=(window.auth&&window.auth.currentUser&&window.auth.currentUser.uid)||'',names=[];
     let nextExpiry=5000;
     Object.keys(typingEntries).forEach(uid=>{
-      const v=typingEntries[uid]||{},name=String(v.name||'').trim(),age=now-Number(v.at||0);
+      const v=typingEntries[uid]||{},name=String(v.name||'').trim(),age=now-Number(v._receivedAt||0);
       if(uid!==selfUid&&name&&Number.isFinite(age)&&age>=0&&age<2600){names.push(name);nextExpiry=Math.min(nextExpiry,2600-age);}
       else if(age>=2600||!name)delete typingEntries[uid];
     });
@@ -252,7 +252,7 @@ function boot(){
     typingWatchRef=db.ref('notificationSettings/typing');
     typingWatchCb=snap=>{
       if(snap.key){
-        if(snap.exists())typingEntries[snap.key]=snap.val()||{};
+        if(snap.exists())typingEntries[snap.key]={...(snap.val()||{}),_receivedAt:Date.now()};
         else delete typingEntries[snap.key];
       }
       renderTyping();
