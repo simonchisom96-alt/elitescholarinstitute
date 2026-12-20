@@ -807,8 +807,8 @@ function renderCard(it){
         const pct = total>0 ? Math.round(count/total*100) : 0;
         const mine = myVote.includes(idx);
         const selected=isMultiple&&pending.includes(idx);
-        const action=!canWriteCommunity||hasVoted?'':(isMultiple?'poll-select':'vote');
-        return `<div class="poll-opt ${mine?'mine':''} ${selected?'pending-selected':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${hasVoted||!canWriteCommunity?'pointer-events:none;opacity:.78;':''}${selected?'border:1px solid var(--accent-color);':''}">
+        const action=!canWriteCommunity?'':(isMultiple?(hasVoted?'':'poll-select'):'vote');
+        return `<div class="poll-opt ${mine?'mine':''} ${selected?'pending-selected':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${!canWriteCommunity?'pointer-events:none;opacity:.78;':''}${selected?'border:1px solid var(--accent-color);':''}">
           <div class="poll-fill ${mine?'mine':''}" style="width:${pct}%"></div>
           <div class="poll-opt-label"><span>${mine?'✓ ':selected?'☑ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
         </div>`;
@@ -880,7 +880,6 @@ function renderCard(it){
   // WhatsApp-style responses
   const responses = it.responses || {};
   const responseIds = Object.keys(responses);
-  const myResponse = recordForCurrentUser(responses,myUid());
   const responseListHtml = responseIds.map(rId => {
     const r = responses[rId];
     return `<div class="response-item">
@@ -893,8 +892,8 @@ function renderCard(it){
   const responsesSectionHtml = `<div class="responses-section">
     <div class="response-list">${responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>'}</div>
     <div class="response-reply-bar">
-      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${myResponse?'You have already responded':canWriteCommunity?'Type a response...':'Group is locked'}" ${(canWriteCommunity&&!myResponse)?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
-      <button class="response-send-btn" ${canWriteCommunity&&!myResponse?'':'disabled'} onclick="sendResponse('${it.id}')">${myResponse?'Responded':'Send'}</button>
+      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canWriteCommunity?'Type a response...':'Group is locked'}" ${canWriteCommunity?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
+      <button class="response-send-btn" ${canWriteCommunity?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
     </div>
   </div>`;
 
@@ -1038,12 +1037,12 @@ async function vote(notifId, optIdx){
   if(!communityWriteAllowed())return;
   const it=cache[notifId],post=it&&effectivePostData(it);
   if(!it||!post||!post.poll||post.poll.allowMultiple)return;
-  if(hasCurrentUserRecord(post.poll.votes,myUid())){toast('You have already voted in this poll.','orange');return;}
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
-    const result=await ref.transaction(current=>current===null?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}:undefined,undefined,false);
-    if(!result.committed)toast('You have already voted in this poll.','orange');
+    // Single-choice polls allow the member to change their selected option.
+    // Quiz answers remain final and are handled separately.
+    await ref.set({opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
   }catch(err){console.warn('[ESI poll vote]',err.code||err.message||err);toast('Your vote could not be saved. Please try again.','orange');}
 }
 function toggleMultiplePollChoice(notifId,optIdx){
@@ -1143,12 +1142,9 @@ async function sendResponse(notifId){
   if(sendBtn){if(sendBtn.disabled)return;sendBtn.disabled=true;sendBtn.textContent='Sending…';}
   try{
     const uid=await getUid();if(!uid)return;
-    const existing=cache[notifId]&&cache[notifId].responses;
-    if(hasCurrentUserRecord(existing,uid)){inputEl.value='';toast('You have already responded to this post.','orange');renderFeed();return;}
-    const ref=db.ref(`notifications/${notifId}/responses/${uid}`);
-    const result=await ref.transaction(current=>current===null?{authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})}:undefined,undefined,false);
-    if(result.committed){replyTargetName='';inputEl.value='';renderFeed();}
-    else{inputEl.value='';toast('You have already responded to this post.','orange');renderFeed();}
+    const ref=db.ref(`notifications/${notifId}/responses`).push();
+    await ref.set({authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})});
+    replyTargetName='';inputEl.value='';renderFeed();
   }catch(error){console.warn('[ESI response]',error.code||error.message||error);toast('Your response could not be saved. Please try again.','orange');}
   finally{if(sendBtn&&sendBtn.isConnected){sendBtn.disabled=false;sendBtn.textContent='Send';}}
 }
