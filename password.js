@@ -329,7 +329,16 @@ function changeTheme(color, save=true){
     const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2));
     luminance=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
   }
-  root.style.setProperty('--accent-contrast',luminance>0.42?'#111827':'#ffffff');
+  const contrast=luminance>0.42?'#111827':'#ffffff';
+  root.style.setProperty('--accent-contrast',contrast);
+  // Update the live room arrow immediately; it is injected dynamically.
+  const roomSend=document.getElementById('esiRoomSend');
+  if(roomSend){
+    roomSend.style.setProperty('background-color',color,'important');
+    roomSend.style.setProperty('background-image','none','important');
+    roomSend.style.setProperty('color',contrast,'important');
+  }
+  window.dispatchEvent(new CustomEvent('esi-accent-change',{detail:{color,contrast}}));
   if(save) localStorage.setItem('notif_theme', color);
 }
 function changeFontSize(size, save=true){
