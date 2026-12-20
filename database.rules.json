@@ -49,8 +49,8 @@
         "quiz": {
           "votes": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && !data.exists() && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true)",
-              ".validate": "newData.hasChildren(['opt','name','ts','uid']) && newData.child('uid').val() === auth.uid && newData.child('opt').isNumber() && newData.child('ts').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 60"
+              ".write": "auth != null && auth.uid === $uid && (!data.exists() || (newData.child('revision').isNumber() && data.child('revision').val() !== newData.child('revision').val())) && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true)",
+              ".validate": "newData.hasChildren(['opt','name','ts','uid','revision']) && newData.child('uid').val() === auth.uid && newData.child('opt').isNumber() && newData.child('ts').isNumber() && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && newData.child('name').isString() && newData.child('name').val().length <= 60"
             }
           }
         },
