@@ -1,4 +1,4 @@
-name: One-time ESI CBT restoration
+name: One-time ESI CBT restoration retry
 
 on:
   push:
