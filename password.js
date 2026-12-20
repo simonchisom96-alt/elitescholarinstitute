@@ -1003,39 +1003,30 @@ document.addEventListener('click', e=>{
 function communityWriteAllowed(){return !!(communityOpen||isAdmin||isCurrentEsiAdmin());}
 function vote(notifId, optIdx){
   if(!communityWriteAllowed())return;
-  const it = cache[notifId];
-  if(!it || !it.poll) return;
-  const isMultiple = !!effectivePostData(it).poll.allowMultiple;
-  const myName = displayName || ('Scholar'+deviceId.slice(-4));
-
-  getUid().then(uid => {
-    const votesRef = db.ref(`notifications/${notifId}/poll/votes/${uid}`);
+  const it=cache[notifId];
+  if(!it||!it.poll)return;
+  const isMultiple=!!effectivePostData(it).poll.allowMultiple;
+  const myName=displayName||('Scholar'+deviceId.slice(-4));
+  getUid().then(uid=>{
+    const votesRef=db.ref(`notifications/${notifId}/poll/votes/${uid}`);
     if(isMultiple){
-      votesRef.once('value').then(snap => {
-        const cur = normalizeVote(snap.val());
-        const arr = cur.choices.slice();
-        const pos = arr.indexOf(optIdx);
-        if(pos >= 0) arr.splice(pos, 1);
-        else arr.push(optIdx);
-        if(!arr.length){ votesRef.remove().catch(err=>toast('Vote failed: '+err.message,'orange')); return; }
-        votesRef.set({opts: arr, name: myName, uid: uid, ts: firebase.database.ServerValue.TIMESTAMP, deviceId: deviceId})
-          .catch(err=>toast('Vote failed: '+err.message,'orange'));
-      }).catch(err=>toast('Vote failed: '+err.message,'orange'));
-    } else {
-      votesRef.set({opt: optIdx, name: myName, uid: uid, ts: firebase.database.ServerValue.TIMESTAMP, deviceId: deviceId})
-        .catch(err=>toast('Vote failed: '+err.message,'orange'));
+      return votesRef.once('value').then(snap=>{
+        const cur=normalizeVote(snap.val()),arr=cur.choices.slice(),pos=arr.indexOf(optIdx);
+        if(pos>=0)arr.splice(pos,1);else arr.push(optIdx);
+        if(!arr.length)return votesRef.remove();
+        return votesRef.set({opts:arr,name:myName,uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
+      });
     }
-  });
+    return votesRef.set({opt:optIdx,name:myName,uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId});
+  }).catch(err=>console.warn('[ESI poll vote] write did not complete:',err.code||err.message||err));
 }
 
-function answerQuiz(notifId, optIdx){
+function answerQuiz(notifId,optIdx){
   if(!communityWriteAllowed())return;
-  const myName = displayName || ('Scholar'+deviceId.slice(-4));
-  getUid().then(uid => {
-    db.ref(`notifications/${notifId}/quiz/votes/${uid}`)
-      .set({opt: optIdx, name: myName, uid: uid, ts: firebase.database.ServerValue.TIMESTAMP, deviceId: deviceId})
-      .catch(err=>toast('Quiz answer failed: '+err.message,'orange'));
-  });
+  const myName=displayName||('Scholar'+deviceId.slice(-4));
+  getUid().then(uid=>db.ref(`notifications/${notifId}/quiz/votes/${uid}`)
+    .set({opt:optIdx,name:myName,uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId}))
+    .catch(err=>console.warn('[ESI quiz answer] write did not complete:',err.code||err.message||err));
 }
 
 // WhatsApp-style "View responses" — lists every option with who picked it and when,
@@ -1096,26 +1087,24 @@ function toggleReaction(notifId, emoji){
 
 function sendResponse(notifId){
   if(!communityWriteAllowed())return;
-  const inputEl = $(`respInput-${notifId}`);
-  if(!inputEl) return;
-  const text = inputEl.value.trim();
-  if(!text) return;
-
-  getUid().then(uid => {
-    const respRef = db.ref(`notifications/${notifId}/responses`).push();
-    respRef.set({
-      authorName: displayName || ('Scholar'+deviceId.slice(-4)),
-      text: text,
-      timestamp: firebase.database.ServerValue.TIMESTAMP,
-      deviceId: deviceId,
-      uid: uid,
-      ...(replyTargetName ? {replyTo: replyTargetName} : {})
+  const inputEl=$(`respInput-${notifId}`);
+  if(!inputEl)return;
+  const text=inputEl.value.trim();
+  if(!text)return;
+  getUid().then(uid=>{
+    const respRef=db.ref(`notifications/${notifId}/responses`).push();
+    return respRef.set({
+      authorName:displayName||('Scholar'+deviceId.slice(-4)),
+      text,
+      timestamp:firebase.database.ServerValue.TIMESTAMP,
+      deviceId,
+      uid,
+      ...(replyTargetName?{replyTo:replyTargetName}:{})
     }).then(()=>{
-      replyTargetName = '';
-      inputEl.value = '';
-      toast('Response sent ✓', 'blue');
-    }).catch(e=>toast('Response failed: '+e.message, 'orange'));
-  });
+      replyTargetName='';
+      inputEl.value='';
+    });
+  }).catch(error=>console.warn('[ESI response] send did not complete:',error.code||error.message||error));
 }
 
 let replyTargetName = '';
@@ -1522,7 +1511,8 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       toast('Message sent ✓','blue');
       return true;
     }
-    toast('Send failed ['+(error.code||'unknown')+']: '+(error.message||String(error)),'orange');
+    if(/admin has locked community posting/i.test(error.message||'')){communityOpen=false;updateAdminUI();return false;}
+    toast('Send failed. Please check your connection and try again.','orange');
     return false;
   }
 }
