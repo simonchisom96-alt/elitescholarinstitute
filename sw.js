@@ -101,7 +101,6 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_VERSION);
       const cached = (await cache.match(request, { ignoreSearch: true })) || (await cache.match(url.pathname));
-      if (notificationPage && cached) return addSitewideApp(cached);
       const network = await networkPromise;
       if (network && network.ok) return addSitewideApp(network);
       const fallback = cached || (await cache.match('/index.html')) || (await cache.match('/offline.html')) || Response.error();
