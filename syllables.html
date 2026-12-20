@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
     
   
   <style>
@@ -370,13 +371,13 @@ html[data-theme="light"] .hero-box p,html[data-theme="light"] .card p,html[data-
 <!-- FOOTER -->
 
 <!-- Suggestion -->
-<button id="openSuggestionBtn" class="suggest-btn">Make suggestions</button>
+<button id="openSuggestionBtn" class="suggest-btn">Ask Anonymously</button>
 
 <!-- Suggestion Modal -->
 <div id="suggestionModal" class="modal-overlay">
   <div class="modal-box">
     <button id="closeModalBtn" class="close-btn">&times;</button>
-    <h2>Make Suggestions</h2>
+    <h2>Ask Anonymously</h2>
     <p class="subtext">Help us improve Elite Scholar Institute.</p>
     <form id="suggestionForm">
       <label for="category">Category</label>
@@ -428,7 +429,7 @@ html[data-theme="light"] .hero-box p,html[data-theme="light"] .card p,html[data-
 <div class="footer-divider"></div>
 <p class="copy">© 2026 Elite Scholar Institute. All Rights Reserved</p>
 
-<script src="./app.js?v=36.2453" defer></script>
+<script src="./app.js?v=36.2454" defer></script>
 <script src="./downloader.js" defer></script>
 
 <style>@keyframes blueGlow { 0%, 100% { box-shadow:0 0 15px rgba(59,130,246,0.4); } 50% { box-shadow:0 0 30px rgba(59,130,246,0.7); } }</style>
@@ -537,7 +538,7 @@ form.addEventListener("submit", (e) => {
   const category = document.getElementById("category").value;
   const message = document.getElementById("message").value.trim();
   if(!category ||!message) { alert("Please select a category and write a message."); return; }
-  const text = `*Website Suggestion*\n\n*Category:* ${category}\n*Message:* ${message}`;
+  const text = `*Ask Anonymously*\n\n*Category:* ${category}\n*Message:* ${message}`;
   const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
   const newWindow = window.open(url, "_blank");
   if(!newWindow || newWindow.closed || typeof newWindow.closed == 'undefined') { window.location.href = url; }
@@ -547,6 +548,7 @@ form.addEventListener("submit", (e) => {
 </script>
 
 
+<script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 </html>
 

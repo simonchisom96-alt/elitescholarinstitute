@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
 <style>
 /* GLOBAL MOBILE FIX */
 *, *::before, *::after {box-sizing:border-box!important;max-width:100%!important;}
@@ -273,13 +274,13 @@ document.addEventListener('keydown', function(e) {
 </div>
 </section>
 <!-- Suggestion -->
-<button id="openSuggestionBtn" class="suggest-btn"> Make suggestions</button>
+<button id="openSuggestionBtn" class="suggest-btn"> Ask Anonymously</button>
 
 <!-- Suggestion Modal -->
 <div id="suggestionModal" class="modal-overlay">
   <div class="modal-box">
     <button id="closeModalBtn" class="close-btn">&times;</button>
-    <h2>Make Suggestions</h2>
+    <h2>Ask Anonymously</h2>
     <p class="subtext">Help us improve Elite Scholar Institute.</p>
 
     <form id="suggestionForm">
@@ -310,7 +311,8 @@ document.addEventListener('keydown', function(e) {
 <p class="footer-attribution" style="display:block;width:100%;text-align:center;font-size:11px;line-height:1.5;opacity:.8;margin:8px auto;padding:0;color:inherit;box-sizing:border-box;">powered by simon says.ai</p>
 </footer>
 
-<script src="./app.js" defer></script>
+<script src="./app.js?v=36.2454" defer></script>
+<script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 </html>
 
@@ -477,7 +479,7 @@ form.addEventListener("submit", (e) => {
     return;
   }
 
-  const text = `*Website Suggestion*\n\n*Category:* ${category}\n*Message:* ${message}`;
+  const text = `*Ask Anonymously*\n\n*Category:* ${category}\n*Message:* ${message}`;
   const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 
   const newWindow = window.open(url, "_blank");

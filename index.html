@@ -8,6 +8,7 @@ FULLY UPGRADED VERSION
 <html lang="en">
 
 <head>
+<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
 <!-- Keep existing Android app installations on the live ESI site when online.
      The same installed app/WebView is reused; offline launches stay bundled. -->
 
@@ -4586,13 +4587,13 @@ createRoot(document.getElementById("esi-about")).render(e(AboutESI));
 </script>
 
 <!-- Suggestion -->
-<button id="openSuggestionBtn" class="suggest-btn">MAKE SUGGESTIONS</button>
+<button id="openSuggestionBtn" class="suggest-btn">Ask Anonymously</button>
 
 <!-- Suggestion Modal -->
 <div id="suggestionModal" class="modal-overlay">
   <div class="modal-box">
     <button id="closeModalBtn" class="close-btn">&times;</button>
-    <h2>Make Suggestions</h2>
+    <h2>Ask Anonymously</h2>
     <p class="subtext">Help us improve Elite Scholar Institute.</p>
 
     <form id="suggestionForm">
@@ -4878,7 +4879,7 @@ if(form) {
       return; 
     }
     
-    const text = `*Website Suggestion*\n\n*Category:* ${category}\n*Message:* ${message}`;
+    const text = `*Ask Anonymously*\n\n*Category:* ${category}\n*Message:* ${message}`;
     const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
     
     const newWindow = window.open(url, "_blank");
@@ -5090,7 +5091,7 @@ function drawWatermark(imgElement, callback){
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="./esi-account.js?v=20261213-input-contrast-1"></script>
-<script src="/app.js?v=36.2450"></script>
+<script src="/app.js?v=36.2454"></script>
 
 <style id="esi-last-float-timetable-fix">
 /* Timetable: React injects this image after the original image scan, so use
@@ -5217,6 +5218,7 @@ document.addEventListener('click',function(e){
 }
 </style>
 
+<script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 
 

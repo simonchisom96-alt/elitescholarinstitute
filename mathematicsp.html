@@ -8,6 +8,7 @@ PRO MAX VERSION
 <html lang="en">
 
 <head>
+<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
 
    <style>
 /* SLIM + CENTERED - paste in every HTML file */
@@ -367,12 +368,12 @@ footer{padding:45px 20px;background:rgba(0,0,0,0.45);text-align:center;line-heig
   <a id="downloadBtn" class="download-btn-lightbox" download>⬇ Download</a>
 </div>
 
-<button id="openSuggestionBtn" class="suggest-btn"> Make suggestions</button>
+<button id="openSuggestionBtn" class="suggest-btn"> Ask Anonymously</button>
 
 <div id="suggestionModal" class="modal-overlay">
   <div class="modal-box">
     <button id="closeModalBtn" class="close-btn">&times;</button>
-    <h2>Make Suggestions</h2>
+    <h2>Ask Anonymously</h2>
     <p class="subtext">Help us improve Elite Scholar Institute.</p>
 
     <form id="suggestionForm">
@@ -402,7 +403,7 @@ footer{padding:45px 20px;background:rgba(0,0,0,0.45);text-align:center;line-heig
 
 <p class="footer-attribution" style="display:block;width:100%;text-align:center;font-size:11px;line-height:1.5;opacity:.8;margin:8px auto;padding:0;color:inherit;box-sizing:border-box;">powered by simon says.ai</p>
 </footer>
-<script src="./app.js" defer></script>
+<script src="./app.js?v=36.2454" defer></script>
 
 <style>
 /* ===== FORCE SMOOTH PAGE SCROLL FIX ===== */
@@ -559,7 +560,7 @@ form.addEventListener("submit", (e) => {
   const message = document.getElementById("message").value.trim();
   if(!category || !message) { alert("Please select a category and write a message."); return; }
   if(!navigator.onLine){ alert("Check your Internet connection and try again."); return; }
-  const text = `*Website Suggestion*\n\n*Category:* ${category}\n*Message:* ${message}`;
+  const text = `*Ask Anonymously*\n\n*Category:* ${category}\n*Message:* ${message}`;
   const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
   window.open(url, "_blank") || (window.location.href = url);
   form.reset(); modal.classList.remove("active");
@@ -714,5 +715,6 @@ function drawWatermark(imgElement, callback){
   }
 }
 </script>
+<script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 </html>

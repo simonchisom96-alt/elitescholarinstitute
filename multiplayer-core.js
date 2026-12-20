@@ -3056,22 +3056,24 @@ let pendingIncomingChallengeId=null;
 // Same storage key/shape as the single-player page, so a question flagged during a multiplayer
 // match shows up in the exact same "Flagged Questions" review bank there (same origin = shared
 // localStorage) instead of living in a separate, disconnected list.
-const FLAG_KEY='elite_flagged_v55';
+/* Multiplayer flags have their own local key and mp_users cloud path.
+   They never enter Single Player's elite_flagged_v55 storage or backup. */
+const FLAG_KEY='esi_mp_flagged_v1';
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
-async function syncSharedFlagBank(){
-    // Persist the same shared flag bank that Single Player renders. Await the
-    // account transaction so a successful flag tap is not reported as synced
-    // before the Gmail-owned cross-device snapshot has actually been written.
+async function syncMultiplayerFlagBank(){
+    if(!MY_UID)return false;
     try{
-        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            const synced = await window.ESIAccount.syncSinglePlayerData();
-            return synced === true;
-        }
+        const updates={};
+        getFlagged().forEach(record=>{
+            if(record&&record.q)updates[hashQ(record.q)]={...record,flaggedAt:firebase.database.ServerValue.TIMESTAMP};
+        });
+        if(Object.keys(updates).length)await mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').update(updates);
+        return true;
     }catch(error){
-        console.warn('[Multiplayer] shared flagged-question backup deferred:',error);
+        console.warn('[Multiplayer] flagged-question cloud backup deferred:',error);
+        return false;
     }
-    return false;
 }
 function isMatchQFlagged(q){ if(!q)return false; return getFlagged().some(x=>x&&x.q===q.q); }
 async function toggleMatchFlag(){
@@ -3097,7 +3099,7 @@ async function toggleMatchFlag(){
             } catch(error) {
                 console.warn('[Multiplayer] flagged question cloud save failed',error);
                 toast('Flag saved on this device; cloud sync will retry when available.');
-                await syncSharedFlagBank();
+                await syncMultiplayerFlagBank();
                 const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
                 return;
             }
@@ -3114,14 +3116,14 @@ async function toggleMatchFlag(){
                 saveFlagged(arr);
                 console.warn('[Multiplayer] flagged question cloud removal failed',error);
                 toast('Could not remove the cloud flag. Please try again online.');
-                await syncSharedFlagBank();
+                await syncMultiplayerFlagBank();
                 const btn=$('mFlagBtn'); if(btn) btn.classList.add('flagged');
                 return;
             }
         }
     }
     // Finish the account snapshot before reporting the result to the player.
-    const accountSynced = await syncSharedFlagBank();
+    const accountSynced = await syncMultiplayerFlagBank();
     if(found===-1){
         toast(accountSynced ? '🚩 Flagged and synced to your ESI account' : '🚩 Flag saved; account backup will retry when available.');
     }else{
@@ -3261,11 +3263,6 @@ async function initAfterAuth(uid){
             const mergedFlags=new Map(getFlagged().filter(f=>f&&f.q).map(f=>[f.q,f]));
             Object.values(cloudFlags).forEach(f=>{if(f&&f.q)mergedFlags.set(f.q,f);});
             saveFlagged(Array.from(mergedFlags.values()));
-            if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-                await window.ESIAccount.syncSinglePlayerData().catch(syncError=>
-                    console.warn('[Multiplayer] account sync deferred',syncError)
-                );
-            }
         }catch(error){
             console.warn('[Multiplayer] flagged-question restore deferred:',error);
         }
@@ -6020,24 +6017,6 @@ let qmStartSequence=0;
 let qmStartPromise=null;
 let qmActiveSearchId=null;
 
-const QUICK_MATCH_REGION_FALLBACKS={
-    'Nigeria':['Nigeria','West Africa','Africa','Global'],
-    'West Africa':['West Africa','Africa','Global'],
-    'Africa':['Africa','Global'],
-    'Europe':['Europe','Global'],
-    'North America':['North America','Global'],
-    'Asia':['Asia','Global'],
-    'Global':['Global']
-};
-function getQuickMatchRegionFallbacks(region){
-    const key=String(region||'Nigeria').trim();
-    return QUICK_MATCH_REGION_FALLBACKS[key]||QUICK_MATCH_REGION_FALLBACKS.Nigeria;
-}
-function getQuickMatchRegionPriority(selectedRegion,candidateRegion){
-    const options=getQuickMatchRegionFallbacks(selectedRegion);
-    const index=options.indexOf(String(candidateRegion||'Global'));
-    return index<0?Number.MAX_SAFE_INTEGER:index;
-}
 
 function openQuickMatchModal(){
     buildSubjectMini('qmSubjectMini','qm');
@@ -6126,14 +6105,13 @@ async function runQuickMatchSearch(){
     const settings={
         subjects:[...selSubjects.qm],topics:packTopicsForKey('qm'),difficulty:$('qmDiff').value,subMode:'standard',
         mode:$('qmMode').value,qcount:parseInt($('qmCount').value)||10,
-        region:$('qmRegion')?$('qmRegion').value:'Nigeria',
         perQ:$('qmMode').value==='spak'?(parseInt($('qmTime').value)||20):null,
         totalMinutes:$('qmMode').value==='speed'?(parseInt($('qmTime').value)||10):null,
         teamMode:false
     };
     qmSearching=true;
     const searchStartedAt=Date.now();
-    $('qmSearchStatus').innerHTML='🔎 Searching in '+settings.region+' first; nearby regions will be considered if needed… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
+    $('qmSearchStatus').innerHTML='🔎 Searching for an opponent… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
     try{
         await myTicketRef.set({name:ME.username,uid:MY_UID,elo:ME.elo,settings,searchId,
             answeredQuestionIds:ownAnsweredQuestionIds,
@@ -6209,7 +6187,6 @@ async function runQuickMatchSearch(){
             if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden ||
                ticket.roomId || ticket.matchId || !ticket.settings || !Array.isArray(ticket.answeredQuestionIds))return false;
             if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode)return false;
-            if(String(ticket.settings.region||'Global')!==String(settings.region||'Nigeria'))return false;
             if(!window.ESITopics)return true;
             return ESITopics.fingerprint(ticket.settings.subjects||settings.subjects,ticket.settings.topics||{})===myFp;
         });
@@ -6219,17 +6196,11 @@ async function runQuickMatchSearch(){
                 const ticket=all[uid];
                 return uid!==MY_UID && !!ticket && ticket.status==='searching' && !ticket.claimed &&
                     !ticket.publicHidden && !ticket.roomId && !ticket.matchId && !!ticket.settings &&
-                    Array.isArray(ticket.answeredQuestionIds) && ticket.settings.mode===settings.mode &&
-                    getQuickMatchRegionPriority(settings.region,ticket.settings.region)!==Number.MAX_SAFE_INTEGER;
+                    Array.isArray(ticket.answeredQuestionIds) && ticket.settings.mode===settings.mode;
             });
         }
         if(!candidates.length)return;
-        candidates.sort((a,b)=>{
-            const regionDelta=getQuickMatchRegionPriority(settings.region,all[a].settings&&all[a].settings.region)-
-                getQuickMatchRegionPriority(settings.region,all[b].settings&&all[b].settings.region);
-            if(regionDelta)return regionDelta;
-            return Math.abs((all[a].elo||1000)-(ME.elo||1000))-Math.abs((all[b].elo||1000)-(ME.elo||1000));
-        });
+        candidates.sort((a,b)=>Math.abs((all[a].elo||1000)-(ME.elo||1000))-Math.abs((all[b].elo||1000)-(ME.elo||1000)));
         const targetUid=candidates[0],candidate=all[targetUid],candidateSearchId=candidate.searchId||null;
         const targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
         try{
@@ -8223,7 +8194,7 @@ async function toggleSoloFlag(){
         }
     }
     saveFlagged(bank);
-    await syncSharedFlagBank();
+    await syncMultiplayerFlagBank();
     renderSoloQuestion();
 }
 function soloPick(oi){
@@ -8237,18 +8208,17 @@ function soloPick(oi){
     renderSoloQuestion();
 }
 async function openFlaggedQuestions(){
-    // The shared local/account bank remains usable even if the Multiplayer
-    // profile read is temporarily denied, offline, or not initialized yet.
+    // The Multiplayer-only local bank remains usable if the cloud read is unavailable.
     let flagged={};
     if(MY_UID){
         try{
             const snap=await mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').get();
             flagged=snap.val()||{};
         }catch(error){
-            console.warn('[Multiplayer] flagged-question cloud read failed; falling back to the shared account bank',error);
+            console.warn('[Multiplayer] flagged-question cloud read failed; falling back to the Multiplayer-only local bank',error);
         }
     }
-    // Merge locally restored Single Player + Multiplayer flags by question text.
+    // Merge only Multiplayer cloud and Multiplayer-local flags by question text.
     const localFlags=getFlagged();
     localFlags.forEach(f=>{
         if(!f||!f.q)return;
@@ -8259,7 +8229,7 @@ async function openFlaggedQuestions(){
     if(!ids.length){ toast('NO FLAGGED QUESTION YET!'); return; }
     saveFlagged(Object.values(flagged));
     // Keep the Gmail-owned cross-device snapshot current without blocking review.
-    syncSharedFlagBank();
+    syncMultiplayerFlagBank();
     let questions={}, answerKey={};
     ids.forEach((id,i)=>{ let f=flagged[id]; questions[i]={q:f.q,options:f.options||[],subject:f.subject||'Multiplayer'}; answerKey[i]={answer:f.answer, explanation:f.explanation||''}; });
     lastMatchQuestions={questions, answerKey};
@@ -8468,12 +8438,8 @@ async function clearAllMPHistory(){
         await Promise.all([
             mdb.ref('mp_match_history/'+MY_UID).remove(),
             mdb.ref('mp_users/'+MY_UID+'/flaggedQuestions').remove(),
-            mdb.ref('esi_account_data/'+MY_UID+'/singlePlayer/elite_flagged_v55').remove()
         ]);
         localStorage.removeItem(FLAG_KEY);
-        if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            await window.ESIAccount.syncSinglePlayerData();
-        }
         mpHistoryCache=[];
         renderMPHistory();
         toast('Multiplayer history, performance and flagged questions cleared.');

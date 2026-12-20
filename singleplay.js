@@ -2941,6 +2941,8 @@ function hideCalc(){$('calc').style.display='none'}
 // ===== MODE =====
 function setMode(m){
     mode=m;
+    const historySetup=$('historyToggleSetup');
+    if(historySetup)historySetup.style.display=m==='free'?'none':'';
     document.querySelectorAll('.mode-card').forEach(c=>c.classList.remove('on'));
     let ac=$('m_'+m);if(ac)ac.classList.add('on');
     $('perBox').style.display=m==='spak'?'block':'none';
@@ -3200,6 +3202,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
 }
 
 async function gen(autoRetryAttempt=0){
+    IS_REDO=false;IS_ENDING=false;
     if(!sel.size){toast('Pick a subject first.');return;}
     let totalRequested=parseInt($('qcount').value)||0;
     if(totalRequested<=0){toast('Please fill the number of questions first.');return;}
@@ -3587,8 +3590,10 @@ async function end(){
     let totalOps=total; // total questions answered this session
     let confIdx=((correct+1)/(total+2)).toFixed(2); // same Wilson-style formula as the live in-quiz metric, settled on the final tally
 
-    if(mode!=='free'){
-        await updateGlobalLB(perc,avgSec,totalOps);
+    if(mode!=='free' && !IS_REDO){
+        updateGlobalLB(perc,avgSec,totalOps).catch(error=>
+            console.warn('[Single Player] leaderboard update deferred:',error)
+        );
     }
 
     let store=getStore();if(!store[mode])store[mode]=[];
@@ -3605,9 +3610,14 @@ async function end(){
         // layer also watches storage writes; this is the reliable completion
         // checkpoint for a second phone/browser restore.
         if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-            await window.ESIAccount.syncSinglePlayerData().catch(error=>
-                console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error)
-            );
+            try{
+                const syncPromise=window.ESIAccount.syncSinglePlayerData();
+                if(syncPromise&&typeof syncPromise.catch==='function')syncPromise.catch(error=>
+                    console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error)
+                );
+            }catch(error){
+                console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error);
+            }
         }
     }catch(e){}
 
@@ -3645,7 +3655,9 @@ async function end(){
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" onclick="openShareFormatChoice()">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
-    renderHistory();renderFlag();window.scrollTo({top:0,behavior:'smooth'});
+    if(!IS_REDO && mode!=='free')renderHistory();
+    if(IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
+    renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
 function review(){

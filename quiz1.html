@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
+<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -12,7 +13,7 @@
     <title>Elite Scholar Institute</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://js.puter.com/v2/"></script>
-    <script src="./app.js?v=36.2453" defer></script>
+    <script src="./app.js?v=36.2454" defer></script>
 
     <style>
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
@@ -440,7 +441,6 @@ html[data-theme="light"] footer a,html[data-theme="light"] footer p{color:var(--
 </style>
 <style id="esi-cbt-theme-and-layout-fix">
 /* Keep the examination screen focused on the question, answers and navigation. */
-#quiz #liveMetricsDeck{display:none!important}
 html[data-theme="dark"] #quiz.card{background:#10233d!important;color:#f4f7fb!important;border-color:#29415f!important}
 html[data-theme="dark"] #quiz #qc{background:#173b31!important;color:#a7f3d0!important}
 html[data-theme="dark"] #quiz #tm{color:#f4f7fb!important}
@@ -774,6 +774,7 @@ body * {
 
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
-<script src="./singleplay.js?v=20261213-history-collapse-1"></script>
+<script src="./singleplay.js?v=20261220-esi-restoration-1"></script>
+<script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 </html>

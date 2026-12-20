@@ -7,6 +7,7 @@ PRO MAX INTENSE VERSION
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
     
  <style>
 /* SLIM + CENTERED - paste in every HTML file */
@@ -627,13 +628,13 @@ University currently unavailable. Please revisit the website later to view added
 </section>
 
 <!-- Suggestion -->
-<button id="openSuggestionBtn" class="suggest-btn"> Make suggestions</button>
+<button id="openSuggestionBtn" class="suggest-btn"> Ask Anonymously</button>
 
 <!-- Suggestion Modal -->
 <div id="suggestionModal" class="modal-overlay">
   <div class="modal-box">
     <button id="closeModalBtn" class="close-btn">&times;</button>
-    <h2>Make Suggestions</h2>
+    <h2>Ask Anonymously</h2>
     <p class="subtext">Help us improve Elite Scholar Institute.</p>
 
     <form id="suggestionForm">
@@ -695,9 +696,10 @@ University currently unavailable. Please revisit the website later to view added
 <div class="footer-divider"></div>
 <p class="copy">© 2026 Elite Scholar Institute. All Rights Reserved</p>
 
-<script src="./app.js?v=36.2453" defer></script>
+<script src="./app.js?v=36.2454" defer></script>
 
 
+<script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 </body>
 </html>
 
@@ -865,7 +867,7 @@ form.addEventListener("submit", (e) => {
     return;
   }
 
-  const text = `*Website Suggestion*\n\n*Category:* ${category}\n*Message:* ${message}`;
+  const text = `*Ask Anonymously*\n\n*Category:* ${category}\n*Message:* ${message}`;
   const url = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 
   const newWindow = window.open(url, "_blank");
