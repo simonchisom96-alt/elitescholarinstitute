@@ -611,10 +611,16 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
   #editModal .modal-box{width:min(520px,calc(100vw - 22px));}
   #editStructuredFields .edit-options-field{margin-top:8px;}
   #editStructuredFields .edit-help{margin:4px 0 10px;color:var(--muted);font-size:12px;line-height:1.45;}
-  #editStructuredFields .edit-option-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(132px,auto) 36px;gap:8px;align-items:center;margin:8px 0;}
+  #editStructuredFields .edit-option-row{display:grid;grid-template-columns:24px minmax(0,1fr) 34px 34px 34px;gap:6px;align-items:center;margin:8px 0;}
+  #editStructuredFields .edit-option-row:has(.edit-correct-wrap){grid-template-columns:24px minmax(0,1fr) minmax(112px,auto) 32px 32px 32px;}
+  #editStructuredFields .edit-option-index{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--card2);color:var(--muted);font-size:11px;font-weight:800;}
   #editStructuredFields .edit-option-input{width:100%;min-width:0;box-sizing:border-box;padding:11px 10px;background:var(--card2);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:13px;}
-  #editStructuredFields .edit-correct-wrap{display:flex;flex-direction:column;gap:4px;min-width:0;color:var(--muted);font-size:10px;font-weight:700;}
+  #editStructuredFields .edit-correct-wrap{display:flex;flex-direction:row;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:10px;font-weight:700;white-space:nowrap;}
+  #editStructuredFields .edit-correct-radio{width:16px!important;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent-color);}
+  #editStructuredFields .opt-move{width:32px;height:34px;border:1px solid var(--border);border-radius:8px;background:var(--card2);color:var(--text);font-weight:800;}
+  #editStructuredFields .opt-move:disabled{opacity:.3;}
   #editStructuredFields .edit-correct-select{width:100%;min-width:0;box-sizing:border-box;padding:10px 7px;border:1px solid var(--border);border-radius:9px;background:var(--card2);color:var(--text);font-size:11px;}
+  @media(max-width:420px){#editStructuredFields .edit-option-row:has(.edit-correct-wrap){grid-template-columns:22px minmax(0,1fr) 32px 32px 32px;}#editStructuredFields .edit-option-row:has(.edit-correct-wrap) .edit-correct-wrap{grid-column:2;grid-row:2;}#editStructuredFields .edit-option-row:has(.edit-correct-wrap) .opt-move:first-of-type{grid-column:3;grid-row:2;}#editStructuredFields .edit-option-row:has(.edit-correct-wrap) .opt-move:nth-of-type(2){grid-column:4;grid-row:2;}#editStructuredFields .edit-option-row:has(.edit-correct-wrap) .opt-remove{grid-column:5;grid-row:2;}}
   #editStructuredFields .edit-multiple-wrap{display:flex;gap:9px;align-items:center;margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:12px;}
   #editValidationMessage{display:none;margin:10px 0;padding:9px 11px;border:1px solid rgba(220,90,70,.35);border-radius:9px;background:rgba(220,90,70,.09);color:var(--text);font-size:12px;line-height:1.45;}
   #editModal .edit-modal-actions{display:flex;gap:9px;align-items:center;margin-top:8px;}
