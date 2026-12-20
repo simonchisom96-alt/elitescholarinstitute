@@ -4,7 +4,8 @@
 <style id="esi-notification-page-no-bell">
 /* Lightweight page-only protection. The notification page has no bell control. */
 #esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,
-.esi-notification-btn,[data-notification-bell]{
+.esi-notification-btn,.notification-bell,.floating-notification-bell,
+[data-notification-bell],[aria-label="Notifications"],[title="Notifications"]{
   display:none!important;
   visibility:hidden!important;
   pointer-events:none!important;
