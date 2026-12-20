@@ -4178,7 +4178,7 @@ async function shareSoloResultPdfV3(){
       pdf.text('PAGE '+page,W-M,H-17,{align:'right'});
     };
     const newPage=(section,title,sub)=>{
-      footer();pdf.addPage();page++;header(section,title,sub);y=116;
+      pdf.addPage();page++;header(section,title,sub);y=116;
     };
     const metric=(x,yy,w,title,value,detail,color=C.blue)=>{
       box(x,yy,w,72,C.white,C.line,8);label(title,x+11,yy+16);
@@ -4217,7 +4217,6 @@ async function shareSoloResultPdfV3(){
     write('Session duration: '+fmtTime(seconds)+'   •   Average response: '+(Number(d.avgSec)||0)+' sec',76,691,W-152,{size:8,color:C.ice});
     setText(8,'bold',C.gold);pdf.text('PRACTISE • ANALYSE • IMPROVE • EXCEL',W/2,775,{align:'center'});
     setText(7,'normal',C.ice);pdf.text('This report describes only the submitted attempt; it is not a rank or prediction.',W/2,794,{align:'center'});
-    footer();
 
     // PAGE 2 — subject mastery, topic signals and pacing analytics.
     pdf.addPage();page++;header('02 / DIAGNOSTICS','Subject & topic intelligence');y=116;
@@ -4307,7 +4306,7 @@ async function shareSoloResultPdfV3(){
         const answerLines=lines('CORRECT ANSWER: '+right,CW-34,7.1);
         const expLines=item.explanation?lines('WHY: '+item.explanation,CW-34,7):[];
         const cardH=29+qLines.length*10+yourLines.length*9+answerLines.length*9+(expLines.length?5+expLines.length*8.8:0);
-        if(y+cardH>H-43){footer();pdf.addPage();page++;header('04 / ANSWER AUDIT','Question-by-question review');y=116;}
+        if(y+cardH>H-43){pdf.addPage();page++;header('04 / ANSWER AUDIT','Question-by-question review');y=116;}
         box(M,y,CW,cardH,C.white,C.line,6);
         pdf.setFillColor(...(isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red));pdf.roundedRect(M,y,4,cardH,2,2,'F');
         label('QUESTION '+item.number,M+12,y+13,C.blue);
@@ -4320,7 +4319,7 @@ async function shareSoloResultPdfV3(){
         y+=cardH+7;
       });
     }
-    for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);if(p>1)footer();}
+    for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);footer();}
     const blob=pdf.output('blob');
     if(!blob||!blob.size)throw new Error('The PDF report was empty.');
     const filename='ESI-Single-Player-Performance-Intelligence-Report.pdf';
