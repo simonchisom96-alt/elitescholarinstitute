@@ -29,7 +29,7 @@ function boot(){
     .esi-room-tool{min-height:64px;border:1px solid var(--border);border-radius:13px;background:var(--card2);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:600 11px Poppins,sans-serif}
     .esi-room-tool span:first-child{font-size:22px}
     .esi-room-tool:active{transform:scale(.97)}
-    .notif-card{touch-action:pan-y!important}
+    .notif-card{touch-action:pan-y!important;will-change:transform}
     .esi-room-quote{border-left:3px solid var(--orange);background:var(--card2);border-radius:7px;padding:7px 9px;margin:2px 0 8px;font-size:10px;color:var(--muted);overflow-wrap:anywhere}
     .esi-room-quote strong{display:block;color:var(--blue-light);margin-bottom:2px}
     .notif-card.esi-swipe-active{transform:translateX(5px);border-left-color:var(--orange);transition:transform .12s ease}
@@ -332,49 +332,65 @@ function boot(){
     });
   }else console.warn('[ESI typing] Firebase Auth is not available.');
 
-  let sx=0,sy=0,sc=null;
+  let sx=0,sy=0,sc=null,swipeHorizontal=false;
   const feed=$('feedList');
   if(feed){
     const beginSwipe=(target,x,y)=>{
       if(!canPost())return;
       const card=target&&target.closest?target.closest('.notif-card'):null;
       if(!card||(target.closest&&target.closest('button,input,textarea,a,[contenteditable="true"]')))return;
-      sx=x;sy=y;sc=card;
+      sx=x;sy=y;sc=card;swipeHorizontal=false;
+      card.style.transition='none';
+      card.style.transform='translateX(0px)';
+    };
+    const moveSwipe=(x,y,event)=>{
+      if(!sc)return;
+      const dx=x-sx,dy=y-sy;
+      if(dx>8&&Math.abs(dx)>Math.abs(dy)*1.12){
+        swipeHorizontal=true;
+        if(event&&event.cancelable)event.preventDefault();
+        sc.style.transform='translateX('+Math.min(112,Math.max(0,dx))+'px)';
+      }else if(Math.abs(dy)>Math.abs(dx)*1.15){
+        sc=null;swipeHorizontal=false;
+      }
     };
     const finishSwipe=(x,y)=>{
       if(!sc)return;
       const dx=x-sx,dy=y-sy,card=sc;
       sc=null;
-      // Right-swipe on a notification opens its WhatsApp-style reply/tag composer.
-      if(canPost()&&dx>42&&Math.abs(dy)<70){
+      card.style.transition='transform .18s ease';
+      card.style.transform='translateX(0px)';
+      if(canPost()&&swipeHorizontal&&dx>=68&&Math.abs(dy)<95){
         const id=card.dataset.cardId,item=cache[id];
         if(item){
           setReply(item);
           card.classList.add('esi-swipe-active');
-          setTimeout(()=>card.classList.remove('esi-swipe-active'),240);
+          setTimeout(()=>card.classList.remove('esi-swipe-active'),260);
         }
       }
+      swipeHorizontal=false;
+      setTimeout(()=>{if(card.isConnected){card.style.transition='';card.style.transform='';}},210);
     };
-    // Pointer path for mouse/stylus; touch uses native touch events below so
-    // Android's scroll gesture handling cannot silently cancel the swipe.
-    feed.addEventListener('pointerdown',e=>{
-      if(e.pointerType==='touch')return;
-      beginSwipe(e.target,e.clientX,e.clientY);
-    },{passive:true});
-    feed.addEventListener('pointerup',e=>{
-      if(e.pointerType==='touch')return;
-      finishSwipe(e.clientX,e.clientY);
-    },{passive:true});
-    feed.addEventListener('pointercancel',()=>{sc=null;},{passive:true});
+    feed.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')beginSwipe(e.target,e.clientX,e.clientY);},{passive:true});
+    feed.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')moveSwipe(e.clientX,e.clientY,e);},{passive:false});
+    feed.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')finishSwipe(e.clientX,e.clientY);},{passive:true});
+    feed.addEventListener('pointercancel',()=>{if(sc){sc.style.transform='';sc.style.transition='';}sc=null;swipeHorizontal=false;},{passive:true});
     feed.addEventListener('touchstart',e=>{
       const t=e.changedTouches&&e.changedTouches[0];
       if(t)beginSwipe(e.target,t.clientX,t.clientY);
     },{passive:true});
+    feed.addEventListener('touchmove',e=>{
+      const t=e.changedTouches&&e.changedTouches[0];
+      if(t)moveSwipe(t.clientX,t.clientY,e);
+    },{passive:false});
     feed.addEventListener('touchend',e=>{
       const t=e.changedTouches&&e.changedTouches[0];
       if(t)finishSwipe(t.clientX,t.clientY);
     },{passive:true});
-    feed.addEventListener('touchcancel',()=>{sc=null;},{passive:true});
+    feed.addEventListener('touchcancel',()=>{
+      if(sc){sc.style.transform='';sc.style.transition='';}
+      sc=null;swipeHorizontal=false;
+    },{passive:true});
     const addQuotes=()=>{
       feed.querySelectorAll('.notif-card').forEach(card=>{
         const id=card.dataset.cardId,item=cache[id];
