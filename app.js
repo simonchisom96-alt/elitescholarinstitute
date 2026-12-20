@@ -626,6 +626,15 @@
   }
 
   function ensureFloatingNotificationBell(){
+    const isNotificationPage=location.pathname.toLowerCase().replace(/\\/+$/,'').endsWith('/notification.html') || location.pathname.toLowerCase()==='notification.html';
+    // The notification page must never display a bell linking back to itself.
+    if(isNotificationPage){
+      const selfBell=document.getElementById('esiFloatingNotificationBell');
+      if(selfBell)selfBell.remove();
+      const legacyBell=document.getElementById('notifBellBtn');
+      if(legacyBell)legacyBell.remove();
+      return null;
+    }
     // Remove only the previous app.js floating control. The homepage's separate
     // navigation/SVG notification button is intentionally left untouched.
     const previous=document.getElementById('notifBellBtn');
