@@ -680,8 +680,12 @@ function handleNewItem(item){
 /* ============================================================
    RENDER FEED
 ============================================================ */
+function effectiveMessageText(it){
+  const edit=it&&it.memberEdits&&it.uid&&it.memberEdits[it.uid];
+  return edit&&typeof edit.text==='string'?edit.text:(it&&it.text)||'';
+}
 function matchesSearch(it, q){
-  const hay = [it.text, it.authorName, it.poll && it.poll.question, it.quiz && it.quiz.question, it.poll && it.poll.options && it.poll.options.join(' ')]
+  const hay = [effectiveMessageText(it), it.authorName, it.poll && it.poll.question, it.quiz && it.quiz.question, it.poll && it.poll.options && it.poll.options.join(' ')]
     .filter(Boolean).join(' ').toLowerCase();
   return hay.includes(q);
 }
@@ -749,10 +753,12 @@ function renderCard(it){
   const urgent = it.priority==='urgent';
   const unread = !readIds.has(it.id);
   const isSaved = savedIds.has(it.id);
-
+  const canSeeMemberActivity = communityOpen || isAdmin || isCurrentEsiAdmin();
+  const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
+  const messageText=memberEdited&&typeof memberEdited.text==='string'?memberEdited.text:(it.text||'');
   let bodyHtml = '';
   if(it.type==='message'){
-    bodyHtml = `<div class="card-body">${esc(it.text)}</div>`;
+    bodyHtml = `<div class="card-body">${esc(messageText)}</div>`;
   } else if(it.type==='image'){
     bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
       `<img class="card-img" src="${esc(it.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.imageUrl)}" data-action="lightbox" data-url="${esc(it.imageUrl)}" alt="broadcast image">`;
@@ -774,7 +780,7 @@ function renderCard(it){
           <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)} ${isMultiple?'':''}</span><span>${pct}% · ${count}</span></div>
         </div>`;
       }).join('') +
-      `<div class="poll-total">${total} vote${total===1?'':'s'} total${(total>0 && isAdmin)?` · <span class="view-responses-link" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
+      `<div class="poll-total">${total} vote${total===1?'':'s'} total${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
   } else if(it.type==='quiz' && it.quiz){
     const quizVotes = it.quiz.votes || {};
     const quizVoterEntries = Object.keys(quizVotes).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
@@ -800,7 +806,7 @@ function renderCard(it){
         </div>`;
       }).join('') +
       (hasAnswered ? `<div class="quiz-explanation"><strong>Explanation:</strong> ${esc(it.quiz.explanation)}</div>` : '') +
-      ((quizVoterEntries.length && isAdmin) ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View responses</span></div>` : '');
+      ((quizVoterEntries.length && canSeeMemberActivity) ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View responses</span></div>` : '');
   }
 
   // Reactions & admin tooltips
@@ -809,20 +815,22 @@ function renderCard(it){
   const namesMap = {}; // emoji -> [names]
   Object.keys(reactions).forEach(dId => {
     const entry = reactions[dId];
+    if(!entry) return;
     const emoji = typeof entry === 'string' ? entry : entry.emoji;
+    if(!emoji) return;
     const name = typeof entry === 'string' ? 'Scholar' : (entry.name || 'Scholar');
     counts[emoji] = (counts[emoji] || 0) + 1;
     if(!namesMap[emoji]) namesMap[emoji] = [];
-    namesMap[emoji].push({ text: name, mine: entry.deviceId === deviceId });
+    namesMap[emoji].push({ text: name, mine: String(dId)===String(myUid()) || (entry&&entry.deviceId===deviceId) });
   });
   const myReactionObj = reactions[myUid()];
   const myReaction = typeof myReactionObj === 'string' ? myReactionObj : (myReactionObj && myReactionObj.emoji);
 
   const reactionChips = Object.keys(counts).map(e => {
-    const reactedNamesStr = (namesMap[e] || []).map(n => n.mine ? `${esc(n.text)} (you)` : esc(n.text)).join('');
-    const adminTooltipHtml = isAdmin ? `<div class="reaction-names-tooltip">Reacted by: ${esc(reactedNamesStr)}</div>` : '';
-    return `<button class="reaction-chip ${myReaction===e?'mine':''}" data-action="react" data-id="${it.id}" data-emoji="${e}">
-      ${e} ${counts[e]}${adminTooltipHtml}
+    const reactedNamesStr = (namesMap[e] || []).map(n => n.mine ? `${esc(n.text)} (you)` : esc(n.text)).join(' · ');
+    const namesTooltipHtml = canSeeMemberActivity ? `<div class="reaction-names-tooltip">Reacted by: ${reactedNamesStr || 'No names available'}</div>` : '';
+    return `<button class="reaction-chip ${myReaction===e?'mine':''}" data-action="react" data-id="${it.id}" data-emoji="${e}" aria-label="${e}, ${counts[e]} reactions">
+      ${e} ${counts[e]}${namesTooltipHtml}
     </button>`;
   }).join('');
 
@@ -853,11 +861,13 @@ function renderCard(it){
   const viewCount = Object.keys(viewsObj).length;
   const viewsHtml = isAdmin ? `<div class="card-views-counter" style="cursor:pointer" onclick="openViewsViewer('${it.id}')">${viewCount} 👁️ Views, Click to see viewers</div>` : '';
 
-  const adminRow = isAdmin ? `<div class="admin-row">
+  const adminMode=isAdmin||isCurrentEsiAdmin();
+  const ownMessage=it.type==='message'&&it.uid&&myUid()===it.uid&&communityOpen;
+  const adminRow = adminMode ? `<div class="admin-row">
       <button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>
       <button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button>
       <button class="admin-btn danger" data-action="delete" data-id="${it.id}">🗑️ Delete</button>
-    </div>` : '';
+    </div>` : (ownMessage ? `<div class="admin-row member-message-actions"><button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button><button class="admin-btn danger" data-action="delete" data-id="${it.id}">🗑️ Delete</button></div>` : '');
 
   return `<div class="notif-card ${urgent?'urgent':''} ${it.pinned?'pinned':''} ${unread?'unread':''}" data-card-id="${it.id}">
     <div class="card-top">
@@ -1019,7 +1029,7 @@ function answerQuiz(notifId, optIdx){
 // WhatsApp-style "View responses" — lists every option with who picked it and when,
 // newest first. Works for both polls and quizzes off the same normalized vote shape.
 function openVoteViewer(itemId, kind){
-  if(!isAdmin) return;
+  if(!isAdmin && !isCurrentEsiAdmin() && !communityOpen){toast('Voter details are available while the community is open.','orange');return;}
   const it = cache[itemId];
   if(!it) return;
   const data = kind==='poll' ? it.poll : it.quiz;
@@ -1132,56 +1142,30 @@ function shareCard(id){
   }
 }
 async function deleteNotif(id){
-  if(!isCurrentEsiAdmin()){
-    toast('Admin password required to delete notifications.','orange');
-    return;
-  }
+  const it=cache[id],user=auth.currentUser,adminMode=isAdmin||isCurrentEsiAdmin();
+  const ownMessage=!!(it&&it.type==='message'&&user&&it.uid===user.uid&&communityOpen);
+  if(!adminMode&&!ownMessage){toast('You can only delete your own message while the community is open.','orange');return;}
   if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
-  if(!confirm('Delete this notification for everyone?'))return;
+  if(!confirm(adminMode?'Delete this notification for everyone?':'Delete your message for everyone?'))return;
   const btn=document.querySelector('[data-action="delete"][data-id="'+CSS.escape(String(id))+'"]');
   if(btn){btn.disabled=true;btn.textContent='Deleting…';}
   const recordRef=db.ref('notifications/'+id);
   try{
-    const user=auth.currentUser;
-    if(!user || String(user.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase()){
-      throw new Error('admin-session');
-    }
-    // Same delete-for-everyone mechanism used by multiplayer chat:
-    // remove the one canonical Firebase record. Firebase child_removed then
-    // propagates the deletion to every connected device and its local cache.
+    if(adminMode){const current=auth.currentUser;if(!current||String(current.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase())throw new Error('admin-session');}
+    else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid||!communityOpen)throw new Error('owner-session');}
     const before=await recordRef.once('value');
-    if(!before.exists()){
-      deletedNotificationIds.add(String(id));
-      delete cache[id];
-      removeNotificationFromLocalCache(id);
-      renderFeed();
-      updateUnreadBadge();
-      toast('This notification was already deleted for everyone.','blue');
-      return;
-    }
+    if(!before.exists()){deletedNotificationIds.add(String(id));delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();toast('This message was already deleted for everyone.','blue');return;}
     const item=cache[id]||{...before.val(),id};
-    const attachmentUrls=Array.isArray(item.attachments)
-      ?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
-    deletedNotificationIds.add(String(id));
-    await recordRef.remove();
-    delete cache[id];
-    removeNotificationFromLocalCache(id);
-    renderFeed();
-    updateUnreadBadge();
-    toast('Notification deleted for everyone ✓','blue');
+    const attachmentUrls=Array.isArray(item.attachments)?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
+    deletedNotificationIds.add(String(id));await recordRef.remove();
+    delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();
+    toast(adminMode?'Notification deleted for everyone ✓':'Your message was deleted for everyone ✓','blue');
     await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
   }catch(error){
-    deletedNotificationIds.delete(String(id));
-    console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
-    const code=String(error.code||'');
-    if(code==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||'')){
-      toast('Admin deletion is not authorised by the live Firebase rules.','orange');
-    }else{
-      toast('Could not confirm deletion. Check the connection and try again.','orange');
-    }
-  }finally{
-    if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='🗑️ Delete';}
-  }
+    deletedNotificationIds.delete(String(id));console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
+    if(String(error.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||''))toast('This deletion is not authorised by the live Firebase rules.','orange');
+    else toast('Could not confirm deletion. Check the connection and try again.','orange');
+  }finally{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='🗑️ Delete';}}
 }
 function removeNotificationFromLocalCache(id){
   const key=String(id);
@@ -1193,41 +1177,43 @@ function removeNotificationFromLocalCache(id){
   }catch(error){console.warn('[ESI local notification cleanup]',error);}
 }
 function togglePin(id){
-  if(!isAdmin) return;
+  if(!isAdmin && !isCurrentEsiAdmin()) return;
   const cur = !!(cache[id] && cache[id].pinned);
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
+let editingOwnMessage=false;
+function canEditOwnMessage(it){return !!(it && it.type==='message' && it.uid && myUid()===it.uid && communityOpen);}
 function openEditModal(id){
-  if(!isAdmin) return;
-  const it = cache[id];
-  if(!it) return;
-  $('editNotifId').value = id;
-  $('editTextContent').value = it.text || (it.poll && it.poll.question) || (it.quiz && it.quiz.question) || '';
+  const it=cache[id];if(!it)return;
+  const admin=isAdmin||isCurrentEsiAdmin();
+  editingOwnMessage=!admin&&canEditOwnMessage(it);
+  if(!admin&&!editingOwnMessage){toast('You can only edit your own message while the community is open.','orange');return;}
+  $('editNotifId').value=id;
+  $('editTextContent').value=editingOwnMessage?effectiveMessageText(it):(it.text||(it.poll&&it.poll.question)||(it.quiz&&it.quiz.question)||'');
   $('editModal').classList.add('show');
 }
 function closeEditModal(){
-  $('editModal').classList.remove('show');
-  $('editNotifId').value = '';
-  $('editTextContent').value = '';
+  $('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';editingOwnMessage=false;
 }
-function saveEditedNotification(){
-  const id = $('editNotifId').value;
-  const val = $('editTextContent').value.trim();
-  if(!id || !val) return;
-  const it = cache[id];
-  if(!it) return;
-
-  let updatePayload = { edited: true };
-  if(it.type==='poll') updatePayload['poll/question'] = val;
-  else if(it.type==='quiz') updatePayload['quiz/question'] = val;
-  else updatePayload['text'] = val;
-
-  db.ref('notifications/'+id).update(updatePayload)
-    .then(()=>{
-      closeEditModal();
-      toast('Broadcast updated successfully ✓', 'blue');
-    })
-    .catch(e=>toast('Update failed: '+e.message, 'orange'));
+async function saveEditedNotification(){
+  const id=$('editNotifId').value,val=$('editTextContent').value.trim(),it=cache[id];
+  if(!id||!val||!it)return;
+  try{
+    if(editingOwnMessage){
+      const uid=myUid();
+      if(!uid||!canEditOwnMessage(it))throw new Error('You can only edit your own message while the community is open.');
+      await db.ref('notifications/'+id+'/memberEdits/'+uid).set({text:val,editedAt:firebase.database.ServerValue.TIMESTAMP});
+      it.memberEdits=it.memberEdits||{};it.memberEdits[uid]={text:val,editedAt:Date.now()};
+    }else{
+      if(!isAdmin&&!isCurrentEsiAdmin())throw new Error('Admin access is required.');
+      const payload={edited:true};
+      if(it.type==='poll')payload['poll/question']=val;
+      else if(it.type==='quiz')payload['quiz/question']=val;
+      else payload.text=val;
+      await db.ref('notifications/'+id).update(payload);
+    }
+    closeEditModal();renderFeed();toast('Message updated successfully ✓','blue');
+  }catch(e){toast('Update failed: '+e.message,'orange');}
 }
 
 document.addEventListener('DOMContentLoaded', ()=>{
@@ -1789,7 +1775,8 @@ async function init(){
   // The admin-controlled community switch is live across all connected clients.
   db.ref('notificationSettings/communityOpen').on('value',snap=>{
     communityOpen=snap.val()===true;
-    updateAdminUI();
+    updateAdminUI();renderFeed();
+    if(typeof window.ESI_UPDATE_ROOM_COMPOSER==='function')window.ESI_UPDATE_ROOM_COMPOSER();
   },error=>console.warn('[ESI community mode] setting read failed:',error));
   
   // Track Firebase's actual connection state as well as browser online/offline
