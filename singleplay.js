@@ -3072,7 +3072,7 @@ function tryResumeSession(){
         if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
         mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
         let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
-        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=s.perVal;$('tot').value=s.totVal;
+        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=String(sessionPerVal);$('tot').value=String(sessionTotVal);
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
     }catch(e){clearActiveSession();return false;}
 }
