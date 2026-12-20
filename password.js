@@ -48,9 +48,14 @@ let authResolved = false;
 auth.onAuthStateChanged(user => {
   if (user && !authResolved) { authResolved = true; authReadyResolve(user.uid); }
 });
-auth.signInAnonymously().catch(err=>{
-  console.error('[firebase-config] anonymous sign-in failed', err.code, err.message);
-  toast('Sign-in error: ' + err.code, 'orange');
+// Do not retain an administrator sign-in across page reloads. Community
+// visibility is stored separately in Realtime Database and is not reset here.
+const authPersistenceReady=auth.setPersistence(firebase.auth.Auth.Persistence.NONE).catch(err=>{
+  console.warn('[ESI auth persistence]',err.code||err.message);
+});
+authPersistenceReady.then(()=>auth.signInAnonymously()).catch(err=>{
+  console.error('[firebase-config] anonymous sign-in failed',err.code,err.message);
+  toast('Sign-in error: '+err.code,'orange');
 });
 
 // The security rules require every reactions/views/poll/quiz write path to be
@@ -523,15 +528,16 @@ function loadMore(){
   pageLimit += 20;
   subscribe();
 }
-function manualRefresh(){
-  const btn = $('refreshBtn');
-  btn.classList.add('spin');
-  setTimeout(()=>btn.classList.remove('spin'), 600);
-  // Actually refresh the Firebase listener; the previous version only
-  // animated the button and showed a toast without requesting new data.
-  subscribe();
-  replayMissedBroadcasts();
-  toast('Refreshing notifications…', 'blue');
+async function manualRefresh(){
+  const btn=$('refreshBtn');
+  if(btn){btn.classList.add('spin');}
+  try{
+    const snap=await db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit).once('value');
+    processSnapshot(snap);
+    subscribe();
+    toast('Notifications refreshed ✓','blue');
+  }catch(error){console.error('[ESI manual refresh]',error);toast('Refresh failed: '+(error.message||'Check your connection.'),'orange');}
+  finally{if(btn)btn.classList.remove('spin');}
 }
 
 /* ============================================================
@@ -602,8 +608,6 @@ function renderFeed(){
   else if(activeTab==='poll') items = items.filter(it=>it.type==='poll');
   else if(activeTab==='quiz') items = items.filter(it=>it.type==='quiz');
   else if(activeTab==='image') items = items.filter(it=>it.type==='image');
-  else if(activeTab==='pdf') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase()==='application/pdf'));
-  else if(activeTab==='video') items = items.filter(it=>it.type==='message' && Array.isArray(it.attachments) && it.attachments.some(file=>file && String(file.mimeType||'').toLowerCase().startsWith('video/')));
   else if(activeTab==='saved') items = items.filter(it=>savedIds.has(it.id));
 
   items.sort((a,b)=>{
@@ -662,8 +666,7 @@ function renderCard(it){
 
   let bodyHtml = '';
   if(it.type==='message'){
-    const fileLinks = Array.isArray(it.attachments) ? it.attachments.filter(file=>file && /^https:\/\//i.test(file.url||'')).map((file,index)=>{const video=String(file.mimeType||'').startsWith('video/');const filename=esc(file.filename||(video?'Open video':'Open PDF'));const preview=video?'<video class="notification-video-preview" controls playsinline preload="metadata" src="'+esc(file.url)+'">Your browser cannot play this video. <a href="'+esc(file.url)+'">Open video</a></video>':'';return '<div class="notification-attachment">'+preview+'<a class="notification-file-link" href="'+esc(file.url)+'" download="'+esc(file.filename||'')+'" target="_blank" rel="noopener noreferrer">'+(video?'🎬':'📄')+' '+filename+' · ⬇ Open / Download</a>'+(file.caption?'<div class="notification-file-caption">'+esc(file.caption)+'</div>':'')+'<div class="notification-attachment-actions"><button class="tool-btn" data-action="share-attachment" data-id="'+it.id+'" data-url="'+esc(file.url)+'" data-filename="'+filename+'">↗ Share</button>'+(isAdmin?'<button class="tool-btn danger" data-action="delete-attachment" data-id="'+it.id+'" data-index="'+index+'">🗑 Delete file</button>':'')+'</div></div>';}).join('') : '';
-    bodyHtml = `<div class="card-body">${esc(it.text)}</div>` + (fileLinks ? `<div class="notification-attachments">${fileLinks}</div>` : '');
+    bodyHtml = `<div class="card-body">${esc(it.text)}</div>`;
   } else if(it.type==='image'){
     bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
       `<img class="card-img" src="${esc(it.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.imageUrl)}" data-action="lightbox" data-url="${esc(it.imageUrl)}" alt="broadcast image">`;
@@ -1181,16 +1184,14 @@ document.addEventListener('DOMContentLoaded', ()=>{
    COMPOSE & BASE64 IMAGE UPLOAD WORKAROUND
 ============================================================ */
 async function onFabClick(){
-  if(isAdminBanned()) return;
+  if(isAdminBanned())return;
   if(!isAdmin){
-    try{
-      const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
-      communityOpen=modeSnap.val()===true;
-      updateAdminUI();
-    }catch(error){toast('Could not check group access. Please try again.','orange');return;}
+    try{const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');communityOpen=modeSnap.val()===true;updateAdminUI();}
+    catch(error){toast('Could not check group access. Please try again.','orange');return;}
   }
-  if(isAdmin || communityOpen){ openCompose(); return; }
-  toast('The community is locked. Only the admin can open it in Settings.','orange');
+  if(communityOpen){openCompose();return;}
+  if(isAdmin){openCompose();return;}
+  openAdminLogin();
 }
 function openCompose(){const modal=$('composeModal');if(modal)modal.classList.add('show');}
 function closeCompose(){const modal=$('composeModal');if(modal)modal.classList.remove('show');try{resetComposeForm();}catch(error){console.warn('[ESI compose reset]',error);}}
@@ -1237,30 +1238,19 @@ function addQuizOption(){
 }
 
 function resetComposeForm(){
-  // Community mode replaces/hides parts of the original broadcast composer.
-  // Reset only controls that still exist so a successful post cannot fail
-  // after Firebase has saved it but before the feed is refreshed.
   const setValue=(id,value='')=>{const el=$(id);if(el)el.value=value;};
   const setChecked=(id,value)=>{const el=$(id);if(el)el.checked=!!value;};
-  [
-    'composeText','composeImgCaption','composeImgUrl','composeImgFile',
-    'composePdfFiles','composePdfCaption','composeVideoFile','composeVideoCaption',
-    'composePollQ','composePollImgFile','composePollImgUrl',
-    'composeQuizQ','composeQuizImgFile','composeQuizImgUrl','composeQuizExplanation'
-  ].forEach(id=>setValue(id));
+  ['composeText','composeImgCaption','composeImgUrl','composeImgFile','composePollQ','composePollImgFile','composePollImgUrl','composeQuizQ','composeQuizImgFile','composeQuizImgUrl','composeQuizExplanation'].forEach(id=>setValue(id));
   setChecked('composePollMultiple',false);
   const pollOptions=$('pollOptionsContainer');
-  if(pollOptions)pollOptions.innerHTML=
-    '<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 1"></div>'+
-    '<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 2"></div>';
+  if(pollOptions)pollOptions.innerHTML='<div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 1"></div><div class="poll-opt-row"><input type="text" class="pollOptionInput" placeholder="Option 2"></div>';
   const quizOptions=$('quizOptionsContainer');
-  if(quizOptions)quizOptions.innerHTML=
-    '<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option A"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>'+
-    '<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option B"><select class="quizCorrectSelect" style="width:70px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:9px;font-size:10px"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>';
+  if(quizOptions)quizOptions.innerHTML='<div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option A"><select class="quizCorrectSelect"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div><div class="poll-opt-row"><input type="text" class="quizOptionInput" placeholder="Option B"><select class="quizCorrectSelect"><option value="correct">Correct</option><option value="wrong" selected>Wrong</option></select></div>';
   const progress=$('uploadProgressWrap');if(progress)progress.style.display='none';
-  const messageProgress=$('messageUploadProgressWrap');if(messageProgress)messageProgress.style.display='none';
   if($('composePriority'))$('composePriority').value='normal';
-  switchComposeTab('message');
+  const section=$('composeSection-message');
+  if(section)document.querySelectorAll('.compose-section').forEach(el=>el.classList.toggle('active',el===section));
+  document.querySelectorAll('.compose-tab-btn').forEach(el=>el.classList.toggle('active',el.dataset.ct==='message'));
 }
 
 function fileToDataUrl(file){
@@ -1405,14 +1395,13 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
     // from the database write so a missing optional field cannot report a
     // successful Firebase save as a failed message.
     try{
+      if(!keepComposeOpen)closeCompose();
       renderFeed();
       const feedEl=$('feedList');
       if(feedEl)feedEl.scrollTop=0;
-      if(typeof window.scrollTo==='function')window.scrollTo({top:0,behavior:'smooth'});
       updateUnreadBadge();
     }catch(uiError){console.error('[ESI immediate message render]',uiError);}
     toast('Message sent ✓','blue');
-    if(!keepComposeOpen)closeCompose();
     if(window.ESI_EMAIL_AUTOMATION_ENABLED===true)await sendEsiEmailBroadcast(payload,savedId,emailAttachments);
     if(keepComposeOpen)closeCompose();
     return true;
@@ -1572,54 +1561,6 @@ async function uploadAnnouncementFile(file,kind,tracker){
     : null;
   return {emailFile,publicFile:{filename:file.name,mimeType,url,size:file.size,caption:''}};
 }
-async function sendMessage(){
-  const text=($('composeText')&&$('composeText').value.trim())||'',pdfPicker=$('composePdfFiles'),videoPicker=$('composeVideoFile');
-  const selectedPdf=pdfPicker&&pdfPicker.files[0],selectedVideo=videoPicker&&videoPicker.files[0];
-  if(!text&&!selectedPdf&&!selectedVideo){toast('Write a message or attach a PDF or video first','orange');return;}
-  if(!isAdmin){
-    const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
-    communityOpen=modeSnap.val()===true;
-    if(!communityOpen){toast('The admin has locked the community. Your files were not uploaded.','orange');return;}
-  }
-  const button=document.querySelector('#composeSection-message .btn-send');
-  if(button){button.disabled=true;button.textContent='Preparing files…';}
-  const tracker={totalBytes:0,transferred:{}};
-  const progressWrap=$('messageUploadProgressWrap');
-  try{
-    if(progressWrap&&(selectedPdf||selectedVideo))updateMessageUploadProgress(tracker,'Preparing and compressing attachments…');
-    const [pdf,video]=await Promise.all([
-      prepareAnnouncementFile(selectedPdf,'pdf'),
-      prepareAnnouncementFile(selectedVideo,'video')
-    ]);
-    tracker.totalBytes=(pdf?pdf.size:0)+(video?video.size:0);
-    if(button)button.textContent='Uploading 0%…';
-    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Uploading 0%…');
-    const [pdfUpload,videoUpload]=await Promise.all([
-      uploadAnnouncementFile(pdf,'pdf',tracker),
-      uploadAnnouncementFile(video,'video',tracker)
-    ]);
-    const emailFiles=window.ESI_EMAIL_AUTOMATION_ENABLED===true
-      ? [pdfUpload&&pdfUpload.emailFile,videoUpload&&videoUpload.emailFile].filter(Boolean)
-      : [];
-    const pdfCaption=$('composePdfCaption')?$('composePdfCaption').value.trim():'';
-    const videoCaption=$('composeVideoCaption')?$('composeVideoCaption').value.trim():'';
-    const publicFiles=[pdfUpload&&{...pdfUpload.publicFile,caption:pdfCaption},videoUpload&&{...videoUpload.publicFile,caption:videoCaption}].filter(Boolean);
-    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Files uploaded 100%. Publishing announcement…');
-    const saved=await pushNotif({type:'message',text,attachments:publicFiles,priority:($('composePriority')&&$('composePriority').value)||'normal',pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}},emailFiles,true);
-    if(!saved)throw new Error('The message was not saved. Your selected files are still available to retry.');
-    if(pdfPicker)pdfPicker.value='';if(videoPicker)videoPicker.value='';
-    if($('composePdfCaption'))$('composePdfCaption').value='';
-    if($('composeVideoCaption'))$('composeVideoCaption').value='';
-  }catch(error){
-    console.error('[ESI file announcement]',error);
-    if(tracker.totalBytes)updateMessageUploadProgress(tracker,'Upload failed — '+(error.message||'Please retry.'));
-    toast('Announcement failed: '+(error.message||String(error)),'orange');
-  }finally{
-    if(button){button.disabled=false;button.textContent='Broadcast Message';}
-    if(progressWrap&&!document.querySelector('#composeModal.show'))progressWrap.style.display='none';
-  }
-}
-
 async function sendImage(){
   const caption=$('composeImgCaption').value.trim();
   const priority=$('composeImgPriority').value;
@@ -1721,24 +1662,23 @@ function recordFailedAdminAttempt(){
   return false;
 }
 async function tryAdminLogin(){
-  const pw = $('adminPwInput').value;
-  await attemptAdminSignIn(pw, ()=>{
-    closeAdminLogin();
-    openCompose();
-  });
+  const input=$('adminPwInput');
+  const pw=input?input.value:'';
+  await attemptAdminSignIn(pw,()=>{closeAdminLogin();openSettings();});
 }
 async function trySettingsAdminLogin(){
   const pw = $('settingsAdminPw').value;
   await attemptAdminSignIn(pw, closeSettings);
 }
 async function attemptAdminSignIn(pw, onSuccessClose){
-  if(isAdminBanned()) return;
-  if(!pw){ toast('Enter the admin password', 'orange'); return; }
+  if(isAdminBanned())return;
+  if(!pw){toast('Enter the admin password','orange');return;}
   try{
-    await auth.signInWithEmailAndPassword(ADMIN_EMAIL, pw);
-    isAdmin = true;
-    sessionStorage.setItem('notif_is_admin', 'true');
-    if(onSuccessClose) onSuccessClose();
+    await auth.signInWithEmailAndPassword(ADMIN_EMAIL,pw);
+    window.__esiAdminUnlockedThisPage=true;
+    isAdmin=true;
+    sessionStorage.setItem('notif_is_admin','true');
+    if(onSuccessClose)onSuccessClose();
     toast('Admin access granted ✓', 'blue');
     updateAdminUI();
     renderFeed();
@@ -1766,17 +1706,14 @@ function adminLogout(){
 // actually thinks on every load, rather than trusting the old sessionStorage
 // flag blindly forever (e.g. after a manual sign-out from another tab).
 auth.onAuthStateChanged(user=>{
-  const reallyAdmin = !!(user && user.email === ADMIN_EMAIL);
-  if(reallyAdmin !== isAdmin){
-    isAdmin = reallyAdmin;
-    updateAdminUI();
-    renderFeed();
-  }
-  if(reallyAdmin) sessionStorage.setItem('notif_is_admin','true');
-  else sessionStorage.removeItem('notif_is_admin');
+  // Admin unlock is intentionally page-session only. A reload must return
+  // to the normal member state; the saved group-open flag remains in RTDB.
+  const reallyAdmin=!!(user&&user.email===ADMIN_EMAIL&&window.__esiAdminUnlockedThisPage===true);
+  if(reallyAdmin!==isAdmin){isAdmin=reallyAdmin;updateAdminUI();renderFeed();}
+  if(!reallyAdmin)sessionStorage.removeItem('notif_is_admin');
 });
-function openAdminLogin(){ $('adminLoginModal').classList.add('show'); }
-function closeAdminLogin(){ $('adminLoginModal').classList.remove('show'); $('adminPwInput').value=''; }
+function openAdminLogin(){const modal=$('adminLoginModal');if(modal)modal.classList.add('show');}
+function closeAdminLogin(){const modal=$('adminLoginModal'),input=$('adminPwInput');if(modal)modal.classList.remove('show');if(input)input.value='';}
 function updateAdminUI(){
   $('fab').style.display = isAdminBanned() ? 'none' : '';
   $('fabIcon').textContent = '＋';
@@ -1864,7 +1801,9 @@ function downloadLightboxImage(){
 ============================================================ */
 async function init(){
   initIdentity();
-  isAdmin = sessionStorage.getItem('notif_is_admin')==='true';
+  isAdmin = false;
+  window.__esiAdminUnlockedThisPage=false;
+  sessionStorage.removeItem('notif_is_admin');
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
   updateAdminUI();
   setupObserver();
