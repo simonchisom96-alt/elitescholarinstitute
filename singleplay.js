@@ -3045,6 +3045,9 @@ function toggleHistoryPanel(){
       }
     });
     if(opening){
+      // Build full question-by-question history only when requested. Rendering
+      // every saved review record during initial/result loading can block mobile UI.
+      renderHistory();
       panel.scrollIntoView({behavior:'smooth',block:'start'});
       requestAnimationFrame(()=>panel.scrollIntoView({behavior:'smooth',block:'nearest'}));
     }
@@ -3068,7 +3071,7 @@ function tryResumeSession(){
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
     }catch(e){clearActiveSession();return false;}
 }
-window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderHistory();renderFlag();}},300)});
+window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderFlag();}},300)});
 
 // ===== TOPIC DATABASE =====
 const TOPICS = {
@@ -3662,7 +3665,7 @@ async function end(){
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    if(hasNamedAccount && !IS_REDO && mode!=='free')renderHistory();
+    // Keep result presentation immediate; hidden history is rendered on demand.
     if(!hasNamedAccount || IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -4167,20 +4170,19 @@ function renderHistory(){
 // account layer finishes restoring this user's data on any device.
 window.refreshSinglePlayerHistoryPerformance = function(){
     try {
-        renderHistory();
+        const historyPanel=document.getElementById('historyWrap');
+        const historyVisible=!!(historyPanel && !historyPanel.hidden && getComputedStyle(historyPanel).display!=='none');
+        if(historyVisible){
+            renderHistory();
+            requestAnimationFrame(() => {
+                if(!historyPanel.hidden && getComputedStyle(historyPanel).display!=='none'){
+                    try { renderHistory(); } catch(error) {
+                        console.warn('[Single Player] deferred performance graph redraw failed:', error);
+                    }
+                }
+            });
+        }
         renderFlag();
-        // Canvas dimensions may still be settling when Firebase restores after
-        // page load. Redraw once the restored performance panel has its final width.
-        requestAnimationFrame(() => {
-            try { renderHistory(); } catch(error) {
-                console.warn('[Single Player] deferred performance graph redraw failed:', error);
-            }
-        });
-        setTimeout(() => {
-            try { renderHistory(); } catch(error) {
-                console.warn('[Single Player] final performance graph redraw failed:', error);
-            }
-        }, 180);
         window.__esiSinglePlayerRestorePending = false;
         return true;
     } catch(error) {
