@@ -3989,14 +3989,14 @@ function openSoloResultShareV2(){
     <p style="font-size:13px;color:#b7c7dc;margin:10px 0 18px">Your result is ready. Choose how you want to share it.</p>
     <button id="soloShareV2Image" style="width:100%;padding:14px;border:0;border-radius:13px;background:linear-gradient(110deg,#ffd700,#f4b400);color:#10203a;font-weight:900;font-size:14px">🖼️ Share result as image</button>
     <button id="soloShareV2Pdf" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">📄 Share result as PDF</button>
-    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Your score and subject breakdown are included.</div>
+    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Includes an executive scorecard, subject and topic diagnostics, pacing analysis, and a question-by-question answer audit.</div>
   </section>`;
   document.body.appendChild(overlay);
   const close=()=>overlay.remove();
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{close();try{toast('Preparing your result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}};
-  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Preparing your result PDF…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.pdf','Elite Scholar Institute — Single Player Result','pdf');}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF.');}};
+  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Building your analytical PDF report…');await shareSoloResultPdfV3();}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}};
 }
 function loadSoloShareLogoV2(){
  return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.jpg?v=36.2517';});
@@ -4049,6 +4049,237 @@ async function shareSoloCanvasV2(canvas,filename,title,kind){
  toast(kind==='pdf'?'Result PDF downloaded.':'Result image downloaded.');
 }
  
+
+/* ============================================================
+   SINGLE PLAYER ANALYTICAL PDF REPORT — V3
+   PDF-only upgrade. The share-image canvas remains unchanged.
+============================================================ */
+async function shareSoloResultPdfV3(){
+    const d=lastSoloResult;
+    if(!d)throw new Error('No completed result is available.');
+    if(!window.jspdf||!window.jspdf.jsPDF)throw new Error('PDF generator unavailable');
+    const jsPDF=window.jspdf.jsPDF;
+    const pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
+    const W=595.28,H=841.89,M=40,CW=W-M*2;
+    const C={navy:[4,17,40],navy2:[10,34,68],blue:[28,91,157],gold:[238,190,57],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[240,245,251],line:[218,227,238],green:[20,145,103],red:[194,65,79],amber:[194,137,28],ice:[222,235,250]};
+    const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
+    const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
+    const audit=Array.isArray(d.answerReview)?d.answerReview:[];
+    const total=Math.max(0,Number(d.total)||0);
+    const correct=Math.max(0,Number(d.correct)||0);
+    const attempted=Math.max(0,Number(d.attempted??audit.filter(q=>q.selected!==null&&q.selected!==undefined).length)||0);
+    const incorrect=Math.max(0,Number(d.incorrect??attempted-correct)||0);
+    const skipped=Math.max(0,Number(d.skipped??total-attempted)||0);
+    const score=Math.max(0,Math.min(100,Number(d.perc)||0));
+    const accuracy=Number(d.attemptedAccuracy??(attempted?Math.round(correct/attempted*100):0));
+    const completion=Number(d.completionRate??(total?Math.round(attempted/total*100):0));
+    const seconds=Math.max(0,Number(d.totalSec)||0);
+    const date=new Date(Number(d.when)||Date.now());
+    const lb=typeof getLBUser==='function'?getLBUser():null;
+    const student=(lb&&lb.name)||'ESI Scholar';
+    const mode=SOLO_SHARE_MODE[d.mode]||d.mode||'Practice';
+    const difficulty=SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice';
+    const clean=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+    const pct=v=>Math.max(0,Math.min(100,Number(v)||0));
+    const fmtTime=s=>Math.floor(Math.max(0,s)/60)+':'+String(Math.floor(Math.max(0,s)%60)).padStart(2,'0');
+    const timeSamples=audit.map(q=>Number(q.seconds)||0).filter(v=>v>0).sort((a,b)=>a-b);
+    const meanTime=timeSamples.length?timeSamples.reduce((a,b)=>a+b,0)/timeSamples.length:0;
+    const medianTime=timeSamples.length?(timeSamples.length%2?timeSamples[(timeSamples.length-1)/2]:(timeSamples[timeSamples.length/2-1]+timeSamples[timeSamples.length/2])/2):0;
+    const fastest=timeSamples.length?timeSamples[0]:0;
+    const slowest=timeSamples.length?timeSamples[timeSamples.length-1]:0;
+    const weakTopics=topics.filter(t=>Number(t.total)>=2).slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0));
+    const strongTopics=topics.filter(t=>Number(t.total)>=2).slice().sort((a,b)=>(Number(b.accuracy)||0)-(Number(a.accuracy)||0));
+    let page=1,y=0;
+    const setText=(size=9,style='normal',color=C.ink)=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);pdf.setTextColor(...color);};
+    const lines=(value,width,size=8,style='normal')=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);return pdf.splitTextToSize(clean(value)||'Not recorded',width);};
+    const write=(value,x,yy,width,opt={})=>{
+      const size=opt.size||8,leading=opt.leading||1.25,ls=lines(value,width,size,opt.style||'normal');
+      setText(size,opt.style||'normal',opt.color||C.ink);
+      pdf.text(ls,x,yy,{lineHeightFactor:leading,align:opt.align||'left'});
+      return ls.length*size*leading;
+    };
+    const box=(x,yy,w,h,fill=C.white,stroke=C.line,r=9)=>{
+      pdf.setFillColor(...fill);pdf.setDrawColor(...stroke);pdf.setLineWidth(.7);pdf.roundedRect(x,yy,w,h,r,r,'FD');
+    };
+    const label=(value,x,yy,color=C.muted)=>{
+      setText(7,'bold',color);pdf.text(clean(value).toUpperCase(),x,yy);
+    };
+    const bar=(x,yy,w,h,value,color=C.blue)=>{
+      pdf.setFillColor(...C.pale);pdf.roundedRect(x,yy,w,h,3,3,'F');
+      const fill=w*pct(value)/100;
+      if(fill>0){pdf.setFillColor(...color);pdf.roundedRect(x,yy,Math.max(3,fill),h,3,3,'F');}
+    };
+    const header=(section,title,sub='SINGLE PLAYER • PERFORMANCE INTELLIGENCE')=>{
+      pdf.setFillColor(...C.navy);pdf.rect(0,0,W,91,'F');
+      pdf.setFillColor(...C.gold);pdf.rect(M,19,4,52,'F');
+      label('ELITE SCHOLAR INSTITUTE',M+14,29,C.gold);
+      setText(17,'bold',C.white);pdf.text(title,M+14,52);
+      setText(7,'normal',C.ice);pdf.text(sub,W-M,29,{align:'right'});
+      setText(7,'bold',C.gold);pdf.text(section.toUpperCase(),W-M,49,{align:'right'});
+    };
+    const footer=()=>{
+      pdf.setDrawColor(...C.line);pdf.line(M,H-30,W-M,H-30);
+      setText(7,'normal',C.muted);
+      pdf.text('ESI • PERSONAL LEARNING REPORT • GENERATED FROM THIS ATTEMPT',M,H-17);
+      pdf.text('PAGE '+page,W-M,H-17,{align:'right'});
+    };
+    const newPage=(section,title,sub)=>{
+      pdf.addPage();page++;header(section,title,sub);y=116;
+    };
+    const metric=(x,yy,w,title,value,detail,color=C.blue)=>{
+      box(x,yy,w,72,C.white,C.line,8);label(title,x+11,yy+16);
+      setText(20,'bold',color);pdf.text(String(value),x+11,yy+42);
+      write(detail,x+11,yy+57,w-22,{size:6.7,color:C.muted});
+    };
+    const sectionTitle=(title,yy)=>{
+      label(title,M,yy,C.blue);pdf.setDrawColor(...C.line);pdf.line(M,yy+6,W-M,yy+6);
+    };
+    // PAGE 1 — premium executive cover and scorecard.
+    pdf.setFillColor(...C.navy);pdf.rect(0,0,W,H,'F');
+    pdf.setFillColor(...C.navy2);pdf.roundedRect(20,20,W-40,H-40,18,18,'F');
+    pdf.setDrawColor(...C.gold);pdf.setLineWidth(1.3);pdf.roundedRect(28,28,W-56,H-56,15,15,'S');
+    setText(9,'bold',C.gold);pdf.text('ELITE SCHOLAR INSTITUTE',W/2,76,{align:'center'});
+    setText(25,'bold',C.white);pdf.text('PERFORMANCE',W/2,123,{align:'center'});
+    pdf.text('INTELLIGENCE REPORT',W/2,153,{align:'center'});
+    setText(8,'normal',C.ice);pdf.text('SINGLE PLAYER • PERSONAL ACADEMIC DOSSIER',W/2,176,{align:'center'});
+    pdf.setDrawColor(...C.gold);pdf.setLineWidth(1);pdf.line(95,197,W-95,197);
+    setText(13,'bold',C.white);pdf.text(clean(student).toUpperCase(),W/2,232,{align:'center'});
+    setText(8,'normal',C.ice);pdf.text(date.toLocaleString(),W/2,250,{align:'center'});
+    box(72,282,W-144,174,[10,34,68],[65,95,132],15);
+    label('OVERALL SCORE',W/2,312,C.gold);
+    setText(62,'bold',score>=70?C.green:score>=50?C.gold:C.red);
+    pdf.text(score+'%',W/2,384,{align:'center'});
+    setText(11,'bold',C.white);pdf.text(correct+' / '+total+' CORRECT',W/2,418,{align:'center'});
+    setText(8,'normal',C.ice);pdf.text(mode+'   •   '+difficulty,W/2,438,{align:'center'});
+    const cardY=485,g=10,mw=(W-104-g*2)/3;
+    const coverStats=[['ATTEMPTED',attempted+'/'+total],['ACCURACY',accuracy+'%'],['COMPLETION',completion+'%']];
+    coverStats.forEach((v,i)=>{const x=52+i*(mw+g);box(x,cardY,mw,72,[15,45,82],[57,83,117],8);label(v[0],x+10,cardY+19,C.ice);setText(20,'bold',C.white);pdf.text(v[1],x+10,cardY+49);});
+    const statusY=590;
+    const status=[['CORRECT',correct,C.green],['INCORRECT',incorrect,C.red],['SKIPPED',skipped,C.amber]];
+    status.forEach((v,i)=>{const x=86+i*145;pdf.setFillColor(...v[2]);pdf.circle(x,statusY,4,'F');setText(8,'bold',C.white);pdf.text(String(v[1])+' '+v[0],x+10,statusY+3);});
+    box(58,632,W-116,88,[15,45,82],[57,83,117],8);
+    label('SESSION PROFILE',76,655,C.gold);
+    write('Subjects: '+((d.subjects||[]).join(', ')||'General practice'),76,674,W-152,{size:8,color:C.white});
+    write('Session duration: '+fmtTime(seconds)+'   •   Average response: '+(Number(d.avgSec)||0)+' sec',76,691,W-152,{size:8,color:C.ice});
+    setText(8,'bold',C.gold);pdf.text('PRACTISE • ANALYSE • IMPROVE • EXCEL',W/2,775,{align:'center'});
+    setText(7,'normal',C.ice);pdf.text('This report describes only the submitted attempt; it is not a rank or prediction.',W/2,794,{align:'center'});
+
+    // PAGE 2 — subject mastery, topic signals and pacing analytics.
+    pdf.addPage();page++;header('02 / DIAGNOSTICS','Subject & topic intelligence');y=116;
+    sectionTitle('SUBJECT PERFORMANCE',y);y+=22;
+    if(!rows.length){write('No subject-level breakdown was recorded.',M,y,CW);y+=18;}
+    rows.slice().sort((a,b)=>(b.total?b.correct/b.total:0)-(a.total?a.correct/a.total:0)).forEach(r=>{
+      const rate=r.total?Math.round(r.correct/r.total*100):0;
+      if(y>H-85){newPage('02 / DIAGNOSTICS','Subject performance continued');}
+      write(r.subject,M,y,CW*.48,{size:8,style:'bold'});
+      write(r.correct+'/'+r.total+' correct  •  '+rate+'%',W-M-CW*.43,y,CW*.43,{size:8,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
+      bar(M,y+7,CW,7,rate,rate>=70?C.green:rate>=50?C.amber:C.red);y+=29;
+    });
+    y+=5;sectionTitle('TOPIC DIAGNOSTICS • LOWEST ACCURACY FIRST',y);y+=22;
+    const orderedTopics=topics.slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0));
+    if(!orderedTopics.length){write('Topic-level data was not available for this attempt.',M,y,CW);y+=18;}
+    orderedTopics.forEach(t=>{
+      if(y>H-82)newPage('02 / DIAGNOSTICS','Topic diagnostics continued');
+      const rate=pct(t.accuracy);
+      box(M,y-10,CW,34,C.white,C.line,6);
+      write(t.topic,M+9,y+2,CW*.62,{size:7.3,style:'bold'});
+      write(t.correct+'/'+t.total+' • '+rate+'%',W-M-90,y+2,80,{size:7.3,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
+      bar(M+9,y+10,CW-18,4,rate,rate>=70?C.green:rate>=50?C.amber:C.red);y+=41;
+    });
+    if(y>H-145)newPage('02 / DIAGNOSTICS','Pacing intelligence');
+    y+=6;sectionTitle('PACING INTELLIGENCE',y);y+=23;
+    const pacing=[['TOTAL TIME',fmtTime(seconds)],['MEAN / QUESTION',meanTime?meanTime.toFixed(1)+'s':(Number(d.avgSec)||0)+'s'],['MEDIAN RESPONSE',medianTime?medianTime.toFixed(1)+'s':'N/A'],['FASTEST / SLOWEST',timeSamples.length?fastest.toFixed(1)+'s / '+slowest.toFixed(1)+'s':'N/A']];
+    const pw=(CW-12)/2;
+    pacing.forEach((v,i)=>{const x=M+(i%2)*(pw+12),yy=y+Math.floor(i/2)*61;box(x,yy,pw,51,C.pale,C.line,7);label(v[0],x+9,yy+15);setText(13,'bold',C.navy);pdf.text(v[1],x+9,yy+36);});
+    y+=132;
+    write(timeSamples.length?'Response-time statistics use recorded per-question timings only; questions without timing data are excluded.':'Per-question timing data was not available, so no response-time trend is inferred.',M,y,CW,{size:7,color:C.muted});
+
+    // PAGE 3 — actionable revision brief, grounded only in this attempt.
+    newPage('03 / ACTION PLAN','Your next-study blueprint','A TARGETED REVISION PLAN • BASED ON THIS ATTEMPT');
+    y=126;
+    box(M,y,CW,85,C.navy,C.navy,10);
+    label('PERFORMANCE INTERPRETATION',M+14,y+20,C.gold);
+    const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and weaker topics to guide the next revision session.':score>=50?'Developing command. Focused practice on the weakest recorded topics is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
+    write(interpretation,M+14,y+41,CW-28,{size:8,color:C.white,leading:1.35});y+=103;
+    sectionTitle('PRIORITY REVISION TARGETS',y);y+=23;
+    const priorities=weakTopics.slice(0,5);
+    if(priorities.length){
+      priorities.forEach((t,i)=>{
+        if(y>H-105)newPage('03 / ACTION PLAN','Revision targets continued');
+        box(M,y,CW,48,C.white,C.line,7);
+        setText(11,'bold',C.gold);pdf.text(String(i+1).padStart(2,'0'),M+11,y+20);
+        write(t.topic,M+42,y+17,CW-145,{size:8,style:'bold'});
+        write(t.accuracy+'% • '+t.correct+'/'+t.total,W-M-90,y+17,78,{size:7.5,style:'bold',align:'right',color:C.red});
+        write('Revisit the concept, study the explanation, then solve fresh questions.',M+42,y+33,CW-56,{size:6.8,color:C.muted});
+        y+=56;
+      });
+    }else{
+      write('No topic had at least two recorded questions for a stable priority signal. Review the answer audit for individual missed items.',M,y,CW,{size:8});
+      y+=35;
+    }
+    y+=4;sectionTitle('STRENGTHS TO MAINTAIN',y);y+=22;
+    const strengths=strongTopics.slice(0,3);
+    if(strengths.length){
+      strengths.forEach(t=>{
+        if(y>H-105)newPage('03 / ACTION PLAN','Strengths continued');
+        pdf.setFillColor(...C.green);pdf.circle(M+4,y-3,3,'F');
+        write(t.topic+' — '+t.accuracy+'% ('+t.correct+'/'+t.total+')',M+14,y,CW-14,{size:8,style:'bold',color:C.ink});y+=17;
+      });
+    }else{
+      write('Not enough repeated topic observations to identify a reliable strength cluster.',M,y,CW,{size:8,color:C.muted});y+=18;
+    }
+    y+=10;sectionTitle('RECOMMENDED STUDY SEQUENCE',y);y+=22;
+    const steps=[
+      '1. RELEARN — revisit the concepts behind the missed or skipped questions.',
+      '2. UNDERSTAND — read each explanation and write down why the correct option works.',
+      '3. PRACTISE — answer a fresh set of questions from the priority topics without checking notes.',
+      '4. VERIFY — retake a comparable assessment and compare accuracy, completion and pacing.'
+    ];
+    steps.forEach(step=>{if(y>H-65)newPage('03 / ACTION PLAN','Study sequence continued');write(step,M,y,CW,{size:8});y+=20;});
+    if(audit.length){
+      newPage('04 / ANSWER AUDIT','Question-by-question review','YOUR RESPONSE • CORRECT ANSWER • EXPLANATION');
+      y=122;
+      write('This audit preserves the responses captured at the end of the attempt. A blank response is shown as skipped.',M,y,CW,{size:7.5,color:C.muted});y+=22;
+      audit.forEach(item=>{
+        const qText=clean(item.question)||'Question '+item.number;
+        const opts=Array.isArray(item.options)?item.options:[];
+        const selected=item.selected===null||item.selected===undefined?'Not answered':String.fromCharCode(65+Math.max(0,Number(item.selected)))+'. '+clean(opts[item.selected]||'');
+        const right=String.fromCharCode(65+Math.max(0,Number(item.correct)))+'. '+clean(opts[item.correct]||'');
+        const isCorrect=item.selected!==null&&item.selected!==undefined&&Number(item.selected)===Number(item.correct);
+        const status=item.selected===null||item.selected===undefined?'SKIPPED':isCorrect?'CORRECT':'REVIEW';
+        const qLines=lines(item.number+'. '+qText,CW-28,8,'bold');
+        const yourLines=lines('YOUR RESPONSE: '+selected,CW-34,7.1);
+        const answerLines=lines('CORRECT ANSWER: '+right,CW-34,7.1);
+        const expLines=item.explanation?lines('WHY: '+item.explanation,CW-34,7):[];
+        const cardH=29+qLines.length*10+yourLines.length*9+answerLines.length*9+(expLines.length?5+expLines.length*8.8:0);
+        if(y+cardH>H-43){pdf.addPage();page++;header('04 / ANSWER AUDIT','Question-by-question review');y=116;}
+        box(M,y,CW,cardH,C.white,C.line,6);
+        pdf.setFillColor(...(isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red));pdf.roundedRect(M,y,4,cardH,2,2,'F');
+        label('QUESTION '+item.number,M+12,y+13,C.blue);
+        label(status,W-M-12-(status.length*4.2),y+13,isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red);
+        let qy=y+28;
+        setText(8,'bold',C.navy);pdf.text(qLines,M+12,qy);qy+=qLines.length*10+3;
+        setText(7.1,'normal',isCorrect?C.green:C.red);pdf.text(yourLines,M+12,qy);qy+=yourLines.length*9;
+        setText(7.1,'bold',C.green);pdf.text(answerLines,M+12,qy);qy+=answerLines.length*9;
+        if(expLines.length){qy+=4;setText(7,'normal',C.muted);pdf.text(expLines,M+12,qy);}
+        y+=cardH+7;
+      });
+    }
+    for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);footer();}
+    const blob=pdf.output('blob');
+    if(!blob||!blob.size)throw new Error('The PDF report was empty.');
+    const filename='ESI-Single-Player-Performance-Intelligence-Report.pdf';
+    const file=new File([blob],filename,{type:'application/pdf'});
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'Elite Scholar Institute — Performance Intelligence Report'});toast('Performance intelligence PDF shared.');return;}
+      catch(error){if(error&&error.name==='AbortError')return;}
+    }
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+    toast('Performance intelligence PDF downloaded.');
+}
 // ===== GRAPH RENDER - CURVED LINES + GLOWING DOTS =====
 function drawGraph(canvasId, data, colorVar){
     let c=$(canvasId);if(!c||!data||data.length<1)return;
