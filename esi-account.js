@@ -63,6 +63,13 @@
     return firebaseSDKPromise;
   }
 
+  // Start loading Firebase while the page is rendering so the sign-in controls
+  // are ready sooner when the account prompt is shown.
+  const firebaseSDKWarmup = ensureFirebaseSDK().catch(error => {
+    console.warn('[ESI Account] Firebase warm-up deferred:', error && error.message || error);
+    return false;
+  });
+
   function getAuth() {
     if (!window.firebase || !firebase.auth) return null;
     if (isHomePage()) return getCentralAuth();
