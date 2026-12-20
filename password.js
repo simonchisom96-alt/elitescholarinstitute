@@ -607,7 +607,8 @@ function loadMore(){
 }
 let notificationRefreshInProgress = false;
 function manualRefresh(){
-  // Refresh the actual Notifications URL/page, not only the Firebase feed.
+  // Reload this exact Notifications link, retaining deep-link parameters and
+  // hash while giving the navigation a fresh URL so WebViews/SW caches re-fetch it.
   if(notificationRefreshInProgress) return;
   notificationRefreshInProgress = true;
   const button = $('refreshBtn');
@@ -616,9 +617,13 @@ function manualRefresh(){
     button.textContent = '↻';
     button.setAttribute('aria-busy','true');
   }
-  // Native reload keeps the current link and asks the browser/WebView to
-  // reload that page. The service-worker cache is versioned separately.
-  window.location.reload();
+  try{
+    const freshUrl = new URL(window.location.href);
+    freshUrl.searchParams.set('_esi_refresh', String(Date.now()));
+    window.location.replace(freshUrl.href);
+  }catch(error){
+    window.location.href = window.location.href.split('#')[0] + '?_esi_refresh=' + Date.now() + window.location.hash;
+  }
 }
 
 /* ============================================================
@@ -1140,10 +1145,9 @@ async function deleteNotif(id){
     if(!user || String(user.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase()){
       throw new Error('admin-session');
     }
-    // Match the previously working Firebase deletion flow: refresh the ID token,
-    // then remove the canonical notification record directly. No client-side
-    // tombstone write or second database path is involved.
-    await user.getIdToken(true);
+    // Same delete-for-everyone mechanism used by multiplayer chat:
+    // remove the one canonical Firebase record. Firebase child_removed then
+    // propagates the deletion to every connected device and its local cache.
     const before=await recordRef.once('value');
     if(!before.exists()){
       deletedNotificationIds.add(String(id));
@@ -1159,9 +1163,6 @@ async function deleteNotif(id){
       ?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
     deletedNotificationIds.add(String(id));
     await recordRef.remove();
-    // Verify the canonical Firebase record is truly gone before reporting success.
-    const after=await recordRef.once('value');
-    if(after.exists())throw new Error('delete-not-confirmed');
     delete cache[id];
     removeNotificationFromLocalCache(id);
     renderFeed();
