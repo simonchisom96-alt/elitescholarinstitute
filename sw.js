@@ -66,15 +66,11 @@ self.addEventListener('fetch', event => {
         let html;
         try { html = await response.clone().text(); } catch (_) { return response; }
         if (!/<html[\s>]/i.test(html)) return response;
-        const appScript = /<script\\b([^>]*?)src=(["'])([^"']*app\\.js(?:\\?[^"']*)?)\\2([^>]*)>/i;
-        if (appScript.test(html)) {
-          html = html.replace(appScript, (match, before, quote, src, after) =>
-            '<script' + before + 'src=' + quote + '/app.js?v=36.2513-original-bell' + quote + after + '>');
-        } else {
-          const appTag = '<script src="/app.js?v=36.2513-original-bell" defer></script>';
-          if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, appTag + '</body>');
-          else html += appTag;
-        }
+        // Append the app controller as a normal script tag on every HTML navigation.
+        // app.js has a one-time bootstrap guard, so this is safe even when a page already includes it.
+        const appTag = '<script src="/app.js?v=36.2513-original-bell" defer></script>';
+        if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, appTag + '</body>');
+        else html += appTag;
         const headers = new Headers(response.headers);
         headers.delete('content-length'); headers.delete('content-encoding'); headers.delete('etag');
         return new Response(html, { status: response.status, statusText: response.statusText, headers });
