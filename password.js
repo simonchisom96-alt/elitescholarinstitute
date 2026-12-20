@@ -760,7 +760,7 @@ function renderCard(it){
   if(it.type==='message'){
     bodyHtml = `<div class="card-body">${esc(messageText)}</div>`;
   } else if(it.type==='image'){
-    bodyHtml = (it.text ? `<div class="card-body">${esc(it.text)}</div>` : '') +
+    bodyHtml = (messageText ? `<div class="card-body">${esc(messageText)}</div>` : '') +
       `<img class="card-img" src="${esc(it.imageUrl)}" loading="lazy" data-notification-image-url="${esc(it.imageUrl)}" data-action="lightbox" data-url="${esc(it.imageUrl)}" alt="broadcast image">`;
   } else if(it.type==='poll' && it.poll){
     const votes = it.poll.votes || {};
