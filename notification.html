@@ -938,7 +938,7 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
     'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js',
     'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js'
   ];
-  var loading=false,ready=false,retryTimer=null;
+  var loading=false,ready=false,retryTimer=null,loadedScripts=Object.create(null);
   var list=document.getElementById('feedList');
   var skeleton=document.getElementById('skeletonWrap');
   var empty=document.getElementById('emptyState');
@@ -983,6 +983,7 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
     var more=document.getElementById('loadMoreBtn');if(more)more.style.display='none';
   }
   function loadScript(src){
+    if(loadedScripts[src])return Promise.resolve();
     return new Promise(function(resolve,reject){
       var script=document.createElement('script');
       var settled=false;
@@ -991,7 +992,7 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
         reject(new Error('Timed out loading '+src));
       },7000);
       script.src=src;script.async=true;
-      script.onload=function(){if(settled)return;settled=true;clearTimeout(timer);resolve();};
+      script.onload=function(){if(settled)return;settled=true;clearTimeout(timer);loadedScripts[src]=true;resolve();};
       script.onerror=function(){if(settled)return;settled=true;clearTimeout(timer);script.remove();reject(new Error('Could not load '+src));};
       document.head.appendChild(script);
     });
