@@ -20,7 +20,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <!-- Every key + the admin email live here, and ONLY here. Must load before password.js. -->
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=20261220-notification-refresh-1" defer></script>
+<script src="./app.js?v=20261220-settings-swipe-2" defer></script>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
@@ -309,7 +309,7 @@ input,textarea,select{font-family:inherit;outline:none}
 #uploadProgressLabel{font-size:9.5px;color:var(--muted);margin-top:4px}
 
 .btn-send{width:100%;padding:13px;border-radius:11px;border:none;font-size:13px;font-weight:800;
-  background:linear-gradient(135deg,var(--orange),#ff6a00);color:#1a0e00;box-shadow:0 6px 16px rgba(255,138,0,.35)}
+  background:var(--accent-color);color:var(--accent-contrast,#fff);box-shadow:0 6px 16px rgba(0,0,0,.22);transition:background .18s ease,color .18s ease}
 
 .settings-row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border2);font-size:12px}
 .settings-row:last-child{border-bottom:none}
@@ -828,9 +828,9 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
     <div class="field">
       <label>Font Scaling</label>
       <select id="fontSelector" onchange="changeFontSize(this.value)">
-        <option value="11px">Small</option>
-        <option value="20px" selected>Normal</option>
-        <option value="33px">Large</option>
+        <option value="0.9">Small</option>
+        <option value="1" selected>Normal</option>
+        <option value="1.12">Large</option>
       </select>
     </div>
 
@@ -896,10 +896,10 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 <div id="toastContainer"></div>
 
 
-<script src="./password.js?v=20261220-notification-refresh-1" defer></script>
+<script src="./password.js?v=20261220-settings-swipe-2" defer></script>
 
 
 
-<script src="./notification-room.js?v=20261220-notification-refresh-1" defer></script>
+<script src="./notification-room.js?v=20261220-settings-swipe-2" defer></script>
 </body>
 </html>
