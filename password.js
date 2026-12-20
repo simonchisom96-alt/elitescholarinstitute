@@ -329,6 +329,19 @@ function saveNotificationCache(items){
   }
 }
 
+async function reconcileCachedNotificationsWithFirebase(){
+  // Local storage is an offline convenience, not the source of truth.
+  const ids=Object.keys(cache);
+  if(!ids.length || !navigator.onLine)return;
+  const results=await Promise.all(ids.map(async id=>{
+    try{const snap=await db.ref('notifications/'+id).once('value');return [id,snap.exists()];}
+    catch(error){console.warn('[ESI cache verification]',id,error.code||error.message);return [id,true];}
+  }));
+  let changed=false;
+  results.forEach(([id,exists])=>{if(!exists && cache[id]){delete cache[id];changed=true;}});
+  if(changed){saveNotificationCache(cache);renderFeed();updateUnreadBadge();}
+}
+
 function restoreNotificationCache(){
   try{
     const raw = localStorage.getItem(NOTIFICATION_CACHE_KEY);
@@ -1065,9 +1078,8 @@ async function deleteNotif(id){
     const attachmentUrls=Array.isArray(cache[id].attachments)
       ? cache[id].attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||'')))
       : [];
-    // Record the deletion centrally before removing the broadcast. Every device
-    // filters this tombstone from restored/offline caches, so refresh cannot resurrect it.
-    await db.ref('notificationDeletions/'+id).set(true);
+    // Use the existing admin-only permission on the actual notification record.
+    // No additional Firebase path or rule publication is required.
     deletedNotificationIds.add(String(id));
     await db.ref('notifications/'+id).remove();
     await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
@@ -1080,10 +1092,11 @@ async function deleteNotif(id){
     updateUnreadBadge();
     toast('Broadcast deleted for everyone ✓','blue');
   }catch(e){
+    deletedNotificationIds.delete(String(id));
     console.error('[ESI delete broadcast]', {code:e.code||'', message:e.message||String(e)});
     let message = e.message || String(e);
     if(e.code === 'PERMISSION_DENIED' || /permission_denied|permission denied/i.test(message)){
-      message = 'Firebase denied deletion. The Realtime Database rules must allow the authenticated ESI admin to delete /notifications/'+id+'.';
+      message = 'Firebase denied deletion of /notifications/'+id+'. Check that the signed-in Firebase account is admin@elitescholarinstitute.app and the published rules allow that email to delete notifications.';
     }
     toast('Delete failed: '+message,'orange');
   }finally{
@@ -1656,20 +1669,14 @@ async function init(){
   // Load shared deletion tombstones before restoring local cache or subscribing.
   // This prevents deleted broadcasts from briefly reappearing on a cold refresh.
   try{
-    const deletedSnap=await db.ref('notificationDeletions').once('value');
-    deletedSnap.forEach(child=>{ if(child.val()===true) deletedNotificationIds.add(String(child.key)); });
-  }catch(error){ console.warn('[ESI deletion tombstones] Could not load deletion records:',error.code||error.message); }
-  db.ref('notificationDeletions').on('child_added',snap=>{
-    if(snap.val()!==true)return;
-    const id=String(snap.key);
-    deletedNotificationIds.add(id);
-    if(cache[id]){ delete cache[id]; saveNotificationCache(cache); renderFeed(); updateUnreadBadge(); }
-  });
+    // Firebase notification records remain the source of truth for deletions.
+  }catch(error){ console.warn('[ESI deletion state]',error.code||error.message); }
 
   // Restore the last Firebase snapshot immediately so previously loaded
   // messages/images remain visible if the device is offline or Firebase reconnects.
   restoreNotificationCache();
   warmNotificationImageCache(cache);
+  void reconcileCachedNotificationsWithFirebase();
 
   // The admin-controlled community switch is live across all connected clients.
   db.ref('notificationSettings/communityOpen').on('value',snap=>{
