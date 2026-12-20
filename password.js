@@ -212,13 +212,16 @@ async function getCachedNotificationImageUrl(url){
 }
 
 async function hydrateNotificationImages(){
-  const images = Array.from(document.querySelectorAll('img[data-notification-image-url]'));
+  // Only hydrate newly-created feed images. Repeated realtime snapshots must
+  // not restart cache lookups for every image already present in the DOM.
+  const images = Array.from(document.querySelectorAll('img[data-notification-image-url]:not([data-image-hydration-checked])'));
   if(!images.length) return;
   await Promise.all(images.map(async img=>{
     const source = img.dataset.notificationImageUrl;
+    img.dataset.imageHydrationChecked='1';
     if(!source) return;
     const cachedUrl = await getCachedNotificationImageUrl(source);
-    if(cachedUrl) img.src = cachedUrl;
+    if(cachedUrl && img.isConnected) img.src = cachedUrl;
   }));
 }
 
@@ -796,48 +799,47 @@ function renderFeed(){
   });
 
   const listEl = $('feedList');
-  // Snapshot whatever's mid-interaction BEFORE tearing the list down — a view/reaction/vote
-  // from someone else, anywhere in the feed, triggers this same rebuild, and without this
-  // an open reaction picker or a focused input would just get wiped.
-  const active = document.activeElement;
-  let restoreInput = null;
-  if(active && active.tagName==='INPUT' && active.id && active.id.startsWith('respInput-')){
-    restoreInput = { id: active.id, value: active.value, selStart: active.selectionStart, selEnd: active.selectionEnd };
+  const emptyState=$('emptyState');
+  if(!items.length){
+    listEl.replaceChildren();
+    emptyState.style.display='block';
+    $('emptyMsg').textContent=(q||activeTab!=='all')?'Nothing matches this filter':'No notifications yet';
+    return;
   }
-  const openPicker = document.querySelector('.emoji-picker.show');
-  const restorePickerId = openPicker ? openPicker.id : null;
-  const prevScrollTop = listEl.scrollTop;
+  emptyState.style.display='none';
 
-  if(items.length===0){
-    listEl.innerHTML='';
-    $('emptyState').style.display='block';
-    $('emptyMsg').textContent = (q || activeTab!=='all') ? 'Nothing matches this filter' : 'No notifications yet';
-  } else {
-    $('emptyState').style.display='none';
-    listEl.innerHTML = items.map(renderCard).join('');
-  }
-
-  if(restoreInput){
-    const el = $(restoreInput.id);
-    if(el){
-      el.value = restoreInput.value;
-      el.focus();
-      try{ el.setSelectionRange(restoreInput.selStart, restoreInput.selEnd); }catch(e){}
+  // Firebase sends the entire last-50 feed when one reaction, vote, view,
+  // edit or response changes. Preserve unchanged card DOM nodes and rebuild
+  // only the card whose data actually changed.
+  const desiredIds=new Set(items.map(it=>String(it.id)));
+  Array.from(listEl.children).forEach(node=>{
+    if(!desiredIds.has(String(node.dataset.cardId||'')))node.remove();
+  });
+  const renderState=[communityOpen,!!isAdmin,!!isCurrentEsiAdmin()];
+  items.forEach((it,index)=>{
+    const id=String(it.id);
+    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),renderState]);
+    let card=listEl.querySelector('[data-card-id="'+CSS.escape(id)+'"]');
+    if(!card||card.dataset.renderKey!==signature){
+      const template=document.createElement('template');
+      template.innerHTML=renderCard(it).trim();
+      const fresh=template.content.firstElementChild;
+      if(!fresh)return;
+      fresh.dataset.renderKey=signature;
+      if(card){
+        if(observer)observer.unobserve(card);
+        card.replaceWith(fresh);
+      }else{
+        card=fresh;
+        listEl.appendChild(card);
+      }
+      if(observer)observer.observe(card);
     }
-  }
-  if(restorePickerId){
-    const p = $(restorePickerId);
-    if(p) p.classList.add('show');
-  }
-  listEl.scrollTop = prevScrollTop;
-  // Restore notification images from the local cache as soon as the cards exist.
+    const current=listEl.children[index];
+    if(current!==card)listEl.insertBefore(card,current||null);
+  });
   hydrateNotificationImages();
-  if(observer){
-    document.querySelectorAll('.notif-card.unread').forEach(el=>observer.observe(el));
-    document.querySelectorAll('.notif-card').forEach(el=>observer.observe(el));
-  }
 }
-
 function renderCard(it){
   const urgent = it.priority==='urgent';
   const unread = !readIds.has(it.id);
