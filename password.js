@@ -328,11 +328,17 @@ function toast(msg, color){
 }
 
 // Reading progress bar calculation
-window.addEventListener('scroll', ()=>{
-  const totalHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-  const progress = (window.scrollY / totalHeight) * 100;
-  $('readingProgress').style.width = progress + '%';
-});
+let readingProgressFrame=0;
+window.addEventListener('scroll',()=>{
+  if(readingProgressFrame)return;
+  readingProgressFrame=requestAnimationFrame(()=>{
+    readingProgressFrame=0;
+    const totalHeight=document.documentElement.scrollHeight-document.documentElement.clientHeight;
+    const progress=totalHeight>0?(window.scrollY/totalHeight)*100:0;
+    const bar=$('readingProgress');
+    if(bar)bar.style.width=progress+'%';
+  });
+},{passive:true});
 
 // Offline detection
 window.addEventListener('online', ()=>{
@@ -600,6 +606,18 @@ function firebaseConnectionStateHandler(snap){
   setTimeout(()=>{ void replayMissedBroadcasts(); }, 250);
 }
 
+function sameNotificationValue(a,b){
+  if(a===b)return true;
+  if(a==null||b==null||typeof a!==typeof b)return false;
+  if(typeof a!=='object')return false;
+  if(Array.isArray(a)!==Array.isArray(b))return false;
+  const ak=Object.keys(a),bk=Object.keys(b);
+  if(ak.length!==bk.length)return false;
+  for(const key of ak){
+    if(!Object.prototype.hasOwnProperty.call(b,key)||!sameNotificationValue(a[key],b[key]))return false;
+  }
+  return true;
+}
 function processSnapshot(snap){
   const isFirstSnapshot=!initialLoadDone;
   const val=snap.val()||{};
@@ -613,7 +631,7 @@ function processSnapshot(snap){
     const incoming=raw&&typeof raw==='object'?{...raw,id}:{id,text:String(raw||'')};
     const old=cache[id];
     // Preserve object identity for untouched posts so their cards are not rebuilt.
-    const item=old&&JSON.stringify(old)===JSON.stringify(incoming)?old:incoming;
+    const item=old&&sameNotificationValue(old,incoming)?old:incoming;
     if(item!==old)changed=true;
     if(!old)newItemsForNotificationWarmup.push(item);
     newCache[id]=item;
