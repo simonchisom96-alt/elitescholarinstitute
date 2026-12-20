@@ -981,6 +981,21 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
 .esi-quiz-header .logo-img{flex:0 0 auto!important}
 @media(max-width:420px){.esi-quiz-header{gap:5px!important}.esi-quiz-header .back-btn{padding:7px 9px!important}.esi-quiz-header .logo-img{width:34px!important;height:34px!important}.esi-quiz-header-actions{gap:3px!important}}
 </style>
+<style id="esi-multiplayer-leaderboard-horizontal-swipe-fix">
+/* The page globally restricts touch gestures to vertical panning. Restore
+   horizontal touch scrolling inside the multiplayer leaderboard only. */
+#lbModal .lb-table-wrap,
+#lbModal .lb-table-wrap *{
+  touch-action:pan-x pan-y!important;
+}
+#lbModal .lb-table-wrap{
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  -webkit-overflow-scrolling:touch!important;
+  overscroll-behavior-x:contain!important;
+  scrollbar-width:thin;
+}
+</style>
 </head>
 <body>
     <div id="gateScreen">
