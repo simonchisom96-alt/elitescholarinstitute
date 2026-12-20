@@ -263,17 +263,6 @@ input,textarea,select{font-family:inherit;outline:none}
   background:var(--card2);border:1px solid var(--border);color:var(--blue-light);font-size:11.5px;font-weight:700;
 }
 
-/* ---------- FAB ---------- */
-#fab{
-  position:fixed;right:18px;bottom:22px;width:56px;height:56px;border-radius:50%;
-  background:linear-gradient(135deg,var(--orange),#ff6a00);border:none;
-  box-shadow:0 8px 22px rgba(255,138,0,.45);display:grid;place-items:center;
-  font-size:24px;color:#1a0e00;z-index:200;font-weight:900;
-}
-#fabLock{position:absolute;top:-2px;right:-2px;background:var(--accent-color);border-radius:50%;width:18px;height:18px;
-  display:none;align-items:center;justify-content:center;font-size:9px;box-shadow:0 0 0 2px var(--bg);}
-#fabLock.show{display:flex}
-
 /* ---------- MODALS ---------- */
 .modal-overlay{
   position:fixed;inset:0;background:rgba(2,5,14,.72);backdrop-filter:blur(3px);
@@ -613,7 +602,6 @@ html[data-theme="light"] .poll-opt-label,html[data-theme="light"] .poll-opt-labe
 html[data-theme="light"] .poll-fill{background:#dce8fb!important}
 html[data-theme="light"] .poll-fill.mine{background:#f8dfb8!important}
 html[data-theme] .poll-opt-label{z-index:3!important}
-html[data-theme] #fab{z-index:180!important;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
 html[data-theme="dark"] .chip-admin{color:#a9c8ff!important}
 html[data-theme="light"] .chip-admin{color:#174ea6!important}
 </style>
@@ -673,11 +661,6 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 <footer>Elite Scholar Institute · Advanced Notification System
 <p class="footer-attribution" style="display:block;width:100%;text-align:center;font-size:11px;line-height:1.5;opacity:.8;margin:8px auto;padding:0;color:inherit;box-sizing:border-box;">powered by simon says.ai</p>
 </footer>
-
-<button id="fab" onclick="onFabClick()">
-  <span id="fabIcon">＋</span>
-  <span id="fabLock">🔒</span>
-</button>
 
 <div class="modal-overlay" id="composeModal" onclick="if(event.target===this)closeCompose()">
   <div class="modal-box">
@@ -816,20 +799,6 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
   </div>
 </div>
 
-<div class="modal-overlay" id="adminLoginModal" onclick="if(event.target===this)closeAdminLogin()">
-  <div class="modal-box" style="max-width:340px">
-    <div class="modal-head">
-      <h2>🔒 Admin Security</h2>
-      <button class="modal-close" onclick="closeAdminLogin()">✕</button>
-    </div>
-    <div class="field">
-      <label>Enter Admin Password</label>
-      <input type="password" id="adminPwInput" placeholder="Ensure you have a stable network." onkeydown="if(event.key==='Enter')tryAdminLogin()">
-    </div>
-    <button class="btn-send" onclick="tryAdminLogin()">Unlock Admin Mode</button>
-  </div>
-</div>
-
 <div class="modal-overlay" id="settingsModal" onclick="if(event.target===this)closeSettings()">
   <div class="modal-box">
     <div class="modal-head">
@@ -926,10 +895,10 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 <div id="toastContainer"></div>
 
 
-<script src="./password.js?v=20261220-locked-plus-password-4" defer></script>
+<script src="./password.js?v=20261220-settings-admin-pin-1" defer></script>
 
 
 
-<script src="./notification-room.js?v=20261220-lock-means-locked-3" defer></script>
+<script src="./notification-room.js?v=20261220-settings-admin-pin-1" defer></script>
 </body>
 </html>
