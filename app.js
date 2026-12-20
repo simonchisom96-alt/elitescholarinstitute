@@ -4,13 +4,14 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2515';
+  const BUILD = '36.2516';
   // Load the independent notification control on every page using the site controller.
   if(!location.pathname.toLowerCase().endsWith('/notification.html')&&!window.__esiBellV3Requested){
     window.__esiBellV3Requested=true;
     const bellScript=document.createElement('script');
-    bellScript.src='/esi-notification-bell-v3.js?v=36.2515';
-    bellScript.defer=true;
+    bellScript.src='/esi-notification-bell-v3.js?v=36.2516';
+    bellScript.async=false;
+    bellScript.onerror=()=>console.error('[ESI Bell V3] Website script failed to load:',bellScript.src);
     (document.head||document.documentElement).appendChild(bellScript);
   }
 
