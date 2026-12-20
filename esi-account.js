@@ -1907,6 +1907,29 @@
     }
   }
 
+  async function persistSinglePlayerHistory(modeName, historyRows) {
+    const mode = ['spak', 'speed', 'free'].includes(String(modeName)) ? String(modeName) : '';
+    if (!mode) throw new Error('Invalid Single Player history mode.');
+    const centralAuth = getCentralAuth();
+    if (!centralAuth) return false;
+    const user = await waitForAuthReady(centralAuth);
+    if (!user) return false;
+    const key = 'elite_qs_history_v55_' + mode;
+    const value = JSON.stringify(Array.isArray(historyRows) ? historyRows : []);
+    // Await the authoritative write; the caller must not report a permanent
+    // deletion until the account-owned copy has accepted the updated list.
+    await centralAuth.app.database().ref('esi_account_data/' + user.uid + '/singlePlayer/' + key).set(value);
+    try {
+      const snapshotKey = LOCAL_ACCOUNT_SNAPSHOT_PREFIX + user.uid;
+      const snapshot = JSON.parse(localStorage.getItem(snapshotKey) || '{}');
+      snapshot[key] = value;
+      localStorage.setItem(snapshotKey, JSON.stringify(snapshot));
+    } catch (error) {
+      console.warn('[ESI Account] history snapshot write failed', error);
+    }
+    return true;
+  }
+
   async function clearSinglePlayerHistory() {
     const centralAuth = getCentralAuth();
     if (!centralAuth) return false;
@@ -1992,7 +2015,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
