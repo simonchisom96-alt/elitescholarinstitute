@@ -1489,7 +1489,7 @@ function validateAnnouncementFile(file,kind){
   if(!file)return;
   if(!file.size)throw new Error(file.name+' is empty.');
   if(file.size>ESI_ANNOUNCEMENT_MAX_BYTES)throw new Error((kind==='pdf'?'PDF':'Video')+' is still larger than 2 MB after compression. This file was rejected before upload.');
-  const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|3gp|\.mov|\.m4v|\.3gp|\.ogv)$/i.test(file.name));
+  const valid=kind==='pdf'?(file.type==='application/pdf'||/\.pdf$/i.test(file.name)):(/^video\/(mp4|webm|quicktime|3gpp|ogg)$/i.test(file.type||'')||/\.(mp4|webm|mov|m4v|3gp|ogv)$/i.test(file.name));
   if(!valid)throw new Error(kind==='pdf'?'Choose a valid PDF.':'Choose MP4, WebM, MOV, 3GP or OGV video.');
 }
 function updateMessageUploadProgress(tracker,label){
@@ -1513,7 +1513,10 @@ function updateMessageUploadProgress(tracker,label){
 async function uploadAnnouncementFile(file,kind,tracker){
   if(!file)return null;
   validateAnnouncementFile(file,kind);
-  const mimeType=kind==='pdf'?'application/pdf':(file.type||'video/mp4');
+  const videoTypes=['video/mp4','video/webm','video/quicktime','video/3gpp','video/ogg'];
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  const fallbackVideoType=ext==='webm'?'video/webm':(ext==='mov'?'video/quicktime':(ext==='3gp'?'video/3gpp':(ext==='ogv'?'video/ogg':'video/mp4')));
+  const mimeType=kind==='pdf'?'application/pdf':(videoTypes.includes(file.type)?file.type:fallbackVideoType);
   const folder=kind==='pdf'?'pdf':'video';
   const safeName=file.name.replace(/[^a-z0-9._-]/gi,'_');
   const uid=auth.currentUser&&auth.currentUser.uid;
@@ -1778,7 +1781,7 @@ async function refreshSettingsAdminSection(){
     el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><button class="admin-control admin-full" onclick="closeSettings();openAdminLogin()"><strong>Unlock Admin Dashboard</strong><span>Sign in with the ESI administrator account to publish announcements.</span></button>';
     return;
   }
-  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Allow everyone to post</strong><br><small>Messages, photos, PDFs, videos and polls</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
+  el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="settings-row"><span><strong>Open Group</strong><br><small>Members can send messages, photos, PDFs, videos, polls and quizzes. This setting stays saved after refresh.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Sign Out Admin Mode</strong><span>End the Firebase administrator session on this device.</span></button></div>';
 }
 function openSettings(){$('soundToggle').checked=soundOn;refreshSettingsAdminSection();$('settingsModal').classList.add('show');}
 function closeSettings(){$('settingsModal').classList.remove('show');}
