@@ -97,7 +97,8 @@
     "onesignal.js",
     "onesignal/OneSignalSDKWorker.js",
     "esi-ngl-redirect.js",
-    "reset-password.html"
+    "reset-password.html",
+    "esi-notification-bell-v2.js"
   ],
   "fileHashes": {
     "index.html": "b534f79ecfcb0c5488f5d61eb035bda90d450d19",
@@ -189,10 +190,11 @@
     "singleplay.js": "f8b1794c3a2c5e2f5a260de4e227fca59cbb86c4",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
     "esi-account.js": "c76fa3b21e13c40771a4946bc8c06d420949c8a9",
-    "sw.js": "cb2986447bb3ce5300ed7e611f94599b4edb0070",
+    "sw.js": "710e44b24e7dc57cc1ff810ebd25a805a5ae3647",
     "onesignal.js": "b07e7eff63d5876894e4951102e78c3083eb7872",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da",
     "esi-ngl-redirect.js": "e741964f16cf53357575b3cb45d5733e475dfbe2",
-    "reset-password.html": "76986e991a9c6b5cedd0f97f83581f422f646ad2"
+    "reset-password.html": "76986e991a9c6b5cedd0f97f83581f422f646ad2",
+    "esi-notification-bell-v2.js": "1ece9d8e68887625f22dd45c556d7ffab69ddb91"
   }
 }
