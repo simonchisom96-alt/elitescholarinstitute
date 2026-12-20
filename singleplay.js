@@ -3652,8 +3652,8 @@ async function end(){
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" onclick="openShareFormatChoice()">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
-    if(!IS_REDO && mode!=='free')renderHistory();
-    if(IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
+    if(hasNamedAccount && !IS_REDO && mode!=='free')renderHistory();
+    if(!hasNamedAccount || IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -3809,24 +3809,12 @@ async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
         await restoreLeaderboardIdentity(auth.currentUser);
         u=getLBUser();
     }
-    if(!u){
-        $('nameModal').classList.add('active');
-        let check=setInterval(()=>{let nu=getLBUser();if(nu){clearInterval(check);updateGlobalLB(score,avgSpeedPerQ,totalOps,isAuto);}},1000);
-        return;
-    }
-    if(!myUid){toast('📡 Still connecting — try again in a moment.');return;}
-    if(!auth.currentUser || auth.currentUser.isAnonymous){
-        toast('Sign in with Google before submitting a leaderboard result.');
-        if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
-        return;
-    }
+    if(!u || !myUid || !auth.currentUser || auth.currentUser.isAnonymous)return;
     try{
         const normalized=String(u.name||'').trim().replace(/\s+/g,' ').toLowerCase();
         const ownerSnap=await db.ref(LB_NAMES+'/'+normalized).get();
         if(!ownerSnap.exists() || !ownerSnap.val() || ownerSnap.val().uid!==myUid){
-            localStorage.removeItem(LB_USER);
-            $('nameModal').classList.add('active');
-            toast('Please confirm a username reserved to your Google account.');
+            console.warn('[Leaderboard] No verified username reservation; showing the quiz result without interrupting it.');
             return;
         }
     }catch(error){
