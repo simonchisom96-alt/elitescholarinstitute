@@ -3657,11 +3657,11 @@ async function end(){
     lastSoloResult.subjectBreakdown=Object.entries(subjectTotals).map(([subject,value])=>({subject,correct:value.correct,total:value.total}));
     // Preserve a self-contained answer audit for the downloadable analytical PDF.
     // This is a read-only snapshot; it does not alter scoring, history, or review flow.
-    lastSoloResult.attempted=attempted;
-    lastSoloResult.incorrect=attempted-correct;
-    lastSoloResult.skipped=total-attempted;
-    lastSoloResult.completionRate=total?Math.round(attempted/total*100):0;
-    lastSoloResult.attemptedAccuracy=attempted?Math.round(correct/attempted*100):0;
+    lastSoloResult.attempted=ans.filter(a=>a!==null&&a!==undefined).length;
+    lastSoloResult.incorrect=lastSoloResult.attempted-correct;
+    lastSoloResult.skipped=total-lastSoloResult.attempted;
+    lastSoloResult.completionRate=total?Math.round(lastSoloResult.attempted/total*100):0;
+    lastSoloResult.attemptedAccuracy=lastSoloResult.attempted?Math.round(correct/lastSoloResult.attempted*100):0;
     lastSoloResult.topicBreakdown=Object.entries((()=>{const out={};Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!out[topic])out[topic]={correct:0,total:0};out[topic].total++;if(ans[index]===question.answer)out[topic].correct++;});return out;})()).map(([topic,value])=>({topic,correct:value.correct,total:value.total,accuracy:value.total?Math.round(value.correct/value.total*100):0}));
     lastSoloResult.answerReview=Q.map((question,index)=>({
         number:index+1,
@@ -4269,7 +4269,7 @@ async function shareSoloResultPdfV3(){
             const correctLines=pdf.splitTextToSize('CORRECT ANSWER: '+correctText,contentW-36);
             const explanationLines=item.explanation?pdf.splitTextToSize('EXPLANATION: '+safe(item.explanation),contentW-36):[];
             const cardH=18+questionLines.length*10+optionLines.length*9+correctLines.length*9+(explanationLines.length?5+explanationLines.length*9:0)+14;
-            if(y+cardH>pageH-48){footer(pdf.getNumberOfPages(),0);pdf.addPage();header('03 / ANSWER AUDIT','Question-by-question review');y=143;}
+            if(y+cardH>pageH-48){pdf.addPage();header('03 / ANSWER AUDIT','Question-by-question review');y=143;}
             rounded(margin,y,contentW,cardH,C.white,C.line,7);
             pdf.setFillColor(...(isCorrect?C.green:item.selected===null?C.amber:C.red));pdf.roundedRect(margin,y,4,cardH,2,2,'F');
             let qy=y+15;
