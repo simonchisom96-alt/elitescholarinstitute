@@ -606,38 +606,19 @@ function loadMore(){
   subscribe();
 }
 let notificationRefreshInProgress = false;
-async function manualRefresh(){
-  // Refresh the feed in place. A full navigation would restart Firebase auth,
-  // rebuild the page and race the live listener again on every tap.
+function manualRefresh(){
+  // Refresh the actual Notifications URL/page, not only the Firebase feed.
   if(notificationRefreshInProgress) return;
-  const button = $('refreshBtn');
-  const originalLabel = button ? button.textContent : '';
   notificationRefreshInProgress = true;
+  const button = $('refreshBtn');
   if(button){
     button.disabled = true;
-    button.textContent = '…';
+    button.textContent = '↻';
     button.setAttribute('aria-busy','true');
   }
-  try{
-    if(!auth.currentUser){
-      await authPersistenceReady;
-    }
-    if(!auth.currentUser) throw new Error('Your secure connection is not ready yet. Please try again.');
-    const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
-    const snap = await ref.once('value');
-    processSnapshot(snap);
-    toast('Notifications refreshed', 'blue');
-  }catch(error){
-    console.error('[ESI manual notification refresh]',error);
-    toast(error.message || 'Could not refresh notifications. Please try again.', 'orange');
-  }finally{
-    notificationRefreshInProgress = false;
-    if(button){
-      button.disabled = false;
-      button.textContent = originalLabel || '↻';
-      button.removeAttribute('aria-busy');
-    }
-  }
+  // Native reload keeps the current link and asks the browser/WebView to
+  // reload that page. The service-worker cache is versioned separately.
+  window.location.reload();
 }
 
 /* ============================================================
