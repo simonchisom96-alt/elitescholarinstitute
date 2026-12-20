@@ -548,16 +548,10 @@ function loadMore(){
   pageLimit += 20;
   subscribe();
 }
-async function manualRefresh(){
-  const btn=$('refreshBtn');
-  if(btn){btn.classList.add('spin');}
-  try{
-    const snap=await db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit).once('value');
-    processSnapshot(snap);
-    subscribe();
-    toast('Notifications refreshed ✓','blue');
-  }catch(error){console.error('[ESI manual refresh]',error);toast('Refresh failed: '+(error.message||'Check your connection.'),'orange');}
-  finally{if(btn)btn.classList.remove('spin');}
+function manualRefresh(){
+  // The header refresh control intentionally reloads the actual notification page,
+  // not just the Firebase feed data. This also reinitializes the page scripts.
+  window.location.href='./notification.html';
 }
 
 /* ============================================================
