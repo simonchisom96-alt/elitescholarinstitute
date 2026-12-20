@@ -125,6 +125,8 @@ let replayOnReconnect = false;
 const announcedNotificationIds = new Set();
 let dbRefHandle = null, dbRefCb = null;
 let observer = null;
+let notificationCacheSaveTimer = null;
+const cardRenderState = new WeakMap();
 
 const ALL_REACTIONS = ['😴','🙇','😂','🥳','📚','😭','🤓','😄','👀', '🧠', '🎓', '⚡', '🏆','🥺','🥶','🥵','👍','❤️', '🔥', '😘', '🎉', '😮', '👏', '💯', '🚀', '💡', '🤔', '🎯', '🙌','💪','📌','🌚','🤭','😁','☺️'];
 // Multi-select polls are staged locally, then submitted as one immutable vote.
@@ -428,15 +430,18 @@ function changeFontSize(size, save=true){
    REALTIME SUBSCRIPTION
 ============================================================ */
 function saveNotificationCache(items){
-  try{
-    const list = Object.values(items)
-      .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
-      .slice(0,50);
-    localStorage.setItem(NOTIFICATION_CACHE_KEY, JSON.stringify(list));
-    warmNotificationImageCache(items);
-  }catch(err){
-    console.warn('[ESI notification cache save]', err);
-  }
+  // Coalesce bursts: synchronous serialisation of the full feed on every
+  // view/reaction/vote update was blocking the main thread.
+  if(notificationCacheSaveTimer)clearTimeout(notificationCacheSaveTimer);
+  notificationCacheSaveTimer=setTimeout(()=>{
+    notificationCacheSaveTimer=null;
+    try{
+      const list=Object.values(cache)
+        .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
+        .slice(0,50);
+      localStorage.setItem(NOTIFICATION_CACHE_KEY,JSON.stringify(list));
+    }catch(err){console.warn('[ESI notification cache save]',err);}
+  },450);
 }
 
 async function reconcileCachedNotificationsWithFirebase(){
@@ -596,70 +601,67 @@ function firebaseConnectionStateHandler(snap){
 }
 
 function processSnapshot(snap){
-  // Critical ordering: on a cold page load after being offline, this first
-  // snapshot can already contain messages that arrived while the page was
-  // away. Do NOT persist its newest timestamp before the catch-up query reads
-  // the previous durable cursor, or those messages become invisible to replay.
-  const isFirstSnapshot = !initialLoadDone;
-  const val = snap.val() || {};
-  const ids = Object.keys(val);
-  const newCache = {};
-  let maxTs = 0;
+  const isFirstSnapshot=!initialLoadDone;
+  const val=snap.val()||{};
+  const ids=Object.keys(val);
+  const previousMax=lastMaxTimestamp;
+  let maxTs=0,changed=false;
+  const newCache={};
 
   ids.forEach(id=>{
-    const raw = val[id];
-    const item = raw && typeof raw === 'object' ? { ...raw, id } : { id, text:String(raw || '') };
-    newCache[id] = item;
-    const ts = Number(item.timestamp || 0);
-    if(ts > maxTs) maxTs = ts;
-    if(item.views && item.views[myUid()]) viewedIds.add(id);
+    const raw=val[id];
+    const incoming=raw&&typeof raw==='object'?{...raw,id}:{id,text:String(raw||'')};
+    const old=cache[id];
+    // Preserve object identity for untouched posts so their cards are not rebuilt.
+    const item=old&&JSON.stringify(old)===JSON.stringify(incoming)?old:incoming;
+    if(item!==old)changed=true;
+    if(!old)newItemsForNotificationWarmup.push(item);
+    newCache[id]=item;
+    const ts=Number(item.timestamp||0);
+    if(ts>maxTs)maxTs=ts;
+    if(item.views&&item.views[myUid()])viewedIds.add(id);
   });
 
   if(initialLoadDone){
-    ids.forEach(id=>{
-      const item = newCache[id];
-      if(Number(item.timestamp || 0) > lastMaxTimestamp) handleNewItem(item);
-    });
-  }else if(replayOnReconnect && lastMaxTimestamp > 0){
-    // Page was offline before the first fresh snapshot: replay only broadcasts
-    // newer than the last timestamp stored on this device.
-    ids.forEach(id=>{
-      const item = newCache[id];
-      if(Number(item.timestamp || 0) > lastMaxTimestamp) handleNewItem(item);
-    });
+    ids.forEach(id=>{const item=newCache[id];if(Number(item.timestamp||0)>previousMax)handleNewItem(item);});
+  }else if(replayOnReconnect&&previousMax>0){
+    ids.forEach(id=>{const item=newCache[id];if(Number(item.timestamp||0)>previousMax)handleNewItem(item);});
   }
 
-  lastMaxTimestamp = Math.max(lastMaxTimestamp, maxTs);
-  // Preserve the previous localStorage cursor until the initial catch-up query
-  // has read from it. Normal live snapshots can safely advance it immediately.
-  if(!isFirstSnapshot && lastMaxTimestamp > 0){
-    localStorage.setItem(LAST_BROADCAST_TS_KEY, String(lastMaxTimestamp));
-  }
-  replayOnReconnect = false;
+  lastMaxTimestamp=Math.max(lastMaxTimestamp,maxTs);
+  if(!isFirstSnapshot&&lastMaxTimestamp>0)localStorage.setItem(LAST_BROADCAST_TS_KEY,String(lastMaxTimestamp));
+  replayOnReconnect=false;
 
-  const mergedCache = { ...cache, ...newCache };
-  Object.keys(mergedCache).forEach(id=>{ if(deletedNotificationIds.has(String(id))) delete mergedCache[id]; });
-  const mergedItems = Object.values(mergedCache).sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0)).slice(0, Math.max(50, pageLimit));
-  cache = {};
-  mergedItems.forEach(item=>{ if(item && item.id) cache[item.id] = item; });
-  saveNotificationCache(cache);
-  hasMore = ids.length >= pageLimit;
-  $('loadMoreBtn').style.display = hasMore ? 'block' : 'none';
-  $('skeletonWrap').style.display = 'none';
-  if(window.__esiNotificationSkeletonWatchdog){
-    clearTimeout(window.__esiNotificationSkeletonWatchdog);
-    window.__esiNotificationSkeletonWatchdog=null;
+  const mergedCache={...cache,...newCache};
+  Object.keys(mergedCache).forEach(id=>{if(deletedNotificationIds.has(String(id)))delete mergedCache[id];});
+  const mergedItems=Object.values(mergedCache)
+    .sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0))
+    .slice(0,Math.max(50,pageLimit));
+  const nextCache={};
+  mergedItems.forEach(item=>{if(item&&item.id)nextCache[item.id]=item;});
+  if(Object.keys(cache).length!==Object.keys(nextCache).length)changed=true;
+  cache=nextCache;
+
+  if(changed||isFirstSnapshot){
+    saveNotificationCache(cache);
+    if(newItemsForNotificationWarmup.length){
+      const warmItems={};
+      newItemsForNotificationWarmup.forEach(item=>{if(item&&item.id)warmItems[item.id]=item;});
+      warmNotificationImageCache(warmItems);
+    }
+    renderFeed();
+    updateUnreadBadge();
   }
-  initialLoadDone = true;
-  renderFeed();
-  updateUnreadBadge();
+  newItemsForNotificationWarmup.length=0;
+  hasMore=ids.length>=pageLimit;
+  $('loadMoreBtn').style.display=hasMore?'block':'none';
+  $('skeletonWrap').style.display='none';
+  if(window.__esiNotificationSkeletonWatchdog){clearTimeout(window.__esiNotificationSkeletonWatchdog);window.__esiNotificationSkeletonWatchdog=null;}
+  initialLoadDone=true;
   void openLinkedNotification();
-  // Run catch-up only after the initial snapshot is in the UI, but before its
-  // maximum timestamp is allowed to replace the last successfully processed
-  // cursor. replayMissedBroadcasts is idempotent by Firebase notification ID.
-  if(isFirstSnapshot) void replayMissedBroadcasts();
+  if(isFirstSnapshot)void replayMissedBroadcasts();
 }
-let linkedNotificationRequested = false;
+const newItemsForNotificationWarmup=[];
 async function openLinkedNotification(){
   if(linkedNotificationRequested) return;
   let id='';
@@ -818,21 +820,21 @@ function renderFeed(){
   const renderState=[communityOpen,!!isAdmin,!!isCurrentEsiAdmin()];
   items.forEach((it,index)=>{
     const id=String(it.id);
-    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),renderState]);
     let card=listEl.querySelector('[data-card-id="'+CSS.escape(id)+'"]');
-    if(!card||card.dataset.renderKey!==signature){
+    const previous=card&&cardRenderState.get(card);
+    const unchanged=!!(card&&previous&&previous.item===it&&
+      previous.read===readIds.has(id)&&previous.saved===savedIds.has(id)&&
+      previous.community===communityOpen&&previous.admin===!!isAdmin&&
+      previous.esiAdmin===!!isCurrentEsiAdmin());
+    if(!unchanged){
       const template=document.createElement('template');
       template.innerHTML=renderCard(it).trim();
       const fresh=template.content.firstElementChild;
       if(!fresh)return;
-      fresh.dataset.renderKey=signature;
-      if(card){
-        if(observer)observer.unobserve(card);
-        card.replaceWith(fresh);
-      }else{
-        card=fresh;
-        listEl.appendChild(card);
-      }
+      cardRenderState.set(fresh,{item:it,read:readIds.has(id),saved:savedIds.has(id),
+        community:communityOpen,admin:!!isAdmin,esiAdmin:!!isCurrentEsiAdmin()});
+      if(card){if(observer)observer.unobserve(card);card.replaceWith(fresh);}
+      else{card=fresh;listEl.appendChild(card);}
       if(observer)observer.observe(card);
     }
     const current=listEl.children[index];
@@ -1261,14 +1263,14 @@ async function deleteNotif(id){
   try{
     if(adminMode){const current=auth.currentUser;if(!current||String(current.email||'').trim().toLowerCase()!==String(ADMIN_EMAIL).trim().toLowerCase())throw new Error('admin-session');}
     else{const current=auth.currentUser;if(!current||!ownMessage||current.uid!==it.uid)throw new Error('owner-session');}
-    const before=await recordRef.once('value');
-    if(!before.exists()){deletedNotificationIds.add(String(id));delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();toast('This message was already deleted for everyone.','blue');return;}
-    const item=cache[id]||{...before.val(),id};
+    // The local feed already contains the post; avoid an extra read before deletion.
+    const item=it;
     const attachmentUrls=Array.isArray(item.attachments)?item.attachments.map(file=>file&&file.url).filter(url=>/^https:\/\//i.test(String(url||''))):[];
     deletedNotificationIds.add(String(id));await recordRef.remove();
     delete cache[id];removeNotificationFromLocalCache(id);renderFeed();updateUnreadBadge();
     toast(adminMode?'Notification deleted for everyone ✓':'Your message was deleted for everyone ✓','blue');
-    await Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
+    // Feed deletion is complete; attachment cleanup must not delay the interaction.
+    void Promise.allSettled(attachmentUrls.map(url=>storage.refFromURL(url).delete()));
   }catch(error){
     deletedNotificationIds.delete(String(id));console.error('[ESI delete notification]',{code:error.code||'',message:error.message||String(error)});
     if(String(error.code||'')==='PERMISSION_DENIED'||/permission_denied|permission denied/i.test(error.message||''))console.warn('[ESI delete] Firebase rejected the delete; verify the published database rules and owner UID.');
@@ -1377,10 +1379,27 @@ async function saveEditedNotification(){
       payload.memberEdits=null;
       await recordRef.update(payload);
     }
-    const latest=await recordRef.once('value');
-    if(!latest.exists()){delete cache[id];closeEditModal();renderFeed();return;}
-    cache[id]={...latest.val(),id};
+    // Firebase confirmed the write. Update this card immediately; the realtime
+    // listener will reconcile it with the authoritative server record.
+    if(own){
+      cache[id]={...it,memberEdits:{...(it.memberEdits||{}),[uid]:overlay}};
+    }else{
+      const next={...it,edited:true,memberEdits:null};
+      if(editingNotificationType==='message'||editingNotificationType==='image')next.text=$('editTextContent').value.trim();
+      if(editingNotificationType==='poll')next.poll={...(it.poll||{}),question:$('editQuestion').value.trim(),
+        options:Array.from(document.querySelectorAll('#editOptionsContainer .edit-option-input')).map(el=>el.value.trim()),
+        allowMultiple:$('editAllowMultiple').checked};
+      if(editingNotificationType==='quiz'){
+        const rows=Array.from(document.querySelectorAll('#editOptionsContainer [data-edit-row]'));
+        next.quiz={...(it.quiz||{}),question:$('editQuestion').value.trim(),
+          options:rows.map(row=>row.querySelector('.edit-option-input').value.trim()),
+          correctIndex:rows.findIndex(row=>row.querySelector('.edit-correct-radio')?.checked),
+          explanation:$('editExplanation').value.trim(),revision:(Number((it.quiz||{}).revision)||0)+1};
+      }
+      cache[id]=next;
+    }
     closeEditModal();
+    saveNotificationCache(cache);
     renderFeed();
   }catch(e){
     console.error('[ESI edit notification]',{code:e.code||'',message:e.message||String(e)});
