@@ -1,9 +1,9 @@
-/* Elite Scholar Institute — application controller 36.2509 */
+/* Elite Scholar Institute — application controller 36.2510 */
 (() => {
   'use strict';
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2509';
+  const BUILD = '36.2510';
 
   // Central appearance controller: dark by default, homepage-owned toggle.
   const ESI_THEME_KEY = 'esi_global_theme_v1';
@@ -619,7 +619,8 @@
   }
 
   function isESINotificationPage(){
-    return String(location.pathname||'').replace(/\\/+$/,'').split('/').pop().toLowerCase()==='notification.html';
+    const path=String(location.pathname||'').toLowerCase();
+    return path==='notification.html' || path.endsWith('/notification.html');
   }
   function ensureFloatingNotificationBell(){
     const isNotificationPage=isESINotificationPage();
