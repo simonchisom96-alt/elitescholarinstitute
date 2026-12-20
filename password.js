@@ -399,12 +399,18 @@ async function reconcileCachedNotificationsWithFirebase(){
   // Local storage is an offline convenience, not the source of truth.
   const ids=Object.keys(cache);
   if(!ids.length || !navigator.onLine)return;
-  const results=await Promise.all(ids.map(async id=>{
-    try{const snap=await db.ref('notifications/'+id).once('value');return [id,snap.exists()];}
-    catch(error){console.warn('[ESI cache verification]',id,error.code||error.message);return [id,true];}
-  }));
+  // Verify a small batch at a time. Firing up to 50 one-off reads at once
+  // competes with the live feed, room state, and typing listeners on mobile.
   let changed=false;
-  results.forEach(([id,exists])=>{if(!exists && cache[id]){delete cache[id];changed=true;}});
+  for(let offset=0;offset<ids.length;offset+=5){
+    const batch=ids.slice(offset,offset+5);
+    const results=await Promise.all(batch.map(async id=>{
+      try{const snap=await db.ref('notifications/'+id).once('value');return [id,snap.exists()];}
+      catch(error){console.warn('[ESI cache verification]',id,error.code||error.message);return [id,true];}
+    }));
+    results.forEach(([id,exists])=>{if(!exists && cache[id]){delete cache[id];changed=true;}});
+    if(offset+5<ids.length)await new Promise(resolve=>setTimeout(resolve,80));
+  }
   if(changed){saveNotificationCache(cache);renderFeed();updateUnreadBadge();}
 }
 
@@ -1918,8 +1924,9 @@ async function init(){
     console.warn('[ESI notification removal listener]',error.code||'',error.message||String(error));
   });
 
-  // Verify restored local posts against Firebase after the live session is ready.
-  void reconcileCachedNotificationsWithFirebase();
+  // Let the first live feed snapshot render before background cache checks.
+  // Cache verification is deliberately low-concurrency to protect mobile startup.
+  setTimeout(()=>{void reconcileCachedNotificationsWithFirebase();},1200);
 
   // The admin-controlled community switch is live across all connected clients.
   db.ref('notificationSettings/communityOpen').on('value',snap=>{
