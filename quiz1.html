@@ -347,6 +347,41 @@
 #res .esi-result-stat{background:var(--card2)!important;border:1px solid var(--border)!important;border-radius:12px;padding:13px;color:var(--muted)!important;font-size:12px}
 #res .esi-result-stat b{display:block;color:var(--text)!important;font-size:18px;margin-top:4px}
 #res .esi-result-subject{display:flex;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid var(--border);color:var(--text)!important;font-size:13px}
+#res .esi-result-analysis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}#res .esi-result-stat{min-width:0}#res .esi-result-stat small{display:block;font-size:10px;color:var(--muted);margin-top:4px;line-height:1.4}
+#quiz.review-mode #op>div{cursor:default!important}
+#res .esi-results-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+#res .esi-results-head h2{margin:0;font-size:20px;letter-spacing:0}
+#res .esi-results-head p,#res .esi-result-section>p{margin-top:5px;color:var(--muted)!important;font-size:11px;line-height:1.55}
+#res .esi-result-status{display:inline-flex;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:99px;background:var(--card2);color:var(--text);font-size:10px;font-weight:800}
+#res .esi-results-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+#res .esi-visual-card{display:flex;align-items:center;gap:12px;min-width:0;padding:13px;border:1px solid var(--border);border-radius:15px;background:var(--card2)}
+#res .esi-ring,#res .esi-donut{position:relative;display:grid;place-items:center;flex:0 0 96px;width:96px;height:96px;border-radius:50%;padding:10px}
+#res .esi-ring-center{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:50%;background:var(--card);border:1px solid var(--border);text-align:center}
+#res .esi-ring-center strong{font-size:20px;line-height:1.1;color:var(--text)!important;font-variant-numeric:tabular-nums}
+#res .esi-ring-center small{font-size:8px;letter-spacing:.8px;font-weight:800;color:var(--muted)!important}
+#res .esi-time-ring .esi-ring-center strong{font-size:17px}
+#res .esi-visual-copy{min-width:0;flex:1}
+#res .esi-visual-copy h3{margin:0 0 4px;font-size:13px}
+#res .esi-visual-copy p{margin:0;color:var(--text)!important;font-size:11px;line-height:1.5}
+#res .esi-visual-copy>small{display:block;margin-top:4px;color:var(--muted)!important;font-size:9px;line-height:1.45}
+#res .esi-chart-legend{display:grid;gap:5px;margin-top:7px}
+#res .esi-chart-legend span{display:flex;align-items:center;gap:6px;color:var(--muted)!important;font-size:10px}
+#res .esi-chart-legend b{margin-left:auto;color:var(--text)!important}
+#res .esi-chart-legend i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;display:inline-block}
+#res .esi-legend-correct{background:var(--success)}#res .esi-legend-incorrect{background:var(--error)}#res .esi-legend-skipped{background:var(--muted2)}
+#res .esi-result-analysis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+#res .esi-result-stat{min-width:0}#res .esi-result-stat small{display:block;margin-top:4px;color:var(--muted)!important;font-size:10px;line-height:1.4}
+#res .esi-result-section{margin-top:20px}#res .esi-result-section h3{font-size:15px;margin-bottom:3px}
+#res .esi-subject-bars{display:grid;gap:13px;margin-top:13px}
+#res .esi-subject-bar-label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;color:var(--text)!important;font-size:11px}
+#res .esi-subject-bar-label span{min-width:0;overflow-wrap:anywhere}#res .esi-subject-bar-label b{white-space:nowrap;font-variant-numeric:tabular-nums}
+#res .esi-subject-bar-track{height:9px;overflow:hidden;border-radius:99px;background:var(--border)}
+#res .esi-subject-bar-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--success),var(--accent));min-width:0}
+#res .esi-result-insight{margin-top:16px;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--card2);font-size:11px;line-height:1.7;color:var(--text)}
+#res .esi-result-insight p{margin-top:5px;color:var(--muted)!important}
+@media(max-width:520px){#res .esi-results-visuals{grid-template-columns:1fr}#res .esi-visual-card{min-height:120px}#res .esi-results-head{display:block}#res .esi-result-status{margin-top:8px}}
+#res .esi-result-score{background:var(--card2)!important;border-color:var(--border)!important}
+#quiz[style*="display: block"] ~ #res{display:none!important}
 #res .esi-review-btn{background:#20b968!important;color:#fff!important;border:0!important;border-radius:12px!important;min-height:48px;font-weight:800}
 @media(max-width:600px){#quiz.card{margin:8px 0!important}#quiz #op>div{border-radius:16px!important}#quiz #liveMetricsDeck{grid-template-columns:repeat(3,minmax(0,1fr))}#quiz .row .btn{flex:1 1 42%}}
 </style>
@@ -789,7 +824,7 @@ body * {
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
 <script src="./esi-account.js?v=20261220-home-only-gate-8"></script>
-<script src="./singleplay.js?v=20261220-results-analysis-v2"></script>
+<script src="./singleplay.js?v=20261220-results-analysis-v3"></script>
 <script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 <script src="/app.js?v=36.2517-website-bell" defer></script>
 <style id="esi-static-website-bell-style">#esi-notification-bell-v3{position:fixed!important;right:12px!important;top:calc(260px + env(safe-area-inset-top))!important;z-index:2147483647!important;width:52px!important;height:52px!important;min-width:52px!important;display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;padding:0!important;margin:0!important;border:2px solid #fff!important;border-radius:50%!important;background:linear-gradient(145deg,#164fbd,#071e58)!important;color:#fff!important;font:normal 24px/1 system-ui,sans-serif!important;text-decoration:none!important;box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 4px rgba(29,105,255,.2)!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important}#esi-notification-bell-v3-badge{position:absolute!important;right:-5px!important;top:-5px!important;min-width:19px!important;height:19px!important;box-sizing:border-box!important;padding:0 4px!important;border:2px solid #fff!important;border-radius:20px!important;display:none!important;align-items:center!important;justify-content:center!important;background:#ef233c!important;color:#fff!important;font:800 10px/15px Arial,sans-serif!important}#esi-notification-bell-v3-badge.show{display:flex!important}</style>
