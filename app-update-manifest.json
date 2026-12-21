@@ -192,7 +192,7 @@
     "multiplayer-core.js": "98a27ecd32181a97e9370191865734fd1f3c6d14",
     "singleplay.js": "47a4b45cf83bf526eb85a7112359b5c3d96a0689",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
-    "esi-account.js": "9dcbf1081a01fa9235856fe4292ad4e5b923896f",
+    "esi-account.js": "55e860d01eef3a07fe6e3af4c09dcbef029491ff",
     "sw.js": "00226c3637aa73b7212f1d66451684f0c67cf54e",
     "onesignal.js": "ab55ebc1445a292c20fbde0a5c0d615c041c1b26",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da",
