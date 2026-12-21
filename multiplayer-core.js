@@ -8577,7 +8577,7 @@ function startMultiplayerLeaderboardAutoSlide(){
         const modal=document.getElementById('lbModal');
         const max=wrap.scrollWidth-wrap.clientWidth;
         if(!modal || !modal.classList.contains('active') || paused || max<=0)return;
-        wrap.scrollLeft+=direction*1.1;
+        wrap.scrollLeft+=direction*0.55;
         if(wrap.scrollLeft>=max-1)direction=-1;
         else if(wrap.scrollLeft<=1)direction=1;
     },35);
