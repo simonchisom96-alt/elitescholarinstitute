@@ -43,7 +43,12 @@
         opacity:1!important;visibility:visible!important;pointer-events:auto!important;
         cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important
       }
-      #${BUTTON}:active{transform:none!important}
+      #${BUTTON}:active{filter:brightness(1.12)!important}
+      #${BUTTON} .esi-bell-icon{display:inline-block;transform-origin:50% 12%;will-change:transform}
+      #${BUTTON}.esi-bell-dragging{filter:brightness(1.16)!important;box-shadow:0 12px 30px rgba(0,0,0,.42),0 0 0 7px rgba(59,130,246,.26)!important}
+      #${BUTTON}.esi-bell-swing .esi-bell-icon{animation:esiBellSwingRelease .72s cubic-bezier(.2,.8,.2,1) both}
+      @keyframes esiBellSwingRelease{0%{transform:rotate(0)}12%{transform:rotate(24deg)}25%{transform:rotate(-19deg)}39%{transform:rotate(14deg)}53%{transform:rotate(-10deg)}68%{transform:rotate(6deg)}82%{transform:rotate(-3deg)}100%{transform:rotate(0)}}
+      @media(prefers-reduced-motion:reduce){#${BUTTON}.esi-bell-swing .esi-bell-icon{animation:none!important}}
       #${BADGE}{
         position:absolute!important;right:-5px!important;top:-5px!important;min-width:19px!important;height:19px!important;
         box-sizing:border-box!important;padding:0 4px!important;border:2px solid #fff!important;border-radius:20px!important;
@@ -107,7 +112,7 @@
     button.style.setProperty('top', '0px', 'important');
     button.style.setProperty('right', 'auto', 'important');
     button.style.setProperty('bottom', 'auto', 'important');
-    button.style.setProperty('transform', 'translate3d(0, calc(260px + env(safe-area-inset-top)), 0)', 'important');
+    place(Math.max(0, window.innerWidth - 62), 260, false);
     button.style.setProperty('cursor', 'grab', 'important');
     try {
       const saved = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null');
