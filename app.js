@@ -268,6 +268,47 @@
   let installShowCount = 0;
   let deferredInstall = null;
   let notifications = {};
+  let globalNotificationIds = null;
+  let globalNotificationAudio = null;
+  async function unlockGlobalNotificationAudio(){
+    try{
+      const AudioCtx=window.AudioContext||window.webkitAudioContext;
+      if(!AudioCtx)return;
+      if(!globalNotificationAudio)globalNotificationAudio=new AudioCtx();
+      if(globalNotificationAudio.state==='suspended')await globalNotificationAudio.resume();
+    }catch(error){console.warn('[ESI global bell audio unlock]',error);}
+  }
+  document.addEventListener('pointerdown',unlockGlobalNotificationAudio,{passive:true});
+  document.addEventListener('touchstart',unlockGlobalNotificationAudio,{passive:true});
+  document.addEventListener('keydown',unlockGlobalNotificationAudio);
+  async function playGlobalNotificationBell(){
+    try{
+      if(localStorage.getItem('notif_sound_on')==='0')return;
+      const AudioCtx=window.AudioContext||window.webkitAudioContext;
+      if(!AudioCtx)return;
+      if(!globalNotificationAudio)globalNotificationAudio=new AudioCtx();
+      if(globalNotificationAudio.state==='suspended')await globalNotificationAudio.resume();
+      const ctx=globalNotificationAudio;if(ctx.state!=='running')return;
+      const start=ctx.currentTime;
+      [[1046.5,0,0.42,0.16],[1568,0.018,0.34,0.075],[2093,0.035,0.25,0.035]].forEach(([frequency,offset,duration,volume])=>{
+        const oscillator=ctx.createOscillator(),gain=ctx.createGain();
+        oscillator.type='sine';oscillator.frequency.setValueAtTime(frequency,start+offset);
+        gain.gain.setValueAtTime(0.0001,start+offset);
+        gain.gain.exponentialRampToValueAtTime(volume,start+offset+0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001,start+offset+duration);
+        oscillator.connect(gain);gain.connect(ctx.destination);
+        oscillator.start(start+offset);oscillator.stop(start+offset+duration+0.02);
+      });
+    }catch(error){console.warn('[ESI global notification bell]',error);}
+  }
+  function detectGlobalIncomingNotifications(next){
+    const ids=Object.keys(next||{});
+    if(globalNotificationIds===null){globalNotificationIds=new Set(ids);return;}
+    const previous=globalNotificationIds;
+    globalNotificationIds=new Set(ids);
+    if(location.pathname.toLowerCase().endsWith('/notification.html'))return;
+    if(ids.some(id=>!previous.has(id)))void playGlobalNotificationBell();
+  }
 
   // Native Android: show an approval prompt only when the website manifest
   // reports at least one installed file whose Git blob hash has changed.
@@ -789,7 +830,9 @@
         }
         const feedRef=db.ref('notifications').orderByChild('timestamp').limitToLast(50);
         const onFeedValue=snap=>{
-          notifications=snap.val()||{};
+          const nextNotifications=snap.val()||{};
+          detectGlobalIncomingNotifications(nextNotifications);
+          notifications=nextNotifications;
           ensureBell();
           updateBell();
           window.dispatchEvent(new CustomEvent('esi:notifications-updated',{detail:notifications}));
