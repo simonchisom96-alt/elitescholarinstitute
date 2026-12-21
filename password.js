@@ -1244,7 +1244,7 @@ async function migrateLegacyPrivateResponses(){
   for(const [id,item] of Object.entries(records)){
    const legacy=item&&item.responses;
    if(!legacy||typeof legacy!=='object'||!Object.keys(legacy).length)continue;
-   await db.ref('notificationResponses/'+id).update(legacy);
+   for(const [responseId,response] of Object.entries(legacy))await db.ref('notificationResponses/'+id+'/'+responseId).set(response);
    await db.ref('notifications/'+id+'/responses').remove();
   }
  }catch(error){console.warn('[ESI legacy response migration]',error.code||error.message||error);toast('Some older responses still need a privacy migration. Keep admin access unlocked and retry.','orange');}
