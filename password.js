@@ -1631,7 +1631,7 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
     }catch(uiError){console.error('[ESI immediate message render]',uiError);}
     toast('Message sent ✓','blue');
     // Only admin-authored top-level broadcasts trigger phone push; member posts and replies do not.
-    if(authorIsAdmin && !payload.replyTo && typeof window.sendESIPush==='function'){
+    if(authorIsAdmin && typeof window.sendESIPush==='function'){
       const pushText=(payload.poll&&payload.poll.question)||(payload.quiz&&payload.quiz.question)||payload.text||'A new announcement has been posted.';
       const pushTitle=payload.type==='poll'?'New ESI poll':payload.type==='quiz'?'New ESI quiz':payload.type==='image'?'New ESI image':'Elite Scholar Institute';
       void window.sendESIPush({title:pushTitle,message:String(pushText).slice(0,4000),imageUrl:pushImageUrl||'',url:'/notification.html',deliveryId:'esi-'+savedId})
