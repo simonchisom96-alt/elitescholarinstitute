@@ -1,16 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<style id="esi-notification-page-no-bell">
-/* Lightweight page-only protection. The notification page has no bell control. */
-#esiFloatingNotificationBell,#notifBellBtn,#notifBell,#notificationBell,#esi-notification-bell-v3,#esi-notification-bell-v3-badge,#esi-notification-bell-v2,
-.esi-notification-btn,.notification-bell,.floating-notification-bell,
-[data-notification-bell],[aria-label="Notifications"],[title="Notifications"]{
-  display:none!important;
-  visibility:hidden!important;
-  pointer-events:none!important;
-}
-</style>
 <script id="esi-theme-prepaint">try{var esiSavedTheme=localStorage.getItem('esi_global_theme_v1');if(esiSavedTheme==='light'||esiSavedTheme==='dark')document.documentElement.setAttribute('data-theme',esiSavedTheme);}catch(_){}</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -30,7 +20,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <!-- Every key + the admin email live here, and ONLY here. Must load before password.js. -->
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=36.2513-original-bell" defer></script>
+<script src="./app.js?v=36.2518-notification-bell-exemption" defer></script>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent}
