@@ -70,7 +70,8 @@ test('team room startup retains capacity and atomic start guards', () => {
 });
 test('new NGL helper is included in update and offline manifests', () => {
   const manifest = JSON.parse(read('app-update-manifest.json'));
-  assert.ok(manifest.files.includes('esi-ngl-redirect.js'));
+  const listedFiles = Array.isArray(manifest.files) ? manifest.files : Object.values(manifest.files || {});
+  assert.ok(listedFiles.includes('esi-ngl-redirect.js'));
   assert.match(read('sw.js'), /'\/esi-ngl-redirect\.js'/);
 });
 
