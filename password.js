@@ -829,6 +829,7 @@ function renderCard(it){
   const unread = !readIds.has(it.id);
   const isSaved = savedIds.has(it.id);
   const canSeeMemberActivity = true;
+  const canViewResponses = isCurrentEsiAdmin() || (!!it.uid && myUid() === it.uid);
   const canWriteCommunity = communityOpen || isAdmin || isCurrentEsiAdmin();
   const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
   const postData=effectivePostData(it);
@@ -860,7 +861,7 @@ function renderCard(it){
           <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
         </div>`;
       }).join('') +
-      `<div class="poll-total">${total} vote${total===1?'':'s'} total${hasVoted?' · You voted':''}${(total>0 && canSeeMemberActivity)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
+      `<div class="poll-total">${total} vote${total===1?'':'s'} total${hasVoted?' · You voted':''}${(total>0 && canViewResponses)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
   } else if(it.type==='quiz' && postData.quiz){
     const quizVotes = postData.quiz.votes || {};
     const quizRevision=Number(postData.quiz.revision)||0;
@@ -888,7 +889,7 @@ function renderCard(it){
         </div>`;
       }).join('') +
       (hasAnswered ? `<div class="quiz-explanation"><strong>Explanation:</strong> ${esc(postData.quiz.explanation)}</div>` : '') +
-      ((quizVoterEntries.length && canSeeMemberActivity) ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View responses</span></div>` : '');
+      ((quizVoterEntries.length && canViewResponses) ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View responses</span></div>` : '');
   }
 
   // Reactions & admin tooltips
@@ -927,7 +928,7 @@ function renderCard(it){
 
   // WhatsApp-style responses
   const responses = it.responses || {};
-  const responseIds = Object.keys(responses);
+  const responseIds = canViewResponses ? Object.keys(responses) : [];
   const responseListHtml = responseIds.map(rId => {
     const r = responses[rId];
     return `<div class="response-item">
@@ -938,7 +939,7 @@ function renderCard(it){
   }).join('');
 
   const responsesSectionHtml = `<div class="responses-section">
-    <div class="response-list">${responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>'}</div>
+    <div class="response-list">${canViewResponses ? (responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>') : '<div style="font-size:10px;color:var(--muted2)">Responses are visible only to the message author and admin.</div>'}</div>
     <div class="response-reply-bar">
       <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canWriteCommunity?'Type a response...':'Group is locked'}" ${canWriteCommunity?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
       <button class="response-send-btn" ${canWriteCommunity?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
@@ -1129,6 +1130,10 @@ async function answerQuiz(notifId,optIdx){
 function openVoteViewer(itemId, kind){
   const it = cache[itemId];
   if(!it) return;
+  if(!isCurrentEsiAdmin() && (!it.uid || myUid() !== it.uid)){
+    toast('Only the message author and admin can view responses.','orange');
+    return;
+  }
   const effective=effectivePostData(it);const data=kind==='poll'?effective.poll:effective.quiz;
   if(!data) return;
   const votesRaw = data.votes || {};
