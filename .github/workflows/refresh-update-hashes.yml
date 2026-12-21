@@ -30,9 +30,12 @@ jobs:
           const crypto = require('crypto');
           const manifestPath = 'app-update-manifest.json';
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-          if (!Array.isArray(manifest.files)) throw new Error('Update manifest files list is missing');
+          const listedFiles = Array.isArray(manifest.files)
+            ? manifest.files
+            : Object.values(manifest.files || {});
+          if (!listedFiles.length) throw new Error('Update manifest files list is missing');
           const hashes = {};
-          for (const rawPath of manifest.files) {
+          for (const rawPath of listedFiles) {
             const path = String(rawPath || '').replace(/^\/+/, '');
             if (!path || path === manifestPath || path.includes('..') || path.includes('?') || path.includes('#')) continue;
             if (!fs.existsSync(path) || !fs.statSync(path).isFile()) {
