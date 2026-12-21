@@ -854,6 +854,7 @@ function renderCard(it){
   const canSeeMemberActivity = true;
   const canViewResponses = it.type==='quiz' ? (isCurrentEsiAdmin() || (!!it.uid && myUid() === it.uid)) : true;
   const canWriteCommunity = communityOpen || isAdmin || isCurrentEsiAdmin();
+  const canRespond = !!firebase.auth().currentUser && (it.type!=='quiz' || canWriteCommunity);
   const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
   const postData=effectivePostData(it);
   const messageText=postData.text;
@@ -912,7 +913,7 @@ function renderCard(it){
         </div>`;
       }).join('') +
       (hasAnswered ? `<div class="quiz-explanation"><strong>Explanation:</strong> ${esc(postData.quiz.explanation)}</div>` : '') +
-      ((quizVoterEntries.length && canViewResponses) ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View responses</span></div>` : '');
+      (quizVoterEntries.length ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View votes</span></div>` : '');
   }
 
   // Reactions & admin tooltips
@@ -957,15 +958,15 @@ function renderCard(it){
     return `<div class="response-item">
       <div class="response-author">${esc(r.authorName)}${r.deviceId===deviceId?' (you)':''} ${r.replyTo ? '↩ replied to '+esc(r.replyTo) : ''}</div>
       <div class="response-text">${esc(r.text)}</div>
-      ${canWriteCommunity?`<button class="tool-btn" style="margin-top:4px" onclick="replyToResponse('${it.id}','${esc(r.authorName)}')">💬 Reply to this</button>`:''}
+      ${canRespond?`<button class="tool-btn" style="margin-top:4px" onclick="replyToResponse('${it.id}','${esc(r.authorName)}')">💬 Reply to this</button>`:''}
     </div>`;
   }).join('');
 
   const responsesSectionHtml = `<div class="responses-section">
     <div class="response-list">${canViewResponses ? (responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>') : '<div style="font-size:10px;color:var(--muted2)">Responses are visible only to the message author and admin.</div>'}</div>
     <div class="response-reply-bar">
-      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canWriteCommunity?'Type a response...':'Group is locked'}" ${canWriteCommunity?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
-      <button class="response-send-btn" ${canWriteCommunity?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
+      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canRespond?'Type a response...':'Sign in to respond'}" ${canRespond?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
+      <button class="response-send-btn" ${canRespond?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
     </div>
   </div>`;
 
@@ -1153,10 +1154,7 @@ async function answerQuiz(notifId,optIdx){
 function openVoteViewer(itemId, kind){
   const it = cache[itemId];
   if(!it) return;
-  if(!isCurrentEsiAdmin() && (!it.uid || myUid() !== it.uid)){
-    toast('Only the message author and admin can view responses.','orange');
-    return;
-  }
+  
   const effective=effectivePostData(it);const data=kind==='poll'?effective.poll:effective.quiz;
   if(!data) return;
   const votesRaw = data.votes || {};
@@ -1209,14 +1207,16 @@ async function toggleReaction(notifId, emoji){
 }
 
 async function sendResponse(notifId){
-  if(!communityWriteAllowed())return;
+  const item=cache[String(notifId)];
+  if(!firebase.auth().currentUser){toast('Sign in to send a response.','orange');return;}
+  if(item&&item.type==='quiz'&&!communityWriteAllowed())return;
   const inputEl=$(`respInput-${notifId}`);if(!inputEl)return;
   const text=inputEl.value.trim();if(!text)return;
   const sendBtn=inputEl.parentElement&&inputEl.parentElement.querySelector('.response-send-btn');
   if(sendBtn){if(sendBtn.disabled)return;sendBtn.disabled=true;sendBtn.textContent='Sending…';}
   try{
     const uid=await getUid();if(!uid)return;
-    const item=cache[String(notifId)];if(!item)throw new Error('Message not found');
+    if(!item)throw new Error('Message not found');
     const path=item.type==='quiz'?'quizResponses/'+notifId:'notifications/'+notifId+'/responses';
     const ref=db.ref(path).push();
     await ref.set({authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})});

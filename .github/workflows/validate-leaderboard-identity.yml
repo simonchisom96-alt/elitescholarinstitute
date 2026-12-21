@@ -9,6 +9,7 @@ on:
       - 'multiplayer-core.js'
       - 'quiz1.html'
       - 'quiz.html'
+      - 'index.html'
       - 'tests/leaderboard-identity.test.js'
       - '.github/workflows/validate-leaderboard-identity.yml'
 

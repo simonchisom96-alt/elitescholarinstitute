@@ -40,3 +40,27 @@ test('Single Player and Multiplayer use the same central permanent username', ()
   assert.match(soloHtml, /maxlength="20"/);
   assert.match(mpHtml, /maxlength="20"/);
 });
+
+
+test('Continue without signing in switches remembered ESI accounts to anonymous sessions', () => {
+  const account = read('esi-account.js');
+  assert.match(account, /async function continueAsGuest\(\)/);
+  assert.match(account, /auth\.signOut\(\)/);
+  assert.match(account, /auth\.signInAnonymously\(\)/);
+  assert.match(account, /window\.ESIAccount = \{[^}]*continueAsGuest/);
+  assert.match(account, /projectId: 'leadersboard-7dacc'/);
+  assert.match(account, /\.esi-continue'\)\.addEventListener\('click', \(\) => \{\s*void continueAsGuest\(\);/);
+});
+
+test('Multiplayer saves its first username through the shared permanent username authority', () => {
+  const multiplayer = read('multiplayer-core.js');
+  const start = multiplayer.indexOf('async function confirmMPName(){');
+  const end = multiplayer.indexOf('\nlet tournamentLifecycleInterval', start);
+  assert.ok(start >= 0 && end > start);
+  const fn = multiplayer.slice(start, end);
+  assert.match(fn, /ESIAccount\.setPermanentUsername\(cleaned\)/);
+  assert.doesNotMatch(fn, /mdb\.ref\('mp_usernames/);
+  assert.match(multiplayer, /ME=\{uid,username:'Anonymous',isAnonymous:true/);
+  assert.match(multiplayer, /Guest match — this result was not saved to an account/);
+  assert.match(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)/);
+});

@@ -81,3 +81,29 @@ test('multiple initial response snapshots coalesce into one feed render', () => 
   frames[0]();
   assert.equal(renders,1);
 });
+
+
+test('Normal notification text responses are public and writable by every authenticated visitor', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'password.js'), 'utf8');
+  const rules = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'database.rules.json'), 'utf8'));
+  const responseRule = rules.rules.notifications['$notifId'].responses['$respId'];
+  assert.match(responseRule['.write'], /auth != null/);
+  assert.match(responseRule['.write'], /type'\)\.val\(\) !== 'quiz'/);
+  assert.doesNotMatch(responseRule['.write'], /communityOpen|ADMIN_EMAIL|admin@/);
+  assert.match(source, /const canRespond = !!firebase\.auth\(\)\.currentUser/);
+  assert.match(source, /async function sendResponse\(notifId\)\{\s*const item=cache\[String\(notifId\)\];/);
+  assert.match(source, /const canViewResponses = it\.type==='quiz' \?/);
+  assert.match(rules.rules.notifications['.read'], /auth != null/);
+  const voteViewer = source.slice(source.indexOf('function openVoteViewer'), source.indexOf('function closeVoteViewer'));
+  assert.doesNotMatch(voteViewer, /Only the message author and admin can view responses/);
+});
+
+test('Quiz text responses remain private while votes stay readable to signed-in members', () => {
+  const rules = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'database.rules.json'), 'utf8'));
+  assert.match(rules.rules.quizResponses['$notifId']['.read'], /auth != null/);
+  assert.match(rules.rules.quizResponses['$notifId']['.read'], /admin@elitescholarinstitute\.app/);
+  assert.match(rules.rules.quizResponses['$notifId']['.read'], /auth\.uid/);
+  assert.match(rules.rules.notifications['.read'], /auth != null/);
+  const source = fs.readFileSync(path.join(process.cwd(), 'password.js'), 'utf8');
+  assert.match(source, /View votes/);
+});

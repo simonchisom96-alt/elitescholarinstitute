@@ -3357,58 +3357,40 @@ async function confirmMPName(){
     let err=$('mpNameErr');
     let cleaned=raw.replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
     $('mpNameInput').value=cleaned;
-    if(cleaned.length<3){err.style.display='block';err.textContent='Username must be at least 3 characters.';return;}
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)){err.style.display='block';err.textContent='Use 3–20 letters, numbers or underscores.';return;}
     if(!mauth.currentUser || mauth.currentUser.isAnonymous){
         err.style.display='block';
-        err.textContent='Sign in with Google first so this Arena identity is permanently linked to your ESI account.';
+        err.textContent='Sign in with your ESI account first so this username is permanent.';
         if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
         return;
     }
-    let lower=cleaned.toLowerCase();
-    err.style.display='block';err.textContent='Checking availability…';
+    err.style.display='block';err.textContent='Checking permanent username…';
     try{
-        // Atomic global reservation prevents simultaneous duplicate claims.
-        const reservation=await mdb.ref('mp_usernames/'+lower).transaction(current=>{
-            if(current && current!==MY_UID) return;
-            return MY_UID;
-        }, undefined, false);
-        if(!reservation.committed){
-            err.textContent='That username is already taken. Try another.';return;
+        if(!window.ESIAccount || typeof window.ESIAccount.setPermanentUsername!=='function'){
+            throw new Error('ESI account service is still loading. Please try again.');
         }
-        let newProfile={
-            ...(ME||{}),
-            username:cleaned, usernameLower:lower, uid:MY_UID,
-            createdAt:(ME&&ME.createdAt)||firebase.database.ServerValue.TIMESTAMP,
-            elo:Number(ME&&ME.elo)||0, wins:Number(ME&&ME.wins)||0,
-            losses:Number(ME&&ME.losses)||0, draws:Number(ME&&ME.draws)||0,
-            totalMatches:Number(ME&&ME.totalMatches)||0,
-            bestStreak:Number(ME&&ME.bestStreak)||0,
-            xp:Number(ME&&ME.xp)||0, level:Number(ME&&ME.level)||1,
-            coins:Number(ME&&ME.coins)||0,
-            avatarEmoji:(ME&&ME.avatarEmoji)||AVATAR_POOL[Math.floor(Math.random()*AVATAR_POOL.length)],
-            achievements:(ME&&ME.achievements)||{}, favoriteSubject:(ME&&ME.favoriteSubject)||null
+        // This is the single username authority used by Single Player and Multiplayer.
+        // It atomically reserves mp_usernames/{name} and writes mp_users/{uid}.
+        await window.ESIAccount.setPermanentUsername(cleaned);
+        const snap=await mdb.ref('mp_users/'+MY_UID).get();
+        const saved=snap.val()||{};
+        const newProfile={
+            elo:0,wins:0,losses:0,draws:0,totalMatches:0,bestStreak:0,
+            xp:0,level:1,coins:0,avatarEmoji:AVATAR_POOL[Math.floor(Math.random()*AVATAR_POOL.length)],
+            achievements:{},favoriteSubject:null,...saved,
+            uid:MY_UID,username:cleaned,usernameLower:cleaned.toLowerCase()
         };
-        let updates={};
-        updates['mp_usernames/'+lower]=MY_UID;
-        updates['mp_users/'+MY_UID]=newProfile;
-        try{
-            await mdb.ref().update(updates);
-        }catch(writeError){
-            // Do not leave a stranded name reservation if profile creation fails.
-            await mdb.ref('mp_usernames/'+lower).transaction(current=>current===MY_UID?null:undefined, undefined, false).catch(()=>{});
-            throw writeError;
-        }
-        if(ME && ME.usernameLower && ME.usernameLower!==lower){
-            await mdb.ref('mp_usernames/'+ME.usernameLower).transaction(current=>current===MY_UID?null:undefined,undefined,false);
-        }
-        ME=newProfile;ME.uid=MY_UID;
+        await mdb.ref('mp_users/'+MY_UID).update(newProfile);
+        ME=newProfile;
+        cacheMPProfile();
         $('nameModal').classList.remove('active');
         err.style.display='none';
-        toast('Welcome to the Arena, '+cleaned+'!');
+        toast('Your permanent ESI username is now '+cleaned+'.');
         onProfileReady();
     }catch(e){
-        err.textContent='Connection issue — please try again.';
-        console.warn(e);
+        err.style.display='block';
+        err.textContent=e&&e.message?e.message:'Could not save your permanent username. Please try again.';
+        console.warn('[Multiplayer username]',e);
     }
 }
 
@@ -8373,6 +8355,11 @@ async function requestBotRematch(){
 // ============================================================================================
 let mpHistoryCache=null;
 async function openHistoryScreen(){
+    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
+        mpHistoryCache=[];
+        renderMPHistory();
+        return;
+    }
     ['mp_spak','mp_speed','mp_free'].forEach(m=>{ let h=$('h_'+m); if(h) h.innerHTML='<div class="empty-hint">Loading…</div>'; });
     try{
         let snap=await mdb.ref('mp_match_history/'+MY_UID).limitToLast(150).get();

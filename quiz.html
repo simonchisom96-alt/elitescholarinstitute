@@ -1611,8 +1611,8 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
     <!-- ===================== USERNAME MODAL ===================== -->
     <div id="nameModal" class="modal-overlay" style="z-index:8000">
         <div class="modal-box">
-            <h2>CHOOSE YOUR ARENA NAME 🎮</h2>
-            <p class="subtext">This is your permanent ESI username, shared by Single Player and Multiplayer. Anonymous players do not need one.</p>
+            <h2>ENTER YOUR PERMANENT USERNAME 🎮</h2>
+            <p class="subtext">This one username is shared by Single Player and Multiplayer. Anonymous sessions skip this prompt and appear as Anonymous.</p>
             <label>Your Permanent ESI Username</label>
             <input id="mpNameInput" maxlength="20" placeholder="3–20 letters, numbers or underscores" oninput="this.value=this.value.replace(/[^A-Za-z0-9_]/g,'').slice(0,20)">
             <div id="mpNameErr" style="font-size:9px;color:var(--error);margin-top:4px;display:none"></div>
@@ -1885,8 +1885,8 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
 
             
 <script src="./esi-question-validator.js?v=20261201-math-parallel-audit-2"></script>
-<script src="./esi-account.js?v=20261221-shared-username-2"></script>
-<script src="multiplayer.js?v=20261221-shared-username-leaderboard-guard"></script>
+<script src="./esi-account.js?v=20261221-guest-route-permanent-username-3"></script>
+<script src="multiplayer.js?v=20261221-guest-identity-sync-3"></script>
 
 </body>
 </html>

@@ -6,6 +6,7 @@ on:
     paths:
       - 'password.js'
       - 'notification.html'
+      - 'database.rules.json'
       - 'tests/notification-response-listener.test.js'
       - '.github/workflows/validate-notification-feed.yml'
 

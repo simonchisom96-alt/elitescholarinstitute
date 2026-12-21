@@ -350,9 +350,7 @@
       if (document.visibilityState === 'visible') checkEmailVerificationAutomatically();
     });
     root.querySelector('.esi-continue').addEventListener('click', () => {
-      dismissedThisPage = true;
-      root.hidden = true;
-      lockPageScroll(false);
+      void continueAsGuest();
     });
     root.querySelectorAll('.esi-eye').forEach(button => button.addEventListener('click', () => {
       const field = root.querySelector('#' + button.dataset.eye);
@@ -1725,6 +1723,69 @@
     }
   }
 
+  // Explicit guest choice must replace any remembered Google session.
+  // Merely hiding the gate would leave a previously signed-in Firebase UID active.
+  async function continueAsGuest() {
+    const root = document.getElementById('esiGoogleAccount');
+    const button = root && root.querySelector('.esi-continue');
+    if (button) { button.disabled = true; button.textContent = 'Starting anonymous session…'; }
+    try {
+      await ensureFirebaseSDK();
+      const soloConfig = {
+        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
+        authDomain: 'leadersboard-7dacc.firebaseapp.com',
+        databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
+        projectId: 'leadersboard-7dacc',
+        storageBucket: 'leadersboard-7dacc.firebasestorage.app',
+        messagingSenderId: '855741214857',
+        appId: '1:855741214857:web:d943c7c24d78ec581d5658'
+      };
+      // Create the same named Solo auth app used by Single Player so a saved
+      // Google session in that separate Firebase project cannot leak into guest mode.
+      let soloApp = firebase.apps.find(app => app.name === 'esiLeaderboardAccount');
+      if (!soloApp) soloApp = firebase.initializeApp(soloConfig, 'esiLeaderboardAccount');
+      const projectIds = new Set([CENTRAL_CONFIG.projectId, 'leadersboard-7dacc']);
+      const apps = firebase.apps.filter(app => app.options && projectIds.has(app.options.projectId));
+      if (!apps.some(app => app.name === soloApp.name)) apps.push(soloApp);
+      const centralAuth = getCentralAuth();
+      if (centralAuth && !apps.some(app => app.name === centralAuth.app.name)) apps.push(centralAuth.app);
+      const auths = [...new Set(apps.map(app => app.auth()))];
+
+      // Sign out every ESI identity app first, but do not delete any account data.
+      for (const auth of auths) {
+        if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
+      }
+      // Establish temporary anonymous sessions for both the central Multiplayer
+      // project and the separate Single Player leaderboard project.
+      for (const auth of auths) {
+        if (!auth.currentUser) await auth.signInAnonymously();
+        if (auth.currentUser && !auth.currentUser.isAnonymous) {
+          throw new Error('The previous signed-in session is still active. Please try again.');
+        }
+      }
+      const confirmedCentral = getCentralAuth();
+      if (!confirmedCentral.currentUser) await confirmedCentral.signInAnonymously();
+      if (!confirmedCentral.currentUser || !confirmedCentral.currentUser.isAnonymous ||
+          !soloApp.auth().currentUser || !soloApp.auth().currentUser.isAnonymous) {
+        throw new Error('Could not establish anonymous ESI sessions.');
+      }
+
+      dismissedThisPage = true;
+      if (root) root.hidden = true;
+      lockPageScroll(false);
+      setStatus('You are continuing as Anonymous. No permanent username, leaderboard entry, or account history will be created.');
+      return true;
+    } catch (error) {
+      console.error('[ESI Account] anonymous continuation failed:', error);
+      if (root) root.hidden = false;
+      lockPageScroll(true);
+      setStatus((error && error.message) || 'Could not start anonymous mode. Please check your connection and try again.');
+      return false;
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'Continue without signing in'; }
+    }
+  }
+
   async function signOut() {
     try {
       await waitForAuth();
@@ -2097,7 +2158,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, continueAsGuest, getAuth: () => readyAuth, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
