@@ -673,6 +673,69 @@
     return app.auth();
   }
 
+  // One permanent username is shared by Single Player and Multiplayer.
+  // The central ESI account database is authoritative; the Single Player
+  // leaderboard keeps its own UID-scoped reservation as a compatibility index.
+  async function getPermanentUsername() {
+    const auth = getCentralAuth();
+    if (!auth) return '';
+    const user = await waitForAuthReady(auth);
+    if (!user || user.isAnonymous) return '';
+    const snap = await auth.app.database().ref('mp_users/' + user.uid + '/username').get();
+    return String(snap.val() || '').trim();
+  }
+
+  async function setPermanentUsername(value) {
+    const cleaned = String(value || '').trim();
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)) {
+      throw new Error('Use 3–20 letters, numbers or underscores for your permanent username.');
+    }
+    const auth = getCentralAuth();
+    if (!auth) throw new Error('The ESI account service is unavailable.');
+    const user = await waitForAuthReady(auth);
+    if (!user || user.isAnonymous) throw new Error('Sign in to your ESI Google account first.');
+    const uid = user.uid;
+    const lower = cleaned.toLowerCase();
+    const db = auth.app.database();
+    const profileRef = db.ref('mp_users/' + uid);
+    const before = await profileRef.get();
+    const existing = before.val() || {};
+    const existingName = String(existing.username || '').trim();
+    if (existingName && existingName.toLowerCase() !== lower) {
+      throw new Error('Your permanent ESI username is already ' + existingName + '. Use that same username in Single Player.');
+    }
+
+    const nameRef = db.ref('mp_usernames/' + lower);
+    let newlyReserved = false;
+    const reservation = await nameRef.transaction(current => {
+      if (current && current !== uid) return;
+      if (!current) newlyReserved = true;
+      return uid;
+    }, undefined, false);
+    if (!reservation.committed) throw new Error('That permanent username is already taken.');
+
+    try {
+      const profile = await profileRef.transaction(current => {
+        const next = current || {};
+        const saved = String(next.username || '').trim();
+        if (saved && saved.toLowerCase() !== lower) return;
+        return {
+          elo: 0, wins: 0, losses: 0, draws: 0, totalMatches: 0,
+          bestStreak: 0, xp: 0, level: 1, coins: 0, avatarEmoji: '🎓',
+          achievements: {}, favoriteSubject: null, createdAt: Date.now(),
+          ...next, uid, username: cleaned, usernameLower: lower
+        };
+      }, undefined, false);
+      if (!profile.committed) throw new Error('Your ESI username changed on another device. Refresh and use the saved username.');
+    } catch (error) {
+      if (newlyReserved) {
+        await nameRef.transaction(current => current === uid ? null : undefined, undefined, false).catch(() => {});
+      }
+      throw error;
+    }
+    return cleaned;
+  }
+
   function mergeSavedValue(localValue, cloudValue) {
     if (Array.isArray(localValue) && Array.isArray(cloudValue)) {
       const seen = new Set();
@@ -2023,7 +2086,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, getAuth: () => readyAuth, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
