@@ -648,15 +648,40 @@
   }
 
   function isESINotificationPage(){
-    const path=String(location.pathname||'').toLowerCase();
+    const path=String(location.pathname||'').toLowerCase().replace(/\\/+$/,'');
     return path==='notification.html' || path.endsWith('/notification.html');
   }
-  function ensureBell(){
-    if(isESINotificationPage()){
-      document.getElementById('notifBellBtn')?.remove();
-      document.getElementById('esiFloatingNotificationBell')?.remove();
-      return null;
+  // The notification screen is the destination, not a place to show its own bell.
+  // Remove only known bell controls; never blanket-hide notification-page elements.
+  function excludeNotificationPageBell(){
+    if(!isESINotificationPage())return false;
+    const bellSelector=[
+      '#notifBellBtn',
+      '#esiFloatingNotificationBell',
+      '#esi-notification-bell-v2',
+      '#esi-notification-bell-v3',
+      '#esi-notification-bell-v3-badge',
+      '#notificationBell',
+      '#notifBell',
+      '.esi-notification-btn',
+      '.notification-bell',
+      '.floating-notification-bell',
+      '[data-notification-bell]'
+    ].join(',');
+    const removeExisting=()=>{
+      document.querySelectorAll(bellSelector).forEach(node=>node.remove());
+    };
+    removeExisting();
+    if(!window.__esiNotificationPageBellGuard && document.documentElement){
+      window.__esiNotificationPageBellGuard=new MutationObserver(records=>{
+        if(records.some(record=>record.addedNodes&&record.addedNodes.length))removeExisting();
+      });
+      window.__esiNotificationPageBellGuard.observe(document.documentElement,{childList:true,subtree:true});
     }
+    return true;
+  }
+  function ensureBell(){
+    if(excludeNotificationPageBell())return null;
     let style=document.getElementById('esiOriginalBellCSS');
     if(!style){
       style=document.createElement('style');
@@ -716,11 +741,7 @@
   }
 
   function setupFloatingNotificationBell(){
-    if(isESINotificationPage()){
-      document.getElementById('notifBellBtn')?.remove();
-      document.getElementById('esiFloatingNotificationBell')?.remove();
-      return;
-    }
+    if(excludeNotificationPageBell())return;
     ensureBell();
     if(!window.__notifBellBtnObserver){
       window.__notifBellBtnObserver=new MutationObserver(()=>{
