@@ -38,7 +38,7 @@
         color:#fff!important;font:normal 23px/1 system-ui,sans-serif!important;
         box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 4px rgba(29,105,255,.2)!important;
         opacity:1!important;visibility:visible!important;pointer-events:auto!important;
-        cursor:pointer!important;touch-action:manipulation!important;-webkit-tap-highlight-color:transparent!important
+        cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important
       }
       #${BUTTON}:active{transform:scale(.93)!important}
       #${BADGE}{
@@ -69,6 +69,76 @@
     badge.classList.toggle('show', unread > 0);
     const button = document.getElementById(BUTTON);
     if (button) button.setAttribute('aria-label', unread ? 'Notifications, ' + unread + ' unread' : 'Notifications');
+  }
+
+  function installDrag(button) {
+    if (!button || button.dataset.esiDragReady === '1') return;
+    button.dataset.esiDragReady = '1';
+    let active = false, moved = false, startX = 0, startY = 0, originX = 0, originY = 0;
+    let suppressClick = false;
+    const STORAGE_KEY = 'esi_notification_bell_position_v1';
+    const bounds = () => {
+      const r = button.getBoundingClientRect();
+      return { w: r.width || 50, h: r.height || 50,
+        maxX: Math.max(0, window.innerWidth - (r.width || 50)),
+        maxY: Math.max(0, window.innerHeight - (r.height || 50)) };
+    };
+    const apply = (x, y, save) => {
+      const box = bounds();
+      const left = Math.max(0, Math.min(box.maxX, x));
+      const top = Math.max(0, Math.min(box.maxY, y));
+      button.style.setProperty('left', left + 'px', 'important');
+      button.style.setProperty('top', top + 'px', 'important');
+      button.style.setProperty('right', 'auto', 'important');
+      button.style.setProperty('bottom', 'auto', 'important');
+      if (save) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({x:left,y:top})); } catch (_) {}
+      }
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) apply(saved.x, saved.y, false);
+    } catch (_) {}
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== undefined && event.button !== 0) return;
+      if (event.target && event.target.closest && event.target.closest('a')) return;
+      active = true; moved = false; suppressClick = false;
+      startX = event.clientX; startY = event.clientY;
+      const rect = button.getBoundingClientRect();
+      originX = rect.left; originY = rect.top;
+      button.style.cursor = 'grabbing';
+      try { button.setPointerCapture(event.pointerId); } catch (_) {}
+    });
+    button.addEventListener('pointermove', event => {
+      if (!active) return;
+      const dx = event.clientX - startX, dy = event.clientY - startY;
+      if (!moved && Math.hypot(dx,dy) < 7) return;
+      moved = true;
+      apply(originX + dx, originY + dy, false);
+      event.preventDefault();
+    });
+    const finish = event => {
+      if (!active) return;
+      active = false;
+      button.style.cursor = 'grab';
+      if (moved) {
+        const rect = button.getBoundingClientRect();
+        apply(rect.left, rect.top, true);
+        suppressClick = true;
+        event.preventDefault();
+        setTimeout(() => { suppressClick = false; }, 350);
+      }
+    };
+    button.addEventListener('pointerup', finish);
+    button.addEventListener('pointercancel', finish);
+    button.addEventListener('click', event => {
+      if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }, true);
+    window.addEventListener('resize', () => {
+      const rect = button.getBoundingClientRect();
+      if (button.style.left) apply(rect.left, rect.top, true);
+    }, {passive:true});
+    button.title = 'Hold and drag to move this notification bell';
   }
 
   function mount() {
