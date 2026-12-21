@@ -1865,7 +1865,7 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     sessionStorage.setItem('notif_is_admin','true');
     if(onSuccessClose)onSuccessClose();
     toast('Admin access granted ✓', 'blue');
-    void migrateLegacyPrivateResponses();
+
     updateAdminUI();
     renderFeed();
   }catch(err){
@@ -2087,7 +2087,7 @@ async function init(){
   window.__esiAdminUnlockedThisPage=isAdmin;
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
   notificationSoundStyle=localStorage.getItem('notif_sound_style')||'grand-bell';
-  if(isCurrentEsiAdmin())void migrateLegacyPrivateResponses();
+
   void refreshPhoneNotificationSetting();
   updateAdminUI();
   setupObserver();
