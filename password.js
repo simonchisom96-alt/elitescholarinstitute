@@ -100,6 +100,9 @@ function isCurrentEsiAdmin(){
   return !!(user && email===String(ADMIN_EMAIL||'').trim().toLowerCase() &&
     unlocked && window.__esiAdminUnlockedThisPage===true);
 }
+// Admin mode is session-only: a full page reload requires the password again.
+try{sessionStorage.removeItem('notif_is_admin');}catch(_){}
+window.__esiAdminUnlockedThisPage=false;
 let readIds = new Set();
 const responseCache=Object.create(null),responseListeners=new Map();
 let responseRenderQueued=false;
@@ -1858,6 +1861,9 @@ async function attemptAdminSignIn(pw, onSuccessClose){
   try{
     await authPersistenceReady;
     await auth.signInWithEmailAndPassword(ADMIN_EMAIL,pw);
+    const adminUser=auth.currentUser;
+    if(!adminUser)throw new Error('Admin authentication is not ready.');
+    await db.ref('notificationSettings/adminSessions/'+adminUser.uid).set(true);
     window.__esiAdminUnlockedThisPage=true;
     isAdmin=true;
     sessionStorage.setItem('notif_is_admin','true');
@@ -1877,15 +1883,18 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     }
   }
 }
-async function adminLogout(){
-  // Lock the administrator interface without replacing the Firebase UID.
-  // Keeping the same authenticated identity preserves ownership of posts the
-  // administrator created, so their Edit/Delete controls remain available.
+async async function adminLogout(){
+  // Lock admin mode without signing out of Firebase, preserving the post-owner UID.
+  const user=auth.currentUser;
   window.__esiAdminUnlockedThisPage=false;
   isAdmin=false;
   sessionStorage.removeItem('notif_is_admin');
   updateAdminUI();
   renderFeed();
+  if(user&&String(user.email||'').trim().toLowerCase()===String(ADMIN_EMAIL||'').trim().toLowerCase()){
+    try{await db.ref('notificationSettings/adminSessions/'+user.uid).remove();}
+    catch(error){console.warn('[ESI admin lock] Could not clear Firebase admin session:',error);}
+  }
   toast('Admin controls locked. Your own messages remain editable and deletable.','blue');
 }
 // Firebase Auth sessions persist across reloads on their own. If this device
@@ -1896,10 +1905,14 @@ auth.onAuthStateChanged(user=>{
   // Keep the authenticated owner UID, but restore elevated UI controls only
   // when this browser session explicitly unlocked them.
   const adminIdentity=!!(user&&String(user.email||'').trim().toLowerCase()===String(ADMIN_EMAIL||'').trim().toLowerCase());
-  const adminUnlocked=adminIdentity&&sessionStorage.getItem('notif_is_admin')==='true';
+  // A reload never restores admin mode. The password must be entered again.
+  const adminUnlocked=adminIdentity&&sessionStorage.getItem('notif_is_admin')==='true'&&window.__esiAdminUnlockedThisPage===true;
   window.__esiAdminUnlockedThisPage=adminUnlocked;
   if(adminUnlocked!==isAdmin){isAdmin=adminUnlocked;updateAdminUI();renderFeed();}
-  if(!adminIdentity)sessionStorage.removeItem('notif_is_admin');
+  if(!adminUnlocked){
+    sessionStorage.removeItem('notif_is_admin');
+    if(adminIdentity)db.ref('notificationSettings/adminSessions/'+user.uid).remove().catch(error=>console.warn('[ESI admin lock] Could not clear stale Firebase admin session:',error));
+  }
 });
 function updateAdminUI(){
   refreshSettingsAdminSection();
