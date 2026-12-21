@@ -46,9 +46,9 @@ test('notification response listener defers feed rendering after receiving a val
   const end = source.indexOf('\nfunction toggleSavePost(id){', start);
   const listenerSource = source.slice(start, end);
   assert.doesNotMatch(source, /ensurePrivateResponseListener|privateResponseCache/);
-  assert.match(listenerSource, /responseListeners\.set\\(id,\\{ref,callback\\}\\);[\\s\\S]*?ref\.on\\('value',callback/);
-  assert.match(listenerSource, /const queueRender=\(\)=>/);
-  assert.match(listenerSource, /requestAnimationFrame\(\(\)=>\{/);
+  assert.ok(listenerSource.indexOf('responseListeners.set(id,{ref,callback});') < listenerSource.indexOf("ref.on('value',callback"));
+  assert.ok(listenerSource.includes('const queueRender=()=>'));
+  assert.ok(listenerSource.includes('requestAnimationFrame(()=>{'));
 });
 
 test('multiple initial response snapshots coalesce into one feed render', () => {
