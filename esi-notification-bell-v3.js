@@ -127,6 +127,7 @@
       originX = rect.left;
       originY = rect.top;
       button.style.setProperty('cursor', 'grabbing', 'important');
+      button.style.setProperty('will-change', 'left, top');
     }, {passive:true});
     window.addEventListener('pointermove', event => {
       if (!active || event.pointerId !== pointerId) return;
@@ -141,6 +142,7 @@
       active = false;
       pointerId = null;
       button.style.setProperty('cursor', 'grab', 'important');
+      button.style.removeProperty('will-change');
       if (moved) {
         const rect = button.getBoundingClientRect();
         place(rect.left, rect.top, true);
