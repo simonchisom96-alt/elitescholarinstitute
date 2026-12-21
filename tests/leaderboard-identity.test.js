@@ -55,7 +55,7 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
 test('Multiplayer saves its first username through the shared permanent username authority', () => {
   const multiplayer = read('multiplayer-core.js');
   const start = multiplayer.indexOf('async function confirmMPName(){');
-  const end = multiplayer.indexOf('\nlet tournamentLifecycleInterval', start);
+  const end = multiplayer.indexOf('\nasync function changeUsername()', start);
   assert.ok(start >= 0 && end > start);
   const fn = multiplayer.slice(start, end);
   assert.match(fn, /ESIAccount\.setPermanentUsername\(cleaned\)/);
