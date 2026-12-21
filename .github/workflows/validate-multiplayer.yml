@@ -1,0 +1,40 @@
+name: ESI Multiplayer Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'multiplayer.js'
+      - 'multiplayer-core.js'
+      - 'quiz.html'
+      - 'esi-calm-motion.css'
+      - 'tests/multiplayer-regression.test.js'
+      - '.github/workflows/validate-multiplayer.yml'
+  pull_request:
+    paths:
+      - 'multiplayer.js'
+      - 'multiplayer-core.js'
+      - 'quiz.html'
+      - 'esi-calm-motion.css'
+      - 'tests/multiplayer-regression.test.js'
+      - '.github/workflows/validate-multiplayer.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  multiplayer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check Multiplayer JavaScript syntax
+        run: |
+          node --check multiplayer.js
+          node --check multiplayer-core.js
+      - name: Run Multiplayer regression checks
+        run: node --test tests/multiplayer-regression.test.js
