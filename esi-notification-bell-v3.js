@@ -30,7 +30,7 @@
     style.textContent = `
       #notifBellBtn,#esiFloatingNotificationBell,#esi-notification-bell-v2{display:none!important;visibility:hidden!important;pointer-events:none!important}
       #${BUTTON}{
-        position:fixed!important;right:12px!important;top:calc(260px + env(safe-area-inset-top))!important;
+        position:fixed!important;right:12px!important;left:auto!important;top:calc(260px + env(safe-area-inset-top))!important;bottom:auto!important;
         z-index:2147483647!important;width:50px!important;height:50px!important;min-width:50px!important;
         display:flex!important;align-items:center!important;justify-content:center!important;
         padding:0!important;margin:0!important;border:2px solid rgba(255,255,255,.9)!important;
@@ -74,71 +74,85 @@
   function installDrag(button) {
     if (!button || button.dataset.esiDragReady === '1') return;
     button.dataset.esiDragReady = '1';
-    let active = false, moved = false, startX = 0, startY = 0, originX = 0, originY = 0;
-    let suppressClick = false;
-    const STORAGE_KEY = 'esi_notification_bell_position_v1';
-    const bounds = () => {
-      const r = button.getBoundingClientRect();
-      return { w: r.width || 50, h: r.height || 50,
-        maxX: Math.max(0, window.innerWidth - (r.width || 50)),
-        maxY: Math.max(0, window.innerHeight - (r.height || 50)) };
+    let active = false, moved = false, pointerId = null;
+    let startX = 0, startY = 0, originX = 0, originY = 0;
+    let suppressClickUntil = 0;
+    const clamp = (x, y) => {
+      const rect = button.getBoundingClientRect();
+      const width = rect.width || 50, height = rect.height || 50;
+      return {
+        x: Math.max(0, Math.min(Math.max(0, window.innerWidth - width), x)),
+        y: Math.max(0, Math.min(Math.max(0, window.innerHeight - height), y))
+      };
     };
-    const apply = (x, y, save) => {
-      const box = bounds();
-      const left = Math.max(0, Math.min(box.maxX, x));
-      const top = Math.max(0, Math.min(box.maxY, y));
-      button.style.setProperty('left', left + 'px', 'important');
-      button.style.setProperty('top', top + 'px', 'important');
+    const place = (x, y, persist) => {
+      const p = clamp(x, y);
+      button.style.setProperty('position', 'fixed', 'important');
+      button.style.setProperty('left', p.x + 'px', 'important');
+      button.style.setProperty('top', p.y + 'px', 'important');
       button.style.setProperty('right', 'auto', 'important');
       button.style.setProperty('bottom', 'auto', 'important');
-      if (save) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({x:left,y:top})); } catch (_) {}
+      if (persist) {
+        try { localStorage.setItem('esi_notification_bell_position_v1', JSON.stringify(p)); } catch (_) {}
       }
     };
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) apply(saved.x, saved.y, false);
-    } catch (_) {}
+    // Always start at the original right-side location. Ignore and clear any
+    // position saved by the earlier unreliable drag implementation.
+    try { localStorage.removeItem('esi_notification_bell_position_v1'); } catch (_) {}
+    button.style.removeProperty('left');
+    button.style.removeProperty('bottom');
+    button.style.setProperty('right', '12px', 'important');
+    button.style.setProperty('top', 'calc(260px + env(safe-area-inset-top))', 'important');
+    button.style.setProperty('cursor', 'grab', 'important');
+    button.style.setProperty('touch-action', 'none', 'important');
+    button.style.setProperty('user-select', 'none', 'important');
+    button.style.setProperty('-webkit-user-select', 'none', 'important');
     button.addEventListener('pointerdown', event => {
-      if (event.button !== undefined && event.button !== 0) return;
-      if (event.target && event.target.closest && event.target.closest('a')) return;
-      active = true; moved = false; suppressClick = false;
-      startX = event.clientX; startY = event.clientY;
+      if (event.isPrimary === false || (event.button !== undefined && event.button !== 0)) return;
+      active = true;
+      moved = false;
+      pointerId = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
       const rect = button.getBoundingClientRect();
-      originX = rect.left; originY = rect.top;
-      button.style.cursor = 'grabbing';
-      try { button.setPointerCapture(event.pointerId); } catch (_) {}
-    });
-    button.addEventListener('pointermove', event => {
-      if (!active) return;
+      originX = rect.left;
+      originY = rect.top;
+      button.style.setProperty('cursor', 'grabbing', 'important');
+    }, {passive:true});
+    window.addEventListener('pointermove', event => {
+      if (!active || event.pointerId !== pointerId) return;
       const dx = event.clientX - startX, dy = event.clientY - startY;
-      if (!moved && Math.hypot(dx,dy) < 7) return;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
       moved = true;
-      apply(originX + dx, originY + dy, false);
-      event.preventDefault();
-    });
+      place(originX + dx, originY + dy, false);
+      if (event.cancelable) event.preventDefault();
+    }, {passive:false});
     const finish = event => {
-      if (!active) return;
+      if (!active || (event.pointerId !== undefined && event.pointerId !== pointerId)) return;
       active = false;
-      button.style.cursor = 'grab';
+      pointerId = null;
+      button.style.setProperty('cursor', 'grab', 'important');
       if (moved) {
         const rect = button.getBoundingClientRect();
-        apply(rect.left, rect.top, true);
-        suppressClick = true;
-        event.preventDefault();
-        setTimeout(() => { suppressClick = false; }, 350);
+        place(rect.left, rect.top, true);
+        suppressClickUntil = Date.now() + 500;
+        if (event.cancelable) event.preventDefault();
       }
     };
-    button.addEventListener('pointerup', finish);
-    button.addEventListener('pointercancel', finish);
+    window.addEventListener('pointerup', finish, {passive:false});
+    window.addEventListener('pointercancel', finish, {passive:false});
     button.addEventListener('click', event => {
-      if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
+      if (Date.now() < suppressClickUntil) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
     }, true);
     window.addEventListener('resize', () => {
       const rect = button.getBoundingClientRect();
-      if (button.style.left) apply(rect.left, rect.top, true);
+      if (button.style.left) place(rect.left, rect.top, true);
     }, {passive:true});
     button.title = 'Hold and drag to move this notification bell';
+    button.setAttribute('draggable', 'false');
   }
 
   function mount() {
@@ -154,6 +168,7 @@
       button.addEventListener('click', () => { location.assign('/notification.html'); });
       (document.body || document.documentElement).appendChild(button);
     }
+    installDrag(button);
     refreshBadge();
   }
 
