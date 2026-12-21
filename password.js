@@ -979,7 +979,7 @@ function renderCard(it){
   const adminMode=isCurrentEsiAdmin();
   const ownMessage=!!it.uid&&myUid()===it.uid;
   const adminRow = (adminMode || ownMessage) ? `<div class="admin-row ${ownMessage&&!adminMode?'member-message-actions':' '}">
-      <button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>
+      ${adminMode ? `<button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>` : ''}
       <button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button>
       <button class="admin-btn danger" data-action="delete" data-id="${it.id}">🗑️ Delete</button>
     </div>` : '';
@@ -1344,9 +1344,7 @@ function removeNotificationFromLocalCache(id){
   }catch(error){console.warn('[ESI local notification cleanup]',error);}
 }
 function togglePin(id){
-  const it=cache[id],user=auth.currentUser;
-  const ownMessage=!!(it&&user&&it.uid===user.uid);
-  if(!isCurrentEsiAdmin()&&!ownMessage) return;
+  if(!isCurrentEsiAdmin()) return;
   const cur = !!(cache[id] && cache[id].pinned);
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
