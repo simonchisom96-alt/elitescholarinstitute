@@ -99,10 +99,11 @@
     "esi-ngl-redirect.js",
     "reset-password.html",
     "esi-notification-bell-v2.js",
-    "esi-notification-bell-v3.js"
+    "esi-notification-bell-v3.js",
+    "esi-calm-motion.css"
   ],
   "fileHashes": {
-    "index.html": "3eecacecb92e02b455374123337f4e4979fcaad6",
+    "index.html": "5732086870c1e76a6c5e7b486f10d13062774e8a",
     "logo.jpg": "e86832c71320cdd975b97900615f90be0bf88d9f",
     "advert.png": "bfb5b98eaf5d49217b76d621efbe7de3faf6033f",
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
@@ -110,11 +111,11 @@
     "offline.html": "037c75c56a8710085318591b36690b1b8c38c5c1",
     "app.js": "fff6f24657c93890d32a69bb48924a5275792bd7",
     "downloader.js": "6df96942797aed484fe075c030f0811fff4deb80",
-    "Textbooks.html": "fe889128316ca41804d813d93b77cadaf9224ec1",
+    "Textbooks.html": "4eeb5d0025f31782acb7c78682de645421625e5b",
     "uniben.html": "51e3fb2a049b2115477d2cbb2f7ef3b5474fd147",
     "crstextbook.html": "13236c8b08d67dfc6eb952fa46a4f5d8c94b58a6",
     "literaturetextbook.html": "f1c506aa237cb4a64f8bd7c4c1dcc5265a83e2d3",
-    "postutme.html": "b86a939011e9e900f4d8f3525e779dc16c16938d",
+    "postutme.html": "d334de3d34981affc6280621096b348f0c0e45b6",
     "buk.html": "f07b5903fb7cedd00a6303ca49ff6caded4079bf",
     "imsu.html": "e679b726a763293435cb1d80aa3a1e877dc0365c",
     "oou.html": "5c11c79cdbc92ba8ab8c5c50122e5d87d035f9b5",
@@ -122,7 +123,7 @@
     "esut.html": "e6d3d15135e1db482c294976185c944d22ab8565",
     "lautech.html": "e990ee83b6b8766a2825b6b085800b3e606ef082",
     "aaua.html": "5d37cfba6aacdcdf2bfd46094173f68d3a4a67d7",
-    "syllables.html": "4a2b2de30437cdcdb3e944777bfaf9a9a2974519",
+    "syllables.html": "8aa637f49d2021280ce7002d2fe890e1697e1b43",
     "Grace.jpg": "f87204d22cb2189a1ed791f3b16533324ee43365",
     "325.jpg": "866a7539345fcc93902baf7d1bdfc8442538ff9e",
     "339.jpg": "eb26add4fa422a07b5346b6be7536af0305b751f",
@@ -161,7 +162,7 @@
     "motivatio.html": "588d6f7eb766daee29e2d2d7ef9150c8411de9a2",
     "uip.html": "659d710e68007f89428aa2e91e416c446fbebb82",
     "ulp.html": "95ace8888bc3e3a0de776df348665fd391d245a8",
-    "picture.html": "b9d10f85528e1dd849f14d453c597ea7fb330061",
+    "picture.html": "837e32368681e3c5e1e807f6c76aaac34dcc3b4c",
     "motivation4.html": "781c798c82d10d9c9ae6ad70b1b23fbb4ac8cf34",
     "unn.html": "7ef139f74e0a3adb9b830f63c8ac43a14588f2aa",
     "physicsp.html": "b417a3a98d8a936b6ca5f3f21c2a9eb042c35336",
@@ -182,8 +183,8 @@
     "password.js": "6420bdbcd47d26d1bb34b1c796c4aae404b7804a",
     "credit.html": "a18eaa1e99aa84a9e5739d2ec7adce3ffd98b399",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "8ad560a1f55c47a9412e5d3e3b4b22a5e67976c2",
-    "quiz.html": "1780454f46196672af3c247e7f2d0858333ef8aa",
+    "quiz1.html": "4b0013fea97abad955b67e2d1361127b608b2274",
+    "quiz.html": "788d7262f70015abdf9ce56f774ba5f190e5bc30",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
     "multiplayer.js": "44ed88582b3a056fcf5d5d619f8048938802dded",
@@ -197,6 +198,7 @@
     "esi-ngl-redirect.js": "e741964f16cf53357575b3cb45d5733e475dfbe2",
     "reset-password.html": "76986e991a9c6b5cedd0f97f83581f422f646ad2",
     "esi-notification-bell-v2.js": "1ece9d8e68887625f22dd45c556d7ffab69ddb91",
-    "esi-notification-bell-v3.js": "d36776c4edb080e6cefd10f81a0fa3d971852a90"
+    "esi-notification-bell-v3.js": "d36776c4edb080e6cefd10f81a0fa3d971852a90",
+    "esi-calm-motion.css": "f877b7fd59c1e887d76e0fdde98d588a7c72fa90"
   }
 }
