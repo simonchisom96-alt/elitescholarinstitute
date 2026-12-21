@@ -3278,6 +3278,51 @@ html[data-theme="dark"] .card h3{color:#f4f7ff!important}
 html[data-theme="dark"] .card p{color:#c3cede!important}
 </style>
 
+<style id="esi-calm-motion-css">
+/* ESI calm motion layer — CSS only; decorative and layout-safe. */
+@keyframes esiPageArrive{from{opacity:0}to{opacity:1}}
+@keyframes esiSoftRise{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes esiAmbientFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-12px,0)}}
+@keyframes esiBadgeGlow{0%,100%{box-shadow:0 0 0 rgba(255,215,0,0)}50%{box-shadow:0 0 18px rgba(255,215,0,.13)}}
+body{animation:esiPageArrive .55s ease-out both}
+header{animation:esiSoftRise .65s cubic-bezier(.2,.7,.2,1) both}
+.bg-circle{animation:esiAmbientFloat 18s ease-in-out infinite}
+.bg2{animation-delay:-8s}
+.logo-box img{animation:esiAmbientFloat 9s ease-in-out infinite}
+.hero{animation:esiSoftRise .8s cubic-bezier(.2,.7,.2,1) .06s both}
+.hero-badge{animation:esiBadgeGlow 6s ease-in-out infinite}
+.hero-content{animation:esiSoftRise .75s cubic-bezier(.2,.7,.2,1) .12s both}
+.hero-image,.hero-image1{animation:esiSoftRise .9s cubic-bezier(.2,.7,.2,1) .2s both}
+.stat-box,.about-box,.department-box,.why-box,.card,.result-card,.table-box,.timetable-box,.transform-box,.review-box,.faq-box,.price-box,.contact-box,.book-card,.esi-hero-card,.esi-resource-card{
+ animation:esiSoftRise .65s cubic-bezier(.2,.7,.2,1) both;
+}
+.cards>.card:nth-child(2),.section .stat-box:nth-child(2),.esi-card-grid>.esi-resource-card:nth-child(2){animation-delay:.08s}
+.cards>.card:nth-child(3),.section .stat-box:nth-child(3),.esi-card-grid>.esi-resource-card:nth-child(3){animation-delay:.16s}
+.cards>.card:nth-child(4),.section .stat-box:nth-child(4),.esi-card-grid>.esi-resource-card:nth-child(4){animation-delay:.24s}
+.btn,.btn-join,.btn-pricing,.suggest-btn,.send-btn,.download-btn-lightbox,.menu-btn,.close-btn{
+ transition:transform .22s ease,box-shadow .22s ease,filter .22s ease;
+}
+.btn:hover,.btn-join:hover,.btn-pricing:hover,.suggest-btn:hover,.send-btn:hover,.download-btn-lightbox:hover{
+ transform:translateY(-2px);
+ filter:brightness(1.06);
+ box-shadow:0 9px 22px rgba(0,0,0,.2);
+}
+.menu-btn:hover,.close-btn:hover{transform:scale(1.04)}
+.card,.stat-box,.about-box,.department-box,.why-box,.book-card,.esi-resource-card{
+ transition:transform .28s ease,box-shadow .28s ease,border-color .28s ease;
+}
+.card:hover,.stat-box:hover,.about-box:hover,.department-box:hover,.why-box:hover,.book-card:hover,.esi-resource-card:hover{
+ transform:translateY(-4px);
+ box-shadow:0 14px 30px rgba(0,0,0,.2);
+}
+@media(max-width:600px){
+ .card:hover,.stat-box:hover,.about-box:hover,.department-box:hover,.why-box:hover,.book-card:hover,.esi-resource-card:hover{transform:translateY(-2px)}
+ .bg-circle{animation-duration:24s}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+}
+</style>
 </head>
 
 
