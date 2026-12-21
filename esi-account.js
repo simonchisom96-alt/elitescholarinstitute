@@ -1730,7 +1730,7 @@
   async function establishGuestFirebaseSessions() {
     await ensureFirebaseSDK();
     const soloConfig = {
-      apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupYWV0',
+      apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
       authDomain: 'leadersboard-7dacc.firebaseapp.com',
       databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
       projectId: 'leadersboard-7dacc',
@@ -1786,7 +1786,7 @@
       }
       await ensureFirebaseSDK();
       const soloConfig = {
-        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupYWV0',
+        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
         authDomain: 'leadersboard-7dacc.firebaseapp.com',
         databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
         projectId: 'leadersboard-7dacc',
