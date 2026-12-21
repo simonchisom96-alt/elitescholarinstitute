@@ -648,7 +648,7 @@
   }
 
   function isESINotificationPage(){
-    const path=String(location.pathname||'').toLowerCase().replace(/\\/+$/,'');
+    const path=String(location.pathname||'').toLowerCase();
     return path==='notification.html' || path.endsWith('/notification.html');
   }
   // The notification screen is the destination, not a place to show its own bell.
