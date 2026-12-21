@@ -33,7 +33,7 @@ jobs:
           const listedFiles = Array.isArray(manifest.files)
             ? manifest.files
             : Object.entries(manifest.files || {})
-                .filter(([key]) => /^\\d+$/.test(key))
+                .filter(([key]) => /^\d+$/.test(key))
                 .map(([, value]) => value);
           if (!listedFiles.length) throw new Error('Update manifest files list is missing');
           const hashes = {};
