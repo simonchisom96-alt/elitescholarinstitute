@@ -3030,10 +3030,34 @@ function saveActiveSession(){
     }catch(e){}
 }
 function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
+// A single authoritative gate keeps History & Performance outside every live
+// examination and read-only review state, including resumed and retake sessions.
+function setSoloActiveQuizState(active){
+    const body=document.body;
+    if(!body)return;
+    body.classList.toggle('esi-solo-quiz-active',!!active);
+    const panel=document.getElementById('historyWrap');
+    const buttons=['historyToggleSetup','historyToggleResult'].map(id=>document.getElementById(id)).filter(Boolean);
+    if(active){
+        if(panel){panel.hidden=true;panel.style.setProperty('display','none','important');panel.setAttribute('aria-hidden','true');}
+        buttons.forEach(button=>{button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');});
+    }else{
+        buttons.forEach(button=>{button.hidden=false;button.removeAttribute('aria-hidden');});
+    }
+}
+(function installSoloHistoryIsolation(){
+    if(document.getElementById('esiSoloHistoryIsolation'))return;
+    const style=document.createElement('style');style.id='esiSoloHistoryIsolation';
+    style.textContent='body.esi-solo-quiz-active #historyWrap,body.esi-solo-quiz-active #historyToggleSetup,body.esi-solo-quiz-active #historyToggleResult{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+    (document.head||document.documentElement).appendChild(style);
+})();
+function isSoloQuizActive(){
+    const quiz=document.getElementById('quiz');
+    return !!(document.body.classList.contains('esi-solo-quiz-active')||(quiz&&getComputedStyle(quiz).display!=='none'));
+}
 // History and performance are a separate review area, never part of the live CBT screen.
 function toggleHistoryPanel(){
-    const quiz=$('quiz');
-    if(quiz && getComputedStyle(quiz).display!=='none'){
+    if(isSoloQuizActive()){
       toast('History is available after you leave the examination screen.');
       return;
     }
@@ -3070,7 +3094,7 @@ function tryResumeSession(){
             updateGlobalLB(perc,avgSec,total,true);clearActiveSession();toast('Previous session auto-submitted');return false;
         }
         if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
-        mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
+        setSoloActiveQuizState(true);mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
         let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
         $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=String(sessionPerVal);$('tot').value=String(sessionTotVal);
         setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
@@ -3418,7 +3442,7 @@ async function gen(autoRetryAttempt=0){
 
 // ===== QUIZ START =====
 function start(){
-    reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
+    setSoloActiveQuizState(true);reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
     sessionPerVal=Math.max(1,parseInt($('per').value)||30);
     sessionTotVal=Math.max(1,parseInt($('tot').value)||15);
     try{localStorage.setItem('esi_singleplayer_last_timing_v1',JSON.stringify({spak:sessionPerVal,speed:sessionTotVal}));}catch(_){}
@@ -3589,6 +3613,7 @@ function startTimer(){
 
 async function end(){
     if(IS_ENDING)return;
+    setSoloActiveQuizState(false);
     IS_ENDING=true;
     reviewMode=false;
     // A stale leaderboard/name dialog must never cover a completed result.
@@ -3721,12 +3746,14 @@ async function end(){
 }
 
 function review(){
+    setSoloActiveQuizState(true);
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     reviewMode=true;i=0;$('res').style.display='none';$('quiz').style.display='block';$('quiz').classList.add('review-mode');
     $('tm').innerHTML=`<button onclick="backToRes()" style="margin-right:8px;padding:5px 10px;border-radius:9px;background:var(--accent);color:#000;border:0;font-size:11px;font-weight:800;cursor:pointer">← Back to results</button> <span>Read-only question review</span>`;
     clearInterval(t);draw();
 }
 function backToRes(){
+    setSoloActiveQuizState(false);
     reviewMode=false;$('quiz').classList.remove('review-mode');
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     $('quiz').style.display='none';$('res').style.display='block';
@@ -4058,28 +4085,34 @@ function loadSoloShareLogoV2(){
 async function buildSoloResultCanvasV2(){
  const d=lastSoloResult;if(!d){toast('No result to share yet.');return null;}
  const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
- const W=1080,H=1120+Math.max(0,rows.length-3)*54;
- const cv=document.createElement('canvas');cv.width=W;cv.height=H;
- const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');
+ const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
+ const weak=topics.slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0)).slice(0,5);
+ const W=1080,H=1350+Math.max(0,rows.length-3)*58+Math.max(0,weak.length-3)*48;
+ const scale=2,cv=document.createElement('canvas');cv.width=W*scale;cv.height=H*scale;
+ const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const grad=ctx.createLinearGradient(0,0,W,H);grad.addColorStop(0,'#06132b');grad.addColorStop(1,'#102d55');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
- ctx.strokeStyle='#ffd700';ctx.lineWidth=7;ctx.strokeRect(24,24,W-48,H-48);
+ ctx.strokeStyle='#ffd700';ctx.lineWidth=5;ctx.strokeRect(22,22,W-44,H-44);
  const logo=await loadSoloShareLogoV2();
- ctx.save();ctx.beginPath();ctx.arc(W/2,150,78,0,Math.PI*2);ctx.fillStyle='#0a1c38';ctx.fill();ctx.strokeStyle='#ffd700';ctx.lineWidth=5;ctx.stroke();
- if(logo){ctx.clip();ctx.drawImage(logo,W/2-73,77,146,146);}else{ctx.fillStyle='#ffd700';ctx.font='bold 78px Arial';ctx.textAlign='center';ctx.fillText('ESI',W/2,176);}ctx.restore();
- ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 34px Arial';ctx.fillText('ELITE SCHOLAR INSTITUTE',W/2,285);
+ ctx.save();ctx.beginPath();ctx.arc(W/2,125,66,0,Math.PI*2);ctx.fillStyle='#0a1c38';ctx.fill();ctx.strokeStyle='#ffd700';ctx.lineWidth=4;ctx.stroke();
+ if(logo){ctx.clip();ctx.drawImage(logo,W/2-61,64,122,122);}else{ctx.fillStyle='#ffd700';ctx.font='bold 64px Arial';ctx.textAlign='center';ctx.fillText('ESI',W/2,148);}ctx.restore();
+ ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 30px Arial';ctx.fillText('ELITE SCHOLAR INSTITUTE',W/2,230);
  const lb=typeof getLBUser==='function'?getLBUser():null;
- ctx.fillStyle='#d7e4f6';ctx.font='700 20px Arial';ctx.fillText(((lb&&lb.name)?lb.name.toUpperCase()+'  •  ':'')+'SINGLE PLAYER',W/2,326);
- ctx.fillStyle=d.perc>=70?'#45e69a':d.perc>=50?'#ffd45a':'#ff7185';ctx.font='900 104px Arial';ctx.fillText(d.perc+'%',W/2,475);
- ctx.fillStyle='#fff';ctx.font='700 34px Arial';ctx.fillText(d.correct+' CORRECT OUT OF '+d.total,W/2,530);
- ctx.fillStyle='#a9bedb';ctx.font='600 20px Arial';ctx.fillText((d.subjects||[]).join(' • ')||'PRACTICE',W/2,580);
- ctx.fillText((SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+'  •  '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice'),W/2,615);
- const stats=[['CORRECT',d.correct+'/'+d.total],['ACCURACY',d.perc+'%'],['ATTEMPTED',String(d.attempted??d.total)],['AVG. TIME',(d.avgSec||0)+'s']];
- const sx=80,sw=(W-160)/4;
- stats.forEach((v,i)=>{const x=sx+i*sw;ctx.fillStyle='#153961';ctx.fillRect(x+8,660,sw-16,112);ctx.strokeStyle='#315982';ctx.lineWidth=2;ctx.strokeRect(x+8,660,sw-16,112);ctx.fillStyle='#ffd700';ctx.font='900 29px Arial';ctx.fillText(v[1],x+sw/2,708);ctx.fillStyle='#c1d2e8';ctx.font='700 15px Arial';ctx.fillText(v[0],x+sw/2,742);});
- let y=830;ctx.textAlign='left';ctx.fillStyle='#ffd700';ctx.font='900 23px Arial';ctx.fillText('SUBJECT BREAKDOWN',85,y);y+=28;
- rows.forEach((r,idx)=>{y+=48;ctx.fillStyle=idx%2?'#102b4e':'#153961';ctx.fillRect(80,y-31,W-160,42);ctx.fillStyle='#fff';ctx.font='700 18px Arial';ctx.fillText(String(r.subject||'Subject'),100,y-4);ctx.textAlign='right';ctx.fillStyle='#ffd700';ctx.fillText(r.correct+'/'+r.total, W-100,y-4);ctx.textAlign='left';});
- ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 19px Arial';ctx.fillText('PRACTISE • IMPROVE • EXCEL',W/2,H-75);
- ctx.fillStyle='#9fb3d1';ctx.font='14px Arial';ctx.fillText('Elite Scholar Institute | JAMB • WAEC • NECO • Post-UTME',W/2,H-48);
+ ctx.fillStyle='#d7e4f6';ctx.font='700 18px Arial';ctx.fillText(((lb&&lb.name)?lb.name.toUpperCase()+'  •  ':'')+'SINGLE PLAYER PERFORMANCE',W/2,265);
+ ctx.fillStyle=d.perc>=70?'#45e69a':d.perc>=50?'#ffd45a':'#ff7185';ctx.font='900 112px Arial';ctx.fillText(d.perc+'%',W/2,405);
+ ctx.fillStyle='#fff';ctx.font='700 30px Arial';ctx.fillText(d.correct+' CORRECT OUT OF '+d.total,W/2,452);
+ ctx.fillStyle='#a9bedb';ctx.font='600 17px Arial';ctx.fillText((d.subjects||[]).join(' • ')||'PRACTICE',W/2,490);
+ ctx.fillText((SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+'  •  '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice'),W/2,520);
+ const stats=[['ATTEMPTED',String(d.attempted??d.total)],['ACCURACY',(d.attemptedAccuracy??d.perc)+'%'],['COMPLETION',(d.completionRate??100)+'%'],['AVG. TIME',(d.avgSec||0)+'s']];
+ const sx=65,sw=(W-130)/4;
+ stats.forEach((v,i)=>{const x=sx+i*sw;ctx.fillStyle='#153961';ctx.fillRect(x+7,555,sw-14,100);ctx.strokeStyle='#315982';ctx.lineWidth=1.5;ctx.strokeRect(x+7,555,sw-14,100);ctx.fillStyle='#ffd700';ctx.font='900 27px Arial';ctx.fillText(v[1],x+sw/2,598);ctx.fillStyle='#c1d2e8';ctx.font='700 14px Arial';ctx.fillText(v[0],x+sw/2,628);});
+ let y=715;ctx.textAlign='left';ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('SUBJECT PERFORMANCE',78,y);y+=22;
+ rows.forEach((r,idx)=>{y+=48;const accuracy=r.total?Math.round(r.correct/r.total*100):0;ctx.fillStyle=idx%2?'#102b4e':'#153961';ctx.fillRect(72,y-31,W-144,40);ctx.fillStyle='#fff';ctx.font='700 17px Arial';ctx.fillText(String(r.subject||'Subject'),92,y-5);ctx.textAlign='right';ctx.fillStyle='#ffd700';ctx.fillText(r.correct+'/'+r.total+'  •  '+accuracy+'%',W-92,y-5);ctx.textAlign='left';ctx.fillStyle='#294665';ctx.fillRect(92,y+1,W-184,5);ctx.fillStyle=accuracy>=70?'#45d99b':accuracy>=50?'#ffd45a':'#ff7185';ctx.fillRect(92,y+1,(W-184)*accuracy/100,5);});
+ y+=35;ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('PRIORITY TOPIC DIAGNOSTICS',78,y);y+=12;
+ if(weak.length){weak.forEach((r,idx)=>{y+=43;const accuracy=Number(r.accuracy)||0;ctx.fillStyle='#102b4e';ctx.fillRect(72,y-28,W-144,36);ctx.fillStyle='#fff';ctx.font='600 15px Arial';ctx.fillText(String(r.topic||'Topic').slice(0,65),92,y-5);ctx.textAlign='right';ctx.fillStyle=accuracy>=70?'#45d99b':accuracy>=50?'#ffd45a':'#ff7185';ctx.font='800 15px Arial';ctx.fillText(accuracy+'%  ('+r.correct+'/'+r.total+')',W-92,y-5);ctx.textAlign='left';});}
+ else{ctx.fillStyle='#b8c9df';ctx.font='15px Arial';ctx.fillText('Not enough topic observations for a reliable ranking.',92,y+18);y+=38;}
+ y+=45;ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 18px Arial';ctx.fillText('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y);
+ ctx.fillStyle='#9fb3d1';ctx.font='13px Arial';ctx.fillText('Elite Scholar Institute  |  JAMB • WAEC • NECO • Post-UTME',W/2,y+25);
+ ctx.fillStyle='#8197b5';ctx.font='12px Arial';ctx.fillText('powered by simonsays.ai',W/2,y+48);
  return cv;
 }
 async function shareSoloCanvasV2(canvas,filename,title,kind){
@@ -4173,8 +4206,11 @@ async function shareSoloResultPdfV3(){
     };
     const footer=()=>{
       pdf.setDrawColor(...C.line);pdf.line(M,H-30,W-M,H-30);
-      setText(7,'normal',C.muted);
+      setText(6.5,'normal',C.muted);
       pdf.text('ESI • PERSONAL LEARNING REPORT • GENERATED FROM THIS ATTEMPT',M,H-17);
+      setText(6.5,'normal',[130,145,164]);
+      pdf.text('powered by simonsays.ai',W/2,H-17,{align:'center'});
+      setText(7,'bold',C.muted);
       pdf.text('PAGE '+page,W-M,H-17,{align:'right'});
     };
     const newPage=(section,title,sub)=>{
@@ -4478,6 +4514,7 @@ if (window.__esiSinglePlayerRestorePending) {
 }
 
 function replayQuiz(modeName,id){
+    setSoloActiveQuizState(true);
     IS_REDO=true;IS_ENDING=false;
     let hw=document.getElementById('historyWrap');if(hw){hw.hidden=true;hw.style.display='none';hw.setAttribute('aria-hidden','true');}
     ['historyToggleSetup','historyToggleResult'].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button){button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');}});
