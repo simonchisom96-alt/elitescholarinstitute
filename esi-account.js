@@ -673,6 +673,20 @@
     return app.auth();
   }
 
+  async function pageUsesCentralIdentity(centralUser) {
+    const pageAuth = readyAuth || getAuth();
+    if (!pageAuth || !centralUser || !centralUser.email) return false;
+    const projectId = pageAuth.app && pageAuth.app.options && pageAuth.app.options.projectId;
+    if (projectId !== 'leadersboard-7dacc') {
+      const pageUser = pageAuth.currentUser;
+      return !pageUser || pageUser.isAnonymous ||
+        String(pageUser.email || '').trim().toLowerCase() === String(centralUser.email).trim().toLowerCase();
+    }
+    const pageUser = await waitForAuthReady(pageAuth);
+    return !!(pageUser && !pageUser.isAnonymous && pageUser.email &&
+      String(pageUser.email).trim().toLowerCase() === String(centralUser.email).trim().toLowerCase());
+  }
+
   // One permanent username is shared by Single Player and Multiplayer.
   // The central ESI account database is authoritative; the Single Player
   // leaderboard keeps its own UID-scoped reservation as a compatibility index.
@@ -680,7 +694,7 @@
     const auth = getCentralAuth();
     if (!auth) return '';
     const user = await waitForAuthReady(auth);
-    if (!user || user.isAnonymous) return '';
+    if (!user || user.isAnonymous || !await pageUsesCentralIdentity(user)) return '';
     const snap = await auth.app.database().ref('mp_users/' + user.uid + '/username').get();
     return String(snap.val() || '').trim();
   }
@@ -694,6 +708,9 @@
     if (!auth) throw new Error('The ESI account service is unavailable.');
     const user = await waitForAuthReady(auth);
     if (!user || user.isAnonymous) throw new Error('Sign in to your ESI Google account first.');
+    if (!await pageUsesCentralIdentity(user)) {
+      throw new Error('Single Player and Multiplayer must use the same signed-in ESI Gmail before sharing a username.');
+    }
     const uid = user.uid;
     const lower = cleaned.toLowerCase();
     const db = auth.app.database();
