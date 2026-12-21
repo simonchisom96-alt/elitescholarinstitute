@@ -856,9 +856,11 @@ function renderCard(it){
   const unread = !readIds.has(it.id);
   const isSaved = savedIds.has(it.id);
   const canSeeMemberActivity = true;
-  const canViewResponses = it.type==='quiz' ? (isCurrentEsiAdmin() || (!!it.uid && myUid() === it.uid)) : true;
+  // Written responses on every post type (including quizzes) are visible to all signed-in members.
+  // Quiz option votes remain private through the separate quizVotes listener/rules.
+  const canViewResponses = !!firebase.auth().currentUser;
   const canWriteCommunity = communityOpen || isAdmin || isCurrentEsiAdmin();
-  const canRespond = !!firebase.auth().currentUser && communityOpen;
+  const canRespond = !!firebase.auth().currentUser && (communityOpen || isCurrentEsiAdmin());
   const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
   const postData=effectivePostData(it);
   const messageText=postData.text;
@@ -885,7 +887,7 @@ function renderCard(it){
         const mine = myVote.includes(idx);
         const canVote=!!firebase.auth().currentUser;
         const action=!canVote?'':(isMultiple?'poll-select':'vote');
-        return `<div class="poll-opt ${mine?'mine':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${!canWriteCommunity?'pointer-events:none;opacity:.78;':''}">
+        return `<div class="poll-opt ${mine?'mine':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" >
           <div class="poll-fill ${mine?'mine':''}" style="width:${pct}%"></div>
           <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
         </div>`;
@@ -1113,7 +1115,6 @@ document.addEventListener('click', e=>{
 function communityWriteAllowed(){return !!(communityOpen||isAdmin||isCurrentEsiAdmin());}
 async function vote(notifId, optIdx){
   const it=cache[notifId],post=it&&effectivePostData(it);
-  if(!communityOpen){toast('The community is locked. Responses are paused.','orange');return;}
   if(!it||!post||!post.poll||post.poll.allowMultiple)return;
   try{
     const uid=await getUid();if(!uid)return;
@@ -1125,7 +1126,6 @@ async function vote(notifId, optIdx){
 }
 async function toggleMultiplePollChoice(notifId,optIdx){
   const it=cache[notifId],poll=it&&effectivePostData(it).poll;
-  if(!communityOpen){toast('The community is locked. Responses are paused.','orange');return;}
   if(!poll||!poll.allowMultiple)return;
   try{
     const uid=await getUid();if(!uid)return;
@@ -1141,7 +1141,7 @@ async function toggleMultiplePollChoice(notifId,optIdx){
   renderFeed();
 }
 async function answerQuiz(notifId,optIdx){
-  const it=cache[notifId];if(!communityOpen){toast('The community is locked. Responses are paused.','orange');return;}
+  const it=cache[notifId];
     if(!it||!effectivePostData(it).quiz)return;
   const quizData=effectivePostData(it).quiz,existingAnswer=recordForCurrentUser(quizData.votes,myUid()),revision=Number(quizData.revision)||0;
   if(existingAnswer&&Number(existingAnswer.revision||0)===revision){toast('Your quiz answer has already been submitted.','orange');return;}
@@ -1214,7 +1214,7 @@ async function toggleReaction(notifId, emoji){
 async function sendResponse(notifId){
   const item=cache[String(notifId)];
   if(!firebase.auth().currentUser){toast('Sign in to send a response.','orange');return;}
-  if(!communityOpen){toast('The community is locked. Responses are paused.','orange');return;}
+  if(!communityOpen && !isCurrentEsiAdmin()){toast('The community is locked. Written responses are paused for members.','orange');return;}
   const inputEl=$(`respInput-${notifId}`);if(!inputEl)return;
   const text=inputEl.value.trim();if(!text)return;
   const sendBtn=inputEl.parentElement&&inputEl.parentElement.querySelector('.response-send-btn');
