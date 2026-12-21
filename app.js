@@ -9,7 +9,7 @@
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
     const path=String(location.pathname||'').toLowerCase();
-    if(path.endsWith('/notification.html')||path==='notification.html'||path==='/'||path.endsWith('/index.html'))return;
+    if(path.endsWith('/notification.html')||path==='notification.html')return;
     const styleId='esi-website-bell-fallback-style';
     if(!document.getElementById(styleId)){
       const st=document.createElement('style');st.id=styleId;
@@ -24,14 +24,10 @@
   })();
 
   // Load the independent notification control on every page using the site controller.
-  const esiBellPath=String(location.pathname||'').toLowerCase();
-  const esiIsHomeBellPage=esiBellPath==='/'||esiBellPath.endsWith('/index.html');
-  // The homepage already owns a static bell element and loads V3 after it.
-  // Do not create a second bell or race the homepage's own drag controller.
-  if(!esiIsHomeBellPage&&!esiBellPath.endsWith('/notification.html')&&!window.__esiBellV3Requested){
+  if(!location.pathname.toLowerCase().endsWith('/notification.html')&&!window.__esiBellV3Requested){
     window.__esiBellV3Requested=true;
     const bellScript=document.createElement('script');
-    bellScript.src='/esi-notification-bell-v3.js?v=36.2523-home-drag-fix';
+    bellScript.src='/esi-notification-bell-v3.js?v=36.2521-persist-follow';
     bellScript.async=false;
     bellScript.onerror=()=>console.error('[ESI Bell V3] Website script failed to load:',bellScript.src);
     (document.head||document.documentElement).appendChild(bellScript);
