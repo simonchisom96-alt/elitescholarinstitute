@@ -74,6 +74,10 @@
               }
             }
           }
+        },
+        "pinned": {
+          ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
+          ".validate": "newData.isBoolean()"
         }
       }
     },
