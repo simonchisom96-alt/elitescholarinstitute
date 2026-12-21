@@ -349,7 +349,9 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') checkEmailVerificationAutomatically();
     });
-    root.querySelector('.esi-continue').addEventListener('click', () => {
+    root.querySelector('.esi-continue').addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
       void continueAsGuest();
     });
     root.querySelectorAll('.esi-eye').forEach(button => button.addEventListener('click', () => {
@@ -1825,6 +1827,20 @@
       return true;
     } catch (error) {
       console.error('[ESI Account] anonymous continuation failed:', error);
+      // Some Android WebViews report navigator.onLine=true without usable data.
+      // Treat a Firebase network failure as offline entry instead of leaving the
+      // visitor stuck or triggering a navigation/reload.
+      const message = String(error && (error.code || error.message) || '').toLowerCase();
+      const networkFailure = !navigator.onLine ||
+        /network-request-failed|network error|offline|timeout|unavailable|failed to fetch|internet/.test(message);
+      if (networkFailure) {
+        try { localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1'); } catch (_) {}
+        dismissedThisPage = true;
+        if (root) root.hidden = true;
+        lockPageScroll(false);
+        setStatus('Offline guest session started. Your progress is saved on this device and will sync to Anonymous when you are online.');
+        return true;
+      }
       if (root) root.hidden = false;
       lockPageScroll(true);
       setStatus((error && error.message) || 'Could not start anonymous mode. Please check your connection and try again.');
