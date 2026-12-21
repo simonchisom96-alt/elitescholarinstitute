@@ -84,3 +84,68 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(212,175,55,.12
  .card:hover,.book-card:hover,.resource-card:hover,.subject-card:hover,.university-card:hover,.textbook-card:hover,.feature-card:hover{transform:translateY(-2px)}
  button:hover,a.btn:hover,.btn:hover,.btn-join:hover,.btn-pricing:hover{transform:none}
 }
+
+
+/* ESI FULL MOTION PASS — vivid premium movement, CSS only. */
+:root{--esi-motion-gold:rgba(222,185,76,.32);--esi-motion-glow:rgba(222,185,76,.16)}
+@keyframes esiAtmosphere{0%,100%{transform:translate3d(-1.5%,0,0) scale(1);opacity:.28}50%{transform:translate3d(1.5%,-1%,0) scale(1.035);opacity:.48}}
+@keyframes esiGoldDrift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes esiReveal{0%{opacity:0;transform:translate3d(0,22px,0) scale(.985);filter:blur(3px)}100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+@keyframes esiSoftOrbit{0%,100%{transform:translate3d(0,0,0) rotate(0)}25%{transform:translate3d(4px,-7px,0) rotate(1deg)}75%{transform:translate3d(-4px,5px,0) rotate(-1deg)}}
+@keyframes esiAccentSweep{0%{background-position:180% 0}100%{background-position:-80% 0}}
+@keyframes esiEdgePulse{0%,100%{box-shadow:0 0 0 rgba(222,185,76,0)}50%{box-shadow:0 0 24px var(--esi-motion-glow)}}
+@keyframes esiIconBreathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.045)}}
+@keyframes esiUnderlineGrow{from{transform:scaleX(0);opacity:.2}to{transform:scaleX(1);opacity:1}}
+html{scroll-behavior:smooth}
+body{isolation:isolate;position:relative}
+body::before{content:"";position:fixed;inset:-12%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 12% 18%,rgba(212,175,55,.105),transparent 34%),radial-gradient(ellipse at 88% 26%,rgba(40,100,170,.10),transparent 32%),radial-gradient(ellipse at 50% 100%,rgba(212,175,55,.065),transparent 40%);animation:esiAtmosphere 24s ease-in-out infinite;will-change:transform,opacity}
+main,section,.hero,.hero-content,.section-content{animation:esiReveal .8s cubic-bezier(.16,1,.3,1) both}
+main section:nth-of-type(2),section:nth-of-type(2){animation-delay:.06s}
+main section:nth-of-type(3),section:nth-of-type(3){animation-delay:.12s}
+main section:nth-of-type(4),section:nth-of-type(4){animation-delay:.18s}
+main section:nth-of-type(5),section:nth-of-type(5){animation-delay:.24s}
+h1,h2,.section-title,.hero-title{position:relative;text-shadow:0 2px 22px rgba(212,175,55,.10)}
+h1::after,.section-title::after{content:"";display:block;width:min(76px,24%);height:2px;margin:10px auto 0;border-radius:9px;background:linear-gradient(90deg,transparent,#d4af37,transparent);transform-origin:center;animation:esiUnderlineGrow .9s .18s ease-out both}
+.card,.result-card,.book-card,.resource-card,.subject-card,.university-card,.textbook-card,.feature-card,.menu-card,.department-box,.why-box,.about-box,.stat-box,.faq-box,.price-box,.contact-box,.review-box,.table-box,.timetable-box,.transform-box,.esi-resource-card,.esi-hero-card{
+ position:relative;overflow:hidden;isolation:isolate;
+}
+.card::before,.result-card::before,.book-card::before,.resource-card::before,.subject-card::before,.university-card::before,.textbook-card::before,.feature-card::before,.menu-card::before,.department-box::before,.why-box::before,.about-box::before,.stat-box::before,.faq-box::before,.price-box::before,.contact-box::before,.review-box::before,.esi-resource-card::before,.esi-hero-card::before{
+ content:"";position:absolute;inset:0 auto 0 -130%;width:65%;pointer-events:none;z-index:0;background:linear-gradient(105deg,transparent,rgba(255,255,255,.075),transparent);transform:skewX(-18deg);transition:none
+}
+.card:hover::before,.result-card:hover::before,.book-card:hover::before,.resource-card:hover::before,.subject-card:hover::before,.university-card:hover::before,.textbook-card:hover::before,.feature-card:hover::before,.menu-card:hover::before,.department-box:hover::before,.why-box:hover::before,.about-box:hover::before,.stat-box:hover::before,.faq-box:hover::before,.price-box:hover::before,.contact-box:hover::before,.review-box:hover::before,.esi-resource-card:hover::before,.esi-hero-card:hover::before{animation:esiAccentSweep .9s ease-out}
+.card,.result-card,.book-card,.resource-card,.subject-card,.university-card,.textbook-card,.feature-card,.menu-card,.department-box,.why-box,.about-box,.stat-box,.faq-box,.price-box,.contact-box,.review-box,.esi-resource-card,.esi-hero-card{
+ transition:transform .32s cubic-bezier(.2,.8,.2,1),box-shadow .32s ease,border-color .32s ease,filter .32s ease;
+}
+.card:hover,.result-card:hover,.book-card:hover,.resource-card:hover,.subject-card:hover,.university-card:hover,.textbook-card:hover,.feature-card:hover,.menu-card:hover,.department-box:hover,.why-box:hover,.about-box:hover,.stat-box:hover,.faq-box:hover,.price-box:hover,.contact-box:hover,.review-box:hover,.esi-resource-card:hover,.esi-hero-card:hover{
+ transform:translateY(-5px);border-color:var(--esi-motion-gold);box-shadow:0 18px 38px rgba(0,0,0,.20),0 0 22px rgba(212,175,55,.07);filter:saturate(1.035)
+}
+button,.btn,.button,.btn-join,.btn-pricing,.send-btn,.download-btn-lightbox,.suggest-btn,input[type=submit],a[role=button]{
+ position:relative;overflow:hidden;transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s ease,filter .24s ease
+}
+button::after,.btn::after,.button::after,.btn-join::after,.btn-pricing::after,.send-btn::after,.suggest-btn::after,input[type=submit]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.19) 48%,transparent 70%);background-size:230% 100%;background-position:180% 0;opacity:0;transition:opacity .2s ease
+}
+button:hover::after,.btn:hover::after,.button:hover::after,.btn-join:hover::after,.btn-pricing:hover::after,.send-btn:hover::after,.suggest-btn:hover::after,input[type=submit]:hover::after{opacity:1;animation:esiAccentSweep .85s ease}
+button:hover,.btn:hover,.button:hover,.btn-join:hover,.btn-pricing:hover,.send-btn:hover,.suggest-btn:hover,input[type=submit]:hover{transform:translateY(-2px);filter:brightness(1.075);box-shadow:0 10px 26px rgba(0,0,0,.22),0 0 16px rgba(212,175,55,.10)}
+button:active,.btn:active,.button:active,.btn-join:active,.btn-pricing:active,input[type=submit]:active{transform:translateY(0) scale(.975)}
+nav a,.menu a,.navbar a,.nav-link{transition:color .22s ease,background-color .22s ease,transform .22s ease}
+nav a:hover,.menu a:hover,.navbar a:hover,.nav-link:hover{transform:translateY(-1px);text-shadow:0 0 14px rgba(212,175,55,.24)}
+img:not([src*="data:"]){transition:transform .38s cubic-bezier(.2,.8,.2,1),filter .38s ease}
+.card:hover img,.book-card:hover img,.resource-card:hover img,.subject-card:hover img,.university-card:hover img,.textbook-card:hover img{transform:scale(1.035);filter:saturate(1.08)}
+.hero-image,.hero-image1,.hero img,.logo-box img,.site-logo,.brand-logo{animation:esiSoftOrbit 10s ease-in-out infinite}
+.hero-badge,.badge,.stat-box,.hero .badge{animation:esiEdgePulse 6s ease-in-out infinite}
+input:focus,textarea:focus,select:focus{outline:none;border-color:rgba(212,175,55,.7)!important;box-shadow:0 0 0 3px rgba(212,175,55,.15),0 5px 18px rgba(0,0,0,.10)!important}
+a:not(.btn):not(.button):not([role=button]){transition:color .2s ease,text-shadow .2s ease}
+a:not(.btn):not(.button):not([role=button]):hover{text-shadow:0 0 12px rgba(212,175,55,.20)}
+@media(max-width:700px){
+ body::before{animation-duration:30s}
+ .card:hover,.result-card:hover,.book-card:hover,.resource-card:hover,.subject-card:hover,.university-card:hover,.textbook-card:hover,.feature-card:hover,.menu-card:hover,.department-box:hover,.why-box:hover,.about-box:hover,.stat-box:hover,.faq-box:hover,.price-box:hover,.contact-box:hover,.review-box:hover,.esi-resource-card:hover,.esi-hero-card:hover{transform:translateY(-2px)}
+ button:hover,.btn:hover,.button:hover,.btn-join:hover,.btn-pricing:hover,input[type=submit]:hover{transform:none}
+ .hero-image,.hero-image1,.hero img,.logo-box img,.site-logo,.brand-logo{animation-duration:14s}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ body::before{animation:none}
+ main,section,.hero,.hero-content,.section-content,h1,h2,.section-title,.hero-title{animation:none}
+ .hero-image,.hero-image1,.hero img,.logo-box img,.site-logo,.brand-logo{animation:none}
+}
