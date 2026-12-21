@@ -8513,7 +8513,8 @@ function calcMPRankingScore(e){
 }
 
 async function updateMPLeaderboard(){
-    if(!ME)return;
+    // Only a signed-in ESI Google account may publish a public leaderboard row.
+    if(!ME||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous||mauth.currentUser.uid!==MY_UID||!String(ME.username||'').trim())return;
     let month=curMonthMP();let key=MP_LB_PREFIX+month;
     let entry={
         uid:MY_UID, name:ME.username, elo:ME.elo, wins:ME.wins||0, losses:ME.losses||0,
