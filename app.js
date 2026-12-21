@@ -27,7 +27,7 @@
   if(!location.pathname.toLowerCase().endsWith('/notification.html')&&!window.__esiBellV3Requested){
     window.__esiBellV3Requested=true;
     const bellScript=document.createElement('script');
-    bellScript.src='/esi-notification-bell-v3.js?v=36.2517';
+    bellScript.src='/esi-notification-bell-v3.js?v=36.2518-drag';
     bellScript.async=false;
     bellScript.onerror=()=>console.error('[ESI Bell V3] Website script failed to load:',bellScript.src);
     (document.head||document.documentElement).appendChild(bellScript);
