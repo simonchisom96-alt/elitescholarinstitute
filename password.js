@@ -120,7 +120,6 @@ let lastMaxTimestamp = Number(localStorage.getItem(LAST_BROADCAST_TS_KEY) || 0);
 let replayOnReconnect = false;
 const announcedNotificationIds = new Set();
 let dbRefHandle = null, dbRefCb = null;
-let initialFeedTimeoutId = null;
 let observer = null;
 
 const ALL_REACTIONS = ['😴','🙇','😂','🥳','📚','😭','🤓','😄','👀', '🧠', '🎓', '⚡', '🏆','🥺','🥶','🥵','👍','❤️', '🔥', '😘', '🎉', '😮', '👏', '💯', '🚀', '💡', '🤔', '🎯', '🙌','💪','📌','🌚','🤭','😁','☺️'];
@@ -454,24 +453,12 @@ function removeDeletedNotificationFromThisDevice(snapshot){
   }
 }
 function finishInitialFeedLoading(){
-  if(initialFeedTimeoutId){clearTimeout(initialFeedTimeoutId);initialFeedTimeoutId=null;}
   const skeleton=$('skeletonWrap');
   if(skeleton)skeleton.style.display='none';
 }
 function subscribe(){
   if(dbRefHandle && dbRefCb) dbRefHandle.off('value', dbRefCb);
   const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
-  if(!initialLoadDone){
-    if(initialFeedTimeoutId)clearTimeout(initialFeedTimeoutId);
-    initialFeedTimeoutId=setTimeout(()=>{
-      if(initialLoadDone)return;
-      finishInitialFeedLoading();
-      if(!Object.keys(cache).length){
-        renderFeed();
-        toast('Notifications are taking longer than expected. Check your connection, then tap refresh.', 'orange');
-      }
-    },8000);
-  }
   dbRefCb = ref.on('value', snap=>{
     try{processSnapshot(snap);}
     catch(error){
@@ -2081,18 +2068,10 @@ async function init(){
   // Firebase rules require an authenticated visitor. Wait for anonymous
   // sign-in to finish BEFORE attaching any notification/database listeners;
   // starting them together can produce a permanent first-load permission error.
-  let authTimeoutId=null;
-  const authResult=await Promise.race([
-    authPersistenceReady.then(()=>({ready:true})),
-    new Promise(resolve=>{authTimeoutId=setTimeout(()=>resolve({ready:false}),8000);})
-  ]);
-  if(authTimeoutId)clearTimeout(authTimeoutId);
-  if(!authResult.ready && !auth.currentUser){
-    const skeleton=$('skeletonWrap');
-    if(skeleton)skeleton.style.display='none';
-    renderFeed();
-    toast('Secure sign-in is taking too long. Check your connection and tap refresh.', 'orange');
-    return;
+  try{
+    await authPersistenceReady;
+  }catch(error){
+    console.error('[ESI notification auth readiness]',error);
   }
   if(!auth.currentUser){
     const skeleton = $('skeletonWrap');
