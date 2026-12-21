@@ -1,4 +1,4 @@
-import { cors, json, preflight, readJson, sendOneSignal, verifyFirebaseAdminToken, getConstants } from "../../_lib/onesignal.js";
+import { cors, json, preflight, readJson, sendOneSignal, verifyFirebaseUserToken, getConstants } from "../../_lib/onesignal.js";
 
 export async function onRequest({ request, env }) {
   const early = preflight(request);
@@ -15,8 +15,10 @@ export async function onRequest({ request, env }) {
     const subscriptionId = String(body.subscriptionId || "").trim();
     const externalId = String(body.externalId || "").trim();
     const deliveryId = String(body.deliveryId || "").trim();
+    const notificationId = String(body.notificationId || "").trim();
 
     if (!title || !message) return json({ error: "Notification title and message are required" }, 400);
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(notificationId)) return json({ error: "A valid ESI notification ID is required" }, 400);
     if (title.length > 100 || message.length > 4000 || imageUrl.length > 2000 || targetUrl.length > 1000) {
       return json({ error: "Notification payload is too large" }, 400);
     }
@@ -29,10 +31,28 @@ export async function onRequest({ request, env }) {
     if (subscriptionId && externalId) {
       return json({ error: "Choose one device target: subscriptionId or externalId, not both." }, 400);
     }
-    // External-ID targeting is restricted to the authenticated ESI admin's own
-    // Firebase UID. The admin endpoint cannot be used to message arbitrary users.
-    if (externalId && (externalId.length > 128 || externalId !== String(admin.sub))) {
-      return json({ error: "External ID must match the signed-in admin account." }, 403);
+    if (externalId && (externalId.length > 128 || externalId !== String(user.sub))) {
+      return json({ error: "External ID must match the signed-in account." }, 403);
+    }
+    // A member can request a push only for a newly-created canonical post
+    // owned by their Firebase UID. The client cannot choose another sender.
+    const authorization = request.headers.get("Authorization") || "";
+    const tokenMatch = /^Bearer\s+(.+)$/i.exec(authorization);
+    if (!tokenMatch) return json({ error: "Missing Firebase authorization" }, 401);
+    const recordUrl = "https://elite-notification-default-rtdb.firebaseio.com/notifications/" +
+      encodeURIComponent(notificationId) + ".json?auth=" + encodeURIComponent(tokenMatch[1]);
+    const recordResponse = await fetch(recordUrl, {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!recordResponse.ok) return json({ error: "Could not verify the ESI post owner." }, 403);
+    const record = await recordResponse.json().catch(() => null);
+    const allowedTypes = ["message", "image", "poll", "quiz"];
+    const postAge = Date.now() - Number(record && record.timestamp || 0);
+    if (!record || String(record.uid || "") !== String(user.sub) ||
+        !allowedTypes.includes(String(record.type || "")) ||
+        !Number.isFinite(postAge) || postAge < -60000 || postAge > 5 * 60 * 1000) {
+      return json({ error: "Push is allowed only for a newly created post owned by this account." }, 403);
     }
 
     const { WEBSITE_ORIGIN } = getConstants();
@@ -41,7 +61,7 @@ export async function onRequest({ request, env }) {
     });
     return json({
       ok: true, id: result.id, recipients: result.recipients ?? null,
-      targeted: subscriptionId ? "subscription" : externalId ? "admin external ID" : "Subscribed Users",
+      targeted: subscriptionId ? "subscription" : externalId ? "external ID" : "Subscribed Users",
       imageAttached: Boolean(imageUrl)
     }, 200);
   } catch (error) {
