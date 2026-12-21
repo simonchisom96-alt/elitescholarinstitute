@@ -746,6 +746,7 @@ function matchesSearch(it, q){
   return hay.includes(q);
 }
 function renderFeed(){
+  Object.values(cache).forEach(ensurePrivateResponseListener);
   let items = Object.values(cache);
   const q = searchQuery.trim().toLowerCase();
   if(q) items = items.filter(it=>matchesSearch(it,q));
@@ -1222,15 +1223,16 @@ function ensurePrivateResponseListener(item){
  if(!item||!item.id||!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
  const id=String(item.id);if(privateResponseListeners.has(id))return;
  const ref=db.ref('notificationResponses/'+id);
+ let firstSnapshot=true;
  const callback=snap=>{
   const next=snap.val()||{},previous=privateResponseCache[id]||{};
-  Object.keys(next).forEach(responseId=>{
+  if(!firstSnapshot)Object.keys(next).forEach(responseId=>{
    const response=next[responseId],key=id+':'+responseId;
    if(!previous[responseId]&&response&&response.uid!==myUid()&&!announcedResponseIds.has(key)){
     announcedResponseIds.add(key);playBeep();toast('💬 New response to your ESI message','blue');
    }
   });
-  privateResponseCache[id]=next;renderFeed();
+  firstSnapshot=false;privateResponseCache[id]=next;renderFeed();
  };
  ref.on('value',callback,error=>console.warn('[ESI private responses]',id,error.code||error.message||error));
  privateResponseListeners.set(id,{ref,callback});
