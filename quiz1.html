@@ -546,6 +546,61 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
 @media(max-width:420px){.esi-quiz-header{gap:5px!important}.esi-quiz-header .back-btn{padding:7px 9px!important}.esi-quiz-header .logo-img{width:34px!important;height:34px!important}.esi-quiz-header-actions{gap:3px!important}.esi-quiz-header-right{gap:5px!important}.esi-quiz-header-right .logo-t{font-size:10px!important}}
 </style>
 <link rel="stylesheet" href="/esi-calm-motion.css?v=20261221-100">
+<style id="esi-solo-motion-ensemble">
+/* ESI Single Player: layered entrance motion. Panels glide in, then settle as one
+   composed surface; no harsh bounce, flashing, or layout-shifting animation. */
+@keyframes esiJoinIn{
+  0%{opacity:0;transform:translate3d(0,22px,0) scale(.975);clip-path:inset(0 0 18% 0 round 18px);filter:blur(3px)}
+  62%{opacity:1;transform:translate3d(0,-2px,0) scale(1.006);clip-path:inset(0 round 16px);filter:blur(0)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1);clip-path:inset(0 round 14px);filter:blur(0)}
+}
+@keyframes esiSoftCover{
+  0%{transform:translateX(-115%) skewX(-12deg);opacity:0}
+  18%{opacity:.34}
+  100%{transform:translateX(135%) skewX(-12deg);opacity:0}
+}
+@keyframes esiSlideSettle{
+  from{opacity:0;transform:translate3d(18px,0,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes esiGlowGather{
+  0%{box-shadow:0 0 0 rgba(212,173,84,0)}
+  55%{box-shadow:0 12px 34px rgba(212,173,84,.14)}
+  100%{box-shadow:0 8px 24px rgba(0,0,0,.08)}
+}
+#res .esi-results-head,#res .esi-result-analysis-grid,#res .esi-result-section,#res .esi-result-insight,#res>.row,#res>#soloShareResultBtn,#res>#historyToggleResult{
+  animation:esiJoinIn .72s cubic-bezier(.2,.78,.22,1) both;
+}
+#res .esi-results-visuals>.esi-visual-card{position:relative;isolation:isolate;overflow:hidden;animation:esiJoinIn .78s cubic-bezier(.2,.78,.22,1) both,esiGlowGather 1.15s ease-out both}
+#res .esi-results-visuals>.esi-visual-card:after{
+  content:"";position:absolute;inset:-30% auto -30% -35%;width:32%;z-index:-1;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.13),transparent);
+  transform:translateX(-115%) skewX(-12deg);animation:esiSoftCover 1.05s .2s ease-out both;
+}
+#res .esi-results-visuals>.esi-visual-card:nth-child(2){animation-delay:.09s,.09s}
+#res .esi-results-visuals>.esi-visual-card:nth-child(3){animation-delay:.18s,.18s}
+#res .esi-result-analysis-grid{animation-delay:.22s}
+#res .esi-result-section:nth-of-type(1){animation-delay:.28s}
+#res .esi-result-section:nth-of-type(2){animation-delay:.36s}
+#res .esi-result-insight{animation-delay:.43s}
+#res>.row{animation-delay:.5s}
+#res>#soloShareResultBtn{animation-delay:.56s}
+#res>#historyToggleResult{animation-delay:.62s}
+#res .esi-subject-bar-track i{transform-origin:left center;animation:esiSlideSettle .85s cubic-bezier(.2,.8,.2,1) both}
+#historyWrap{animation:esiJoinIn .58s cubic-bezier(.2,.78,.22,1) both}
+#historyWrap details{animation:esiSlideSettle .42s ease both}
+#historyWrap details[open]>div{animation:esiJoinIn .42s ease both}
+#quiz #qt{animation:esiJoinIn .48s cubic-bezier(.2,.78,.22,1) both}
+#quiz #op>div{transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s ease,border-color .28s ease}
+#quiz #op>div:hover{transform:translate3d(3px,-1px,0);box-shadow:0 8px 20px rgba(14,165,104,.11)}
+#setup.card,#historyWrap.card{transition:box-shadow .35s ease,border-color .35s ease,transform .35s ease}
+#setup.card:focus-within,#historyWrap.card:focus-within{box-shadow:0 18px 46px rgba(0,0,0,.2),0 0 0 1px rgba(212,173,84,.16)!important}
+#res button,#historyWrap button{transition:transform .22s ease,box-shadow .22s ease,filter .22s ease}
+#res button:active,#historyWrap button:active{transform:scale(.975)}
+@media(prefers-reduced-motion:reduce){
+ #res *,#historyWrap *,#quiz #qt,#quiz #op>div{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+</style>
 </head>
 <body>
     <header class="esi-quiz-header">
