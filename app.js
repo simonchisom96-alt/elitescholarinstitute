@@ -952,7 +952,15 @@
         html:not(.esi-motion-reduced) #res,
         html:not(.esi-motion-reduced) .modal-overlay.active .modal-box,
         html:not(.esi-motion-reduced) .modal-overlay.show .modal-box{animation:none!important}
-        html:not(.esi-motion-reduced) body *{scroll-behavior:auto!important}
+        html:not(.esi-motion-reduced) body *,
+        html:not(.esi-motion-reduced) body button,
+        html:not(.esi-motion-reduced) body a,
+        html:not(.esi-motion-reduced) body [role=button]{
+          animation:none!important;transition:none!important;scroll-behavior:auto!important;
+        }
+        html:not(.esi-motion-reduced) body button:active,
+        html:not(.esi-motion-reduced) body a:active,
+        html:not(.esi-motion-reduced) body [role=button]:active{transform:none!important;filter:none!important}
       }
     `;
     document.head.appendChild(style);
