@@ -4514,7 +4514,6 @@ if (window.__esiSinglePlayerRestorePending) {
 }
 
 function replayQuiz(modeName,id){
-    setSoloActiveQuizState(true);
     IS_REDO=true;IS_ENDING=false;
     let hw=document.getElementById('historyWrap');if(hw){hw.hidden=true;hw.style.display='none';hw.setAttribute('aria-hidden','true');}
     ['historyToggleSetup','historyToggleResult'].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button){button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');}});
@@ -4523,6 +4522,7 @@ function replayQuiz(modeName,id){
     try{const parsed=JSON.parse(localStorage.getItem(key)||'[]');hist=Array.isArray(parsed)?parsed:[];}catch(_){}
     const item=hist.find(h=>String(h.id)===String(id));
     if(!item||!Array.isArray(item.qs)||!item.qs.length){toast('This saved quiz could not be loaded.');return;}
+    setSoloActiveQuizState(true);
 
     Q=item.qs;ans=new Array(Q.length).fill(null);flg=new Set();timedOut=new Set();
     sessionSpeedLogs=new Array(Q.length).fill(0);sc=0;i=0;
