@@ -3234,12 +3234,27 @@ function readCachedMPProfile(uid){
     }catch(error){return null;}
 }
 function cacheMPProfile(){
-    if(!MY_UID || !ME || ME.uid!==MY_UID || String(ME.username||'').trim().length<3)return;
+    if(!MY_UID || !ME || ME.isAnonymous || (mauth.currentUser&&mauth.currentUser.isAnonymous) || ME.uid!==MY_UID || String(ME.username||'').trim().length<3)return;
     try{localStorage.setItem(MP_PROFILE_CACHE_PREFIX+MY_UID,JSON.stringify(ME));}
     catch(error){console.warn('[Multiplayer] local profile cache unavailable:',error);}
 }
 async function initAfterAuth(uid){
     MY_UID=uid;
+    const authUser=mauth.currentUser;
+    if(authUser&&authUser.isAnonymous){
+        // Anonymous play uses a temporary in-memory identity only. It never
+        // loads or creates a permanent mp_users profile or username reservation.
+        ME={uid,username:'Anonymous',isAnonymous:true,elo:1000,wins:0,losses:0,draws:0,
+            totalMatches:0,bestStreak:0,xp:0,level:1,coins:0,avatarEmoji:'🎓',
+            achievements:{},favoriteSubject:null};
+        const nameModal=$('nameModal');
+        if(nameModal)nameModal.classList.remove('active');
+        const splash=$('loadingSplash');
+        if(splash)splash.style.display='none';
+        setupPresence(uid);
+        onProfileReady();
+        return;
+    }
     // Reuse the last confirmed profile immediately, then reconcile it with Firebase.
     // This removes the profile network round-trip from repeat-launch startup without
     // making cached data authoritative for account identity or match writes.
@@ -3319,7 +3334,7 @@ async function initAfterAuth(uid){
 // ============================================================================================
 function todayStr(d){ d=d||new Date(); return d.toISOString().slice(0,10); }
 async function checkDailyStreak(){
-    if(!ME)return;
+    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous)return;
     let today=todayStr();
     if(ME.lastLoginDate===today)return; // already claimed today
     let yesterday=todayStr(new Date(Date.now()-86400000));
@@ -8513,8 +8528,8 @@ function calcMPRankingScore(e){
 }
 
 async function updateMPLeaderboard(){
-    // Only a signed-in ESI Google account may publish a public leaderboard row.
-    if(!ME||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous||mauth.currentUser.uid!==MY_UID||!String(ME.username||'').trim())return;
+    // Anonymous sessions are temporary display identities and never enter rankings.
+    if(!ME||ME.isAnonymous||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous||mauth.currentUser.uid!==MY_UID||!String(ME.username||'').trim())return;
     let month=curMonthMP();let key=MP_LB_PREFIX+month;
     let entry={
         uid:MY_UID, name:ME.username, elo:ME.elo, wins:ME.wins||0, losses:ME.losses||0,
