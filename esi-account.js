@@ -1725,14 +1725,63 @@
 
   // Explicit guest choice must replace any remembered Google session.
   // Merely hiding the gate would leave a previously signed-in Firebase UID active.
+  const OFFLINE_GUEST_MODE_KEY = 'esi_offline_guest_mode_v1';
+
+  async function establishGuestFirebaseSessions() {
+    await ensureFirebaseSDK();
+    const soloConfig = {
+      apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupYWV0',
+      authDomain: 'leadersboard-7dacc.firebaseapp.com',
+      databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
+      projectId: 'leadersboard-7dacc',
+      storageBucket: 'leadersboard-7dacc.firebasestorage.app',
+      messagingSenderId: '855741214857',
+      appId: '1:855741214857:web:d943c7c24d78ec581d5658'
+    };
+    let soloApp = firebase.apps.find(app => app.name === 'esiLeaderboardAccount');
+    if (!soloApp) soloApp = firebase.initializeApp(soloConfig, 'esiLeaderboardAccount');
+    const projectIds = new Set([CENTRAL_CONFIG.projectId, 'leadersboard-7dacc']);
+    const apps = firebase.apps.filter(app => app.options && projectIds.has(app.options.projectId));
+    if (!apps.some(app => app.name === soloApp.name)) apps.push(soloApp);
+    const centralAuth = getCentralAuth();
+    if (centralAuth && !apps.some(app => app.name === centralAuth.app.name)) apps.push(centralAuth.app);
+    const auths = [...new Set(apps.map(app => app.auth()))];
+    for (const auth of auths) {
+      if (!auth.currentUser) await auth.signInAnonymously();
+    }
+    const confirmedCentral = getCentralAuth();
+    if (!confirmedCentral.currentUser) await confirmedCentral.signInAnonymously();
+    return !!(confirmedCentral.currentUser && soloApp.auth().currentUser);
+  }
+
+  // Retry only the anonymous session when connectivity returns. Never link it
+  // to a Google identity or run the permanent-account data merge for a guest.
+  window.addEventListener('online', () => {
+    if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) !== '1') return;
+    establishGuestFirebaseSessions().then(ok => {
+      if (ok) {
+        localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
+        setStatus('Anonymous session connected. Your guest progress can now sync.');
+      }
+    }).catch(error => console.warn('[ESI Account] offline guest sync will retry:', error));
+  });
+
   async function continueAsGuest() {
     const root = document.getElementById('esiGoogleAccount');
     const button = root && root.querySelector('.esi-continue');
     if (button) { button.disabled = true; button.textContent = 'Starting anonymous session…'; }
     try {
+      if (!navigator.onLine) {
+        try { localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1'); } catch (_) {}
+        dismissedThisPage = true;
+        if (root) root.hidden = true;
+        lockPageScroll(false);
+        setStatus('Offline guest session started. Your progress is saved on this device and will sync to Anonymous when you are online.');
+        return true;
+      }
       await ensureFirebaseSDK();
       const soloConfig = {
-        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
+        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupYWV0',
         authDomain: 'leadersboard-7dacc.firebaseapp.com',
         databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
         projectId: 'leadersboard-7dacc',
@@ -1740,8 +1789,6 @@
         messagingSenderId: '855741214857',
         appId: '1:855741214857:web:d943c7c24d78ec581d5658'
       };
-      // Create the same named Solo auth app used by Single Player so a saved
-      // Google session in that separate Firebase project cannot leak into guest mode.
       let soloApp = firebase.apps.find(app => app.name === 'esiLeaderboardAccount');
       if (!soloApp) soloApp = firebase.initializeApp(soloConfig, 'esiLeaderboardAccount');
       const projectIds = new Set([CENTRAL_CONFIG.projectId, 'leadersboard-7dacc']);
@@ -1750,13 +1797,9 @@
       const centralAuth = getCentralAuth();
       if (centralAuth && !apps.some(app => app.name === centralAuth.app.name)) apps.push(centralAuth.app);
       const auths = [...new Set(apps.map(app => app.auth()))];
-
-      // Sign out every ESI identity app first, but do not delete any account data.
       for (const auth of auths) {
         if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
       }
-      // Establish temporary anonymous sessions for both the central Multiplayer
-      // project and the separate Single Player leaderboard project.
       for (const auth of auths) {
         if (!auth.currentUser) await auth.signInAnonymously();
         if (auth.currentUser && !auth.currentUser.isAnonymous) {
@@ -1769,7 +1812,7 @@
           !soloApp.auth().currentUser || !soloApp.auth().currentUser.isAnonymous) {
         throw new Error('Could not establish anonymous ESI sessions.');
       }
-
+      try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
       dismissedThisPage = true;
       if (root) root.hidden = true;
       lockPageScroll(false);
