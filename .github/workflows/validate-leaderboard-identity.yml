@@ -1,0 +1,35 @@
+name: ESI Shared Leaderboard Identity Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'singleplay.js'
+      - 'esi-account.js'
+      - 'multiplayer-core.js'
+      - 'quiz1.html'
+      - 'quiz.html'
+      - 'tests/leaderboard-identity.test.js'
+      - '.github/workflows/validate-leaderboard-identity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  leaderboard-identity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check ESI account and quiz JavaScript
+        run: |
+          node --check singleplay.js
+          node --check esi-account.js
+          node --check multiplayer-core.js
+          node --check app.js
+      - name: Run shared leaderboard identity tests
+        run: node --test tests/leaderboard-identity.test.js
