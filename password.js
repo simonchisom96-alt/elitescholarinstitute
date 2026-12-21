@@ -105,6 +105,7 @@ try{sessionStorage.removeItem('notif_is_admin');}catch(_){}
 window.__esiAdminUnlockedThisPage=false;
 let readIds = new Set();
 const responseCache=Object.create(null),responseListeners=new Map();
+const quizVotesCache=Object.create(null),quizVoteListeners=new Map();
 let responseRenderQueued=false;
 let viewedIds = new Set();
 let savedIds = new Set();
@@ -763,7 +764,7 @@ function matchesSearch(it, q){
 }
 function renderFeed(){
   // Use only the current response cache/listener pair; no legacy private-response references.
-  Object.values(cache).forEach(ensureResponseListener);
+  Object.values(cache).forEach(item=>{ensureResponseListener(item);if(item&&item.type==='quiz')ensureQuizVoteListener(item);});
   let items = Object.values(cache);
   const q = searchQuery.trim().toLowerCase();
   if(q) items = items.filter(it=>matchesSearch(it,q));
@@ -891,7 +892,7 @@ function renderCard(it){
       }).join('') +
       `<div class="poll-total">${total} vote${total===1?'':'s'} total${hasVoted?' · You voted':''}${(total>0 && canViewResponses)?` · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','poll')">View responses</span>`:''}</div>`;
   } else if(it.type==='quiz' && postData.quiz){
-    const quizVotes = postData.quiz.votes || {};
+    const quizVotes = quizVotesCache[it.id] || {};
     const quizRevision=Number(postData.quiz.revision)||0;
     const quizVoterEntries = Object.keys(quizVotes).filter(uid=>Number(quizVotes[uid]&&quizVotes[uid].revision||0)===quizRevision).map(dId=>({dId, ...normalizeVote(quizVotes[dId])})).filter(e=>e.choices.length);
     const myQuizRecord=recordForCurrentUser(quizVotes,myUid());
@@ -917,7 +918,7 @@ function renderCard(it){
         </div>`;
       }).join('') +
       (hasAnswered ? `<div class="quiz-explanation"><strong>Explanation:</strong> ${esc(postData.quiz.explanation)}</div>` : '') +
-      (quizVoterEntries.length ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View votes</span></div>` : '');
+      ((isCurrentEsiAdmin() || (it.uid && myUid()===it.uid)) ? (quizVoterEntries.length ? `<div class="poll-total">${quizVoterEntries.length} answer${quizVoterEntries.length===1?'':'s'} so far · <span class="view-responses-link" role="button" tabindex="0" onclick="event.stopPropagation();openVoteViewer('${it.id}','quiz')">View votes</span></div>` : '') : (hasAnswered ? '<div class="poll-total">Your answer has been recorded.</div>' : ''));
   }
 
   // Reactions & admin tooltips
@@ -1143,10 +1144,10 @@ async function answerQuiz(notifId,optIdx){
   if(existingAnswer&&Number(existingAnswer.revision||0)===revision){toast('Your quiz answer has already been submitted.','orange');return;}
   try{
     const uid=await getUid();if(!uid)return;
-    const ref=db.ref(`notifications/${notifId}/quiz/votes/${uid}`);
+    const ref=db.ref(`quizVotes/${notifId}/${uid}`);
     const quiz=effectivePostData(it).quiz||{},revision=Number(quiz.revision)||0;const result=await ref.transaction(current=>!current||Number(current.revision||0)!==revision?{opt:optIdx,name:displayName||('Scholar'+deviceId.slice(-4)),uid,ts:firebase.database.ServerValue.TIMESTAMP,deviceId,revision}:undefined,undefined,false);
     if(!result.committed)toast('Your quiz answer has already been submitted.','orange');
-    else{it.quiz=it.quiz||{};it.quiz.votes=it.quiz.votes||{};it.quiz.votes[uid]=result.snapshot.val();renderFeed();}
+    else{quizVotesCache[notifId]=quizVotesCache[notifId]||{};quizVotesCache[notifId][uid]=result.snapshot.val();renderFeed();}
   }catch(err){console.warn('[ESI quiz answer]',err.code||err.message||err);toast('Your answer could not be saved. Please try again.','orange');}
 }
 
@@ -1238,7 +1239,7 @@ function replyToResponse(notifId, authorName){
 function ensureResponseListener(item){
  if(!item||!item.id||!firebase.auth().currentUser)return;
  const id=String(item.id),isQuiz=item.type==='quiz';
- if(isQuiz&&!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
+ // Written quiz responses are public to all authenticated community members.
  if(responseListeners.has(id))return;
  const path=isQuiz?'quizResponses/'+id:'notifications/'+id+'/responses';
  const ref=db.ref(path);let firstSnapshot=true;
@@ -1275,6 +1276,27 @@ function ensureResponseListener(item){
   responseListeners.delete(id);
   console.warn('[ESI responses attach]',id,error.code||error.message||error);
  }
+}
+function ensureQuizVoteListener(item){
+  if(!item||!item.id||!firebase.auth().currentUser)return;
+  const id=String(item.id),uid=myUid();
+  const privileged=!!(isCurrentEsiAdmin()||(item.uid&&uid===item.uid));
+  const path=privileged?'quizVotes/'+id:'quizVotes/'+id+'/'+uid;
+  const existing=quizVoteListeners.get(id);
+  if(existing&&existing.path===path)return;
+  if(existing){existing.ref.off('value',existing.callback);quizVoteListeners.delete(id);}
+  const ref=db.ref(path);
+  const callback=snap=>{
+    if(privileged)quizVotesCache[id]=snap.val()||{};
+    else{
+      quizVotesCache[id]=quizVotesCache[id]||{};
+      if(snap.exists())quizVotesCache[id][uid]=snap.val();
+      else delete quizVotesCache[id][uid];
+    }
+    renderFeed();
+  };
+  quizVoteListeners.set(id,{ref,callback,path});
+  ref.on('value',callback,error=>console.warn('[ESI private quiz answers]',id,error.code||error.message||error));
 }
 function toggleSavePost(id){
   if(savedIds.has(id)){
@@ -1808,7 +1830,7 @@ async function sendQuiz(){
   if(!explanation){toast('Provide an explanation','orange');return;}
   const file=$('composeQuizImgFile').files[0];
   const urlInput=$('composeQuizImgUrl').value.trim();
-  const finalize=imgUrl=>pushNotif({type:'quiz',quiz:{question,options,correctIndex,explanation,imageUrl:imgUrl||'',votes:{}},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
+  const finalize=imgUrl=>pushNotif({type:'quiz',quiz:{question,options,correctIndex,explanation,imageUrl:imgUrl||''},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
   if(file){
     $('uploadProgressWrap').style.display='block';
     $('uploadProgressLabel').textContent='Processing quiz image...';
@@ -1855,6 +1877,24 @@ async function trySettingsAdminLogin(){
     if(input) input.value='';
   });
 }
+async function migrateLegacyQuizVotes(){
+  try{
+    const snap=await db.ref('notifications').once('value');
+    const updates={};
+    snap.forEach(child=>{
+      const item=child.val()||{};
+      const votes=item.quiz&&item.quiz.votes;
+      if(item.type==='quiz'&&votes&&typeof votes==='object'&&Object.keys(votes).length){
+        Object.keys(votes).forEach(uid=>{
+          const record=votes[uid];
+          if(record&&typeof record==='object')updates['quizVotes/'+child.key+'/'+uid]=record;
+        });
+        updates['notifications/'+child.key+'/quiz/votes']=null;
+      }
+    });
+    if(Object.keys(updates).length)await db.ref().update(updates);
+  }catch(error){console.warn('[ESI legacy quiz answer privacy migration]',error.code||error.message||error);}
+}
 async function attemptAdminSignIn(pw, onSuccessClose){
   if(isAdminBanned())return;
   if(!pw){toast('Enter the admin password','orange');return;}
@@ -1871,6 +1911,7 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     adminUnlockInProgress=false;
     if(onSuccessClose)onSuccessClose();
     toast('Admin access granted ✓', 'blue');
+    await migrateLegacyQuizVotes();
 
     updateAdminUI();
     renderFeed();
