@@ -101,6 +101,7 @@ function isCurrentEsiAdmin(){
     unlocked && window.__esiAdminUnlockedThisPage===true);
 }
 let readIds = new Set();
+const privateResponseCache=Object.create(null),privateResponseListeners=new Map(),announcedResponseIds=new Set();
 let viewedIds = new Set();
 let savedIds = new Set();
 let cache = {};
@@ -682,28 +683,35 @@ async function unlockNotificationAudio(){
 document.addEventListener('pointerdown',unlockNotificationAudio,{passive:true});
 document.addEventListener('touchstart',unlockNotificationAudio,{passive:true});
 document.addEventListener('keydown',unlockNotificationAudio);
-async function playBeep(){
-  if(!soundOn)return;
-  try{
-    const AudioCtx=window.AudioContext||window.webkitAudioContext;
-    if(!AudioCtx)return;
-    if(!esiNotificationAudioContext)esiNotificationAudioContext=new AudioCtx();
-    const ctx=esiNotificationAudioContext;
-    if(ctx.state==='suspended')await ctx.resume();
-    if(ctx.state!=='running')return;
-    const start=ctx.currentTime;
-    [[1046.5,0,0.42,0.16],[1568,0.018,0.34,0.075],[2093,0.035,0.25,0.035]].forEach(([frequency,offset,duration,volume])=>{
-      const oscillator=ctx.createOscillator(),gain=ctx.createGain();
-      oscillator.type='sine';
-      oscillator.frequency.setValueAtTime(frequency,start+offset);
-      gain.gain.setValueAtTime(0.0001,start+offset);
-      gain.gain.exponentialRampToValueAtTime(volume,start+offset+0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001,start+offset+duration);
-      oscillator.connect(gain);gain.connect(ctx.destination);
-      oscillator.start(start+offset);oscillator.stop(start+offset+duration+0.02);
-    });
-  }catch(error){console.warn('[ESI notification bell]',error);}
+let notificationSoundStyle='grand-bell';
+const notificationSoundProfiles={
+ 'grand-bell':[[880,0,.42,.18],[1320,.055,.58,.13],[1760,.11,.72,.075]],
+ 'soft-chime':[[1046.5,0,.22,.11],[1568,.12,.34,.075],[2093,.25,.48,.045]],
+ 'double-bell':[[740,0,.28,.16],[1110,.025,.42,.11],[740,.34,.28,.16],[1110,.365,.42,.11]],
+ 'warm-ding':[[659.25,0,.3,.16],[987.77,.06,.42,.11],[1318.5,.12,.52,.06]]
+};
+async function playBeep(forcePreview=false){
+ if(!soundOn&&!forcePreview)return;
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;
+  if(!esiNotificationAudioContext)esiNotificationAudioContext=new AudioCtx();
+  const ctx=esiNotificationAudioContext;if(ctx.state==='suspended')await ctx.resume();if(ctx.state!=='running')return;
+  const start=ctx.currentTime,profile=notificationSoundProfiles[notificationSoundStyle]||notificationSoundProfiles['grand-bell'];
+  profile.forEach(([frequency,offset,duration,volume])=>{
+   const oscillator=ctx.createOscillator(),gain=ctx.createGain();oscillator.type='sine';
+   oscillator.frequency.setValueAtTime(frequency,start+offset);gain.gain.setValueAtTime(.0001,start+offset);
+   gain.gain.exponentialRampToValueAtTime(volume,start+offset+.014);gain.gain.exponentialRampToValueAtTime(.0001,start+offset+duration);
+   oscillator.connect(gain);gain.connect(ctx.destination);oscillator.start(start+offset);oscillator.stop(start+offset+duration+.025);
+  });
+ }catch(error){console.warn('[ESI notification bell]',error);}
 }
+function changeNotificationSound(value){
+ notificationSoundStyle=notificationSoundProfiles[value]?value:'grand-bell';
+ try{localStorage.setItem('notif_sound_style',notificationSoundStyle);}catch(_){}
+ void playBeep(true);
+}
+function previewNotificationSound(){void playBeep(true);}
+
 function handleNewItem(item){
   const itemId = String(item && item.id || '');
   if(itemId && announcedNotificationIds.has(itemId)) return;
@@ -788,7 +796,8 @@ function renderFeed(){
 
   items.forEach((it,index)=>{
     const id=String(it.id);
-    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),renderState]);
+    ensurePrivateResponseListener(it);
+    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),JSON.stringify(privateResponseCache[id]||{}),renderState]);
     let card=existing.get(id);
     if(!card||card.dataset.renderKey!==signature){
       const template=document.createElement('template');
@@ -927,7 +936,7 @@ function renderCard(it){
   const emojiPickerBtns = canWriteCommunity?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}" aria-label="React with ${e}">${e}</button>`).join(''):'';
 
   // WhatsApp-style responses
-  const responses = it.responses || {};
+  const responses = privateResponseCache[it.id] || {};
   const responseIds = canViewResponses ? Object.keys(responses) : [];
   const responseListHtml = responseIds.map(rId => {
     const r = responses[rId];
@@ -1193,9 +1202,9 @@ async function sendResponse(notifId){
   if(sendBtn){if(sendBtn.disabled)return;sendBtn.disabled=true;sendBtn.textContent='Sending…';}
   try{
     const uid=await getUid();if(!uid)return;
-    const ref=db.ref(`notifications/${notifId}/responses`).push();
+    const ref=db.ref(`notificationResponses/${notifId}`).push();
     await ref.set({authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})});
-    replyTargetName='';inputEl.value='';renderFeed();
+    replyTargetName='';inputEl.value='';toast('Response sent ✓','blue');
   }catch(error){console.warn('[ESI response]',error.code||error.message||error);toast('Your response could not be saved. Please try again.','orange');}
   finally{if(sendBtn&&sendBtn.isConnected){sendBtn.disabled=false;sendBtn.textContent='Send';}}
 }
@@ -1208,6 +1217,35 @@ function replyToResponse(notifId, authorName){
     inputEl.value = `@${authorName} `;
     inputEl.focus();
   }
+}
+function ensurePrivateResponseListener(item){
+ if(!item||!item.id||!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
+ const id=String(item.id);if(privateResponseListeners.has(id))return;
+ const ref=db.ref('notificationResponses/'+id);
+ const callback=snap=>{
+  const next=snap.val()||{},previous=privateResponseCache[id]||{};
+  Object.keys(next).forEach(responseId=>{
+   const response=next[responseId],key=id+':'+responseId;
+   if(!previous[responseId]&&response&&response.uid!==myUid()&&!announcedResponseIds.has(key)){
+    announcedResponseIds.add(key);playBeep();toast('💬 New response to your ESI message','blue');
+   }
+  });
+  privateResponseCache[id]=next;renderFeed();
+ };
+ ref.on('value',callback,error=>console.warn('[ESI private responses]',id,error.code||error.message||error));
+ privateResponseListeners.set(id,{ref,callback});
+}
+async function migrateLegacyPrivateResponses(){
+ if(!isCurrentEsiAdmin())return;
+ try{
+  const snap=await db.ref('notifications').once('value'),records=snap.val()||{};
+  for(const [id,item] of Object.entries(records)){
+   const legacy=item&&item.responses;
+   if(!legacy||typeof legacy!=='object'||!Object.keys(legacy).length)continue;
+   await db.ref('notificationResponses/'+id).update(legacy);
+   await db.ref('notifications/'+id+'/responses').remove();
+  }
+ }catch(error){console.warn('[ESI legacy response migration]',error.code||error.message||error);toast('Some older responses still need a privacy migration. Keep admin access unlocked and retry.','orange');}
 }
 function toggleSavePost(id){
   if(savedIds.has(id)){
@@ -1678,7 +1716,7 @@ async function sendMessage(){
   const button=document.querySelector('#composeSection-message .btn-send');
   if(button){button.disabled=true;button.textContent='Sending…';}
   try{
-    await pushNotif({type:'message',text,priority:($('composePriority')&&$('composePriority').value)||'normal',pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
+    await pushNotif({type:'message',text,priority:($('composePriority')&&$('composePriority').value)||'normal',pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
   }finally{if(button){button.disabled=false;button.textContent='Broadcast Message';}}
 }
 
@@ -1690,7 +1728,7 @@ async function sendImage(){
     const url=$('composeImgUrl').value.trim();
     if(!url){toast('Paste an image URL','orange');return;}
     if(!/^https:\/\//i.test(url)){toast('Use a valid HTTPS image URL','orange');return;}
-    await pushNotif({type:'image',imageUrl:url,text:caption,priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
+    await pushNotif({type:'image',imageUrl:url,text:caption,priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
     return;
   }
   const file=$('composeImgFile').files[0];
@@ -1700,7 +1738,7 @@ async function sendImage(){
   $('uploadProgressLabel').textContent='Processing image...';
   try{
     const dataUrl=await fileToDataUrl(file);
-    await pushNotif({type:'image',imageUrl:dataUrl,text:caption,priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
+    await pushNotif({type:'image',imageUrl:dataUrl,text:caption,priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
   }catch(err){console.error('[ESI image]',err);}
   finally{$('uploadProgressWrap').style.display='none';}
 }
@@ -1714,7 +1752,7 @@ async function sendPoll(){
   if(options.length<2){toast('Add at least 2 options','orange');return;}
   const file=$('composePollImgFile').files[0];
   const urlInput=$('composePollImgUrl').value.trim();
-  const finalize=imgUrl=>pushNotif({type:'poll',poll:{question,options,allowMultiple,imageUrl:imgUrl||'',votes:{}},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
+  const finalize=imgUrl=>pushNotif({type:'poll',poll:{question,options,allowMultiple,imageUrl:imgUrl||'',votes:{}},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
   if(file){
     $('uploadProgressWrap').style.display='block';
     $('uploadProgressLabel').textContent='Processing poll image...';
@@ -1741,7 +1779,7 @@ async function sendQuiz(){
   if(!explanation){toast('Provide an explanation','orange');return;}
   const file=$('composeQuizImgFile').files[0];
   const urlInput=$('composeQuizImgUrl').value.trim();
-  const finalize=imgUrl=>pushNotif({type:'quiz',quiz:{question,options,correctIndex,explanation,imageUrl:imgUrl||'',votes:{}},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},responses:{},views:{}});
+  const finalize=imgUrl=>pushNotif({type:'quiz',quiz:{question,options,correctIndex,explanation,imageUrl:imgUrl||'',votes:{}},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
   if(file){
     $('uploadProgressWrap').style.display='block';
     $('uploadProgressLabel').textContent='Processing quiz image...';
@@ -1799,6 +1837,7 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     sessionStorage.setItem('notif_is_admin','true');
     if(onSuccessClose)onSuccessClose();
     toast('Admin access granted ✓', 'blue');
+    void migrateLegacyPrivateResponses();
     updateAdminUI();
     renderFeed();
   }catch(err){
@@ -1869,7 +1908,7 @@ async function refreshSettingsAdminSection(){
   }
   el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Administrator unlocked on this device</strong><span>Group is currently '+(communityOpen?'OPEN':'LOCKED')+'. This shared state survives refreshes for everyone.</span></div></div><div class="settings-row"><span><strong>Open Group</strong><br><small>When off, only authenticated admins can send. Members cannot post or reply. This setting is saved for everyone.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Lock Admin Controls</strong><span>End admin access on this device without changing the group setting.</span></button></div>';
 }
-function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');void refreshPhoneNotificationSetting();}
+function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;const tone=$('notificationSoundStyle');if(tone)tone.value=notificationSoundStyle;refreshSettingsAdminSection();if(modal)modal.classList.add('show');void refreshPhoneNotificationSetting();}
 function closeSettings(){const input=$('settingsAdminPw');if(input)input.value='';const modal=$('settingsModal');if(modal)modal.classList.remove('show');}
 function toggleSound(e){
   soundOn=!!(e&&e.target&&e.target.checked);
@@ -2019,6 +2058,8 @@ async function init(){
   isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL&&sessionStorage.getItem('notif_is_admin')==='true');
   window.__esiAdminUnlockedThisPage=isAdmin;
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
+  notificationSoundStyle=localStorage.getItem('notif_sound_style')||'grand-bell';
+  if(isCurrentEsiAdmin())void migrateLegacyPrivateResponses();
   void refreshPhoneNotificationSetting();
   updateAdminUI();
   setupObserver();
