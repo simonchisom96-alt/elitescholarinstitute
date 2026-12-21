@@ -199,6 +199,7 @@
       url: String(payload.url || "/notification.html").slice(0, 1000),
       subscriptionId: String(payload.subscriptionId || "").slice(0, 80),
       externalId: String(payload.externalId || "").slice(0, 128),
+      notificationId: String(payload.notificationId || "").slice(0, 128),
       deliveryId
     });
     let lastError = null;
