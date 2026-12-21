@@ -76,7 +76,7 @@
           }
         },
         "pinned": {
-          ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
+          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'",
           ".validate": "newData.isBoolean()"
         }
       }
