@@ -972,7 +972,7 @@ function renderCard(it){
   const responsesSectionHtml = `<div class="responses-section">
     <div class="response-list">${canViewResponses ? (responseListHtml || '<div style="font-size:10px;color:var(--muted2)">No responses yet. Be the first to reply!</div>') : '<div style="font-size:10px;color:var(--muted2)">Responses are visible only to the message author and admin.</div>'}</div>
     <div class="response-reply-bar">
-      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canRespond?'Type a response...':'Sign in to respond'}" ${canRespond?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
+      <input type="text" class="response-input" id="respInput-${it.id}" placeholder="${canRespond?'Type a response...':'Group is locked'}" ${canRespond?'':'disabled'} onkeydown="if(event.key==='Enter'){event.preventDefault();sendResponse('${it.id}')}">
       <button class="response-send-btn" ${canRespond?'':'disabled'} onclick="sendResponse('${it.id}')">Send</button>
     </div>
   </div>`;
