@@ -68,7 +68,7 @@ async function getGoogleSigningKeys() {
   return jwksCache.keys;
 }
 
-export async function verifyFirebaseAdminToken(request) {
+export async function verifyFirebaseUserToken(request) {
   const authorization = request.headers.get("Authorization") || "";
   const match = /^Bearer\s+(.+)$/i.exec(authorization);
   if (!match) throw Object.assign(new Error("Missing Firebase authorization"), { statusCode: 401 });
@@ -113,6 +113,11 @@ export async function verifyFirebaseAdminToken(request) {
     new TextEncoder().encode(parts[0] + "." + parts[1])
   );
   if (!valid) throw Object.assign(new Error("Invalid Firebase token signature"), { statusCode: 401 });
+  return payload;
+}
+
+export async function verifyFirebaseAdminToken(request) {
+  const payload = await verifyFirebaseUserToken(request);
   if (payload.email !== ADMIN_EMAIL) {
     throw Object.assign(new Error("Admin account required: sign in with the configured ESI admin email."), { statusCode: 403 });
   }
