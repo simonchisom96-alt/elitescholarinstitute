@@ -869,6 +869,10 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
       <label class="switch"><input type="checkbox" id="soundToggle" onchange="toggleSound(event)"><span class="slider-tog"></span></label>
     </div>
     <div class="settings-row">
+      <span>🎵 Bell sound style<br><small>Choose and preview the sound used for new ESI messages and replies.</small></span>
+      <div style="display:flex;align-items:center;gap:6px"><select id="notificationSoundStyle" onchange="changeNotificationSound(this.value)" style="max-width:132px"><option value="grand-bell">Grand Bell</option><option value="soft-chime">Soft Chime</option><option value="double-bell">Double Bell</option><option value="warm-ding">Warm Ding</option></select><button class="small-btn" type="button" onclick="previewNotificationSound()">Preview</button></div>
+    </div>
+    <div class="settings-row">
       <span>📱 Phone notifications<br><small>Receive admin announcements when ESI is in the background.</small></span>
       <button class="small-btn" id="enablePushBtn" type="button" onclick="togglePhoneNotifications()">Checking…</button>
     </div>
