@@ -13,6 +13,12 @@
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || ((auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true) && newData.child('uid').val() === auth.uid))",
           ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','at']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 60 && newData.child('at').isNumber())"
         }
+      },
+      "adminSessions": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.email === 'admin@elitescholarinstitute.app'",
+          ".validate": "newData.isBoolean()"
+        }
       }
     },
     "notifications": {
@@ -76,7 +82,7 @@
           }
         },
         "pinned": {
-          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app'",
+          ".write": "auth != null && auth.token.email === 'admin@elitescholarinstitute.app' && root.child('notificationSettings/adminSessions').child(auth.uid).val() === true",
           ".validate": "newData.isBoolean()"
         }
       }
