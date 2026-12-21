@@ -977,12 +977,12 @@ function renderCard(it){
   const viewsHtml = isAdmin ? `<div class="card-views-counter" style="cursor:pointer" onclick="openViewsViewer('${it.id}')">${viewCount} 👁️ Views, Click to see viewers</div>` : '';
 
   const adminMode=isCurrentEsiAdmin();
-  const ownMessage=it.authorRole==='member'&&!!it.uid&&myUid()===it.uid;
-  const adminRow = adminMode ? `<div class="admin-row">
+  const ownMessage=!!it.uid&&myUid()===it.uid;
+  const adminRow = (adminMode || ownMessage) ? `<div class="admin-row ${ownMessage&&!adminMode?'member-message-actions':' '}">
       <button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>
       <button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button>
       <button class="admin-btn danger" data-action="delete" data-id="${it.id}">🗑️ Delete</button>
-    </div>` : (ownMessage ? `<div class="admin-row member-message-actions"><button class="admin-btn" data-action="edit" data-id="${it.id}">✏️ Edit</button><button class="admin-btn danger" data-action="delete" data-id="${it.id}">🗑️ Delete</button></div>` : '');
+    </div>` : '';
 
   return `<div class="notif-card ${urgent?'urgent':''} ${it.pinned?'pinned':''} ${unread?'unread':''}" data-card-id="${it.id}">
     <div class="card-top">
@@ -1304,7 +1304,7 @@ function shareCard(id){
 }
 async function deleteNotif(id){
   const it=cache[id],user=auth.currentUser,adminMode=isCurrentEsiAdmin();
-  const ownMessage=!!(it&&it.authorRole==='member'&&user&&it.uid===user.uid);
+  const ownMessage=!!(it&&user&&it.uid===user.uid);
   if(!adminMode&&!ownMessage){toast('You can only delete your own message.','orange');return;}
   if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
   if(!confirm(adminMode?'Delete this notification for everyone?':'Delete your message for everyone?'))return;
@@ -1344,12 +1344,14 @@ function removeNotificationFromLocalCache(id){
   }catch(error){console.warn('[ESI local notification cleanup]',error);}
 }
 function togglePin(id){
-  if(!isCurrentEsiAdmin()) return;
+  const it=cache[id],user=auth.currentUser;
+  const ownMessage=!!(it&&user&&it.uid===user.uid);
+  if(!isCurrentEsiAdmin()&&!ownMessage) return;
   const cur = !!(cache[id] && cache[id].pinned);
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
 let editingOwnMessage=false,editingNotificationType='message';
-function canEditOwnMessage(it){return !!(it&&it.authorRole==='member'&&it.uid&&myUid()===it.uid);}
+function canEditOwnMessage(it){return !!(it&&it.uid&&myUid()===it.uid);}
 function editEsc(v){return esc(v==null?'':String(v));}
 function editField(label,id,value,area=false){return '<div class="field"><label>'+editEsc(label)+'</label>'+(area?'<textarea id="'+id+'">'+editEsc(value)+'</textarea>':'<input id="'+id+'" type="text" value="'+editEsc(value)+'">')+'</div>';}
 function editFormMessage(message){const el=$('editValidationMessage');if(!el)return;el.textContent=message||'';el.style.display=message?'block':'none';}
