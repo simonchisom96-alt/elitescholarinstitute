@@ -1857,30 +1857,85 @@ async function refreshSettingsAdminSection(){
   }
   el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Administrator unlocked on this device</strong><span>Group is currently '+(communityOpen?'OPEN':'LOCKED')+'. This shared state survives refreshes for everyone.</span></div></div><div class="settings-row"><span><strong>Open Group</strong><br><small>When off, only authenticated admins can send. Members cannot post or reply. This setting is saved for everyone.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Lock Admin Controls</strong><span>End admin access on this device without changing the group setting.</span></button></div>';
 }
-function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');}
+function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');void refreshPhoneNotificationSetting();}
 function closeSettings(){const input=$('settingsAdminPw');if(input)input.value='';const modal=$('settingsModal');if(modal)modal.classList.remove('show');}
 function toggleSound(e){
   soundOn=!!(e&&e.target&&e.target.checked);
   try{localStorage.setItem('notif_sound_on',soundOn?'1':'0');}catch(_){}
 }
+function dismissPushWelcome(){
+  try{localStorage.setItem('esi_push_welcome_seen_v1','1');}catch(_){}
+  const modal=$('pushWelcomeModal');if(modal)modal.classList.remove('show');
+}
+function maybeShowPushWelcome(){
+  let seen=false;try{seen=localStorage.getItem('esi_push_welcome_seen_v1')==='1';}catch(_){}
+  if(seen)return;
+  const modal=$('pushWelcomeModal');if(!modal)return;
+  const message=$('pushWelcomeMessage');
+  const permission=('Notification' in window)?Notification.permission:'unsupported';
+  if(permission==='granted'){
+    // A previously allowed browser permission does not need another welcome prompt.
+    dismissPushWelcome();return;
+  }
+  if(permission==='denied'&&message)message.textContent='Notifications are currently blocked by your browser. You can still manage ESI settings here, but to allow them again, change ESI’s notification permission in your browser site settings.';
+  modal.classList.add('show');
+}
+async function refreshPhoneNotificationSetting(){
+  const button=$('enablePushBtn');if(!button)return;
+  try{
+    if(typeof window.getESIPushSubscription!=='function'){button.textContent='Enable';return;}
+    const status=await window.getESIPushSubscription();
+    if(status.optedIn){button.textContent='Turn off';button.dataset.enabled='true';}
+    else if(status.permission==='denied'){button.textContent='Blocked in browser';button.dataset.enabled='false';}
+    else{button.textContent='Enable';button.dataset.enabled='false';}
+  }catch(_){button.textContent='Enable';button.dataset.enabled='false';}
+}
 async function enablePhoneNotifications(){
-  const button=$('enablePushBtn');
+  const button=$('pushWelcomeEnable');
   if(button){button.disabled=true;button.textContent='Connecting…';}
   try{
-    if(typeof window.requestESIPushPermission!=='function')throw new Error('Phone notification service is still loading. Please wait a moment and try again.');
-    const permission=await window.requestESIPushPermission();
-    if(permission===true||permission==='granted'){
-      if(button)button.textContent='Enabled ✓';
+    if(typeof window.setESIPushEnabled!=='function')throw new Error('Phone notification service is still loading. Please wait a moment and try again.');
+    const result=await window.setESIPushEnabled(true);
+    if(result===true){
+      dismissPushWelcome();
       toast('Phone notifications enabled on this device.','blue');
+    }else if(result==='denied'){
+      const message=$('pushWelcomeMessage');
+      if(message)message.textContent='Your browser has blocked notifications for ESI. Open your browser’s site settings, change Notifications to Allow, then return to ESI Settings.';
+      toast('Notifications are blocked by your browser. Change the ESI site permission in browser settings.','orange');
     }else{
-      if(button)button.textContent='Enable';
-      toast('Notification permission was not granted.','orange');
+      toast('Notification permission was not granted. You can enable it later in Settings.','orange');
     }
   }catch(error){
-    if(button)button.textContent='Try again';
     console.error('[ESI phone notifications]',error);
     toast(error&&error.message?error.message:'Could not enable phone notifications.','orange');
-  }finally{if(button)button.disabled=false;}
+  }finally{
+    if(button){button.disabled=false;button.textContent='Enable Notifications';}
+    await refreshPhoneNotificationSetting();
+  }
+}
+async function togglePhoneNotifications(){
+  const button=$('enablePushBtn');if(button){button.disabled=true;button.textContent='Please wait…';}
+  try{
+    const status=typeof window.getESIPushSubscription==='function'?await window.getESIPushSubscription():{optedIn:false,permission:'default'};
+    if(status.optedIn){
+      if(typeof window.setESIPushEnabled!=='function')throw new Error('Phone notification service is still loading.');
+      await window.setESIPushEnabled(false);
+      toast('Phone notifications turned off for this device.','blue');
+    }else{
+      if(status.permission==='denied'){
+        toast('Notifications are blocked by your browser. Change ESI’s notification permission in browser site settings, then return here.','orange');
+      }else{
+        await enablePhoneNotifications();
+      }
+    }
+  }catch(error){
+    console.error('[ESI phone notification setting]',error);
+    toast(error&&error.message?error.message:'Could not update phone notification settings.','orange');
+  }finally{
+    if(button)button.disabled=false;
+    await refreshPhoneNotificationSetting();
+  }
 }
 function clearReadHistory(){
   readIds = new Set();
@@ -1951,6 +2006,8 @@ async function init(){
   isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL&&sessionStorage.getItem('notif_is_admin')==='true');
   window.__esiAdminUnlockedThisPage=isAdmin;
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
+  setTimeout(maybeShowPushWelcome, 900);
+  setTimeout(()=>{ void refreshPhoneNotificationSetting(); }, 1200);
   updateAdminUI();
   setupObserver();
 
