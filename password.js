@@ -95,11 +95,10 @@ let isAdmin = false, soundOn = true, communityOpen = false;
 function isCurrentEsiAdmin(){
   const user=auth.currentUser;
   const email=String(user&&user.email||'').trim().toLowerCase();
-  // Admin identity is granted only after the password flow succeeds AND the
-  // Firebase session belongs to the configured admin account. Members remain
-  // members even though they have anonymous Firebase authentication.
+  let unlocked=false;
+  try{unlocked=sessionStorage.getItem('notif_is_admin')==='true';}catch(_){}
   return !!(user && email===String(ADMIN_EMAIL||'').trim().toLowerCase() &&
-    (window.__esiAdminUnlockedThisPage===true || isAdmin===true));
+    unlocked && window.__esiAdminUnlockedThisPage===true);
 }
 let readIds = new Set();
 let viewedIds = new Set();
@@ -671,30 +670,39 @@ function stopFlash(){
 window.addEventListener('focus', stopFlash);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) stopFlash(); });
 
-function playBeep(){
-  if(!soundOn) return;
-  let ctx;
+let esiNotificationAudioContext=null;
+async function unlockNotificationAudio(){
   try{
     const AudioCtx=window.AudioContext||window.webkitAudioContext;
     if(!AudioCtx)return;
-    ctx=new AudioCtx();
+    if(!esiNotificationAudioContext)esiNotificationAudioContext=new AudioCtx();
+    if(esiNotificationAudioContext.state==='suspended')await esiNotificationAudioContext.resume();
+  }catch(error){console.warn('[ESI bell audio unlock]',error);}
+}
+document.addEventListener('pointerdown',unlockNotificationAudio,{passive:true});
+document.addEventListener('touchstart',unlockNotificationAudio,{passive:true});
+document.addEventListener('keydown',unlockNotificationAudio);
+async function playBeep(){
+  if(!soundOn)return;
+  try{
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)return;
+    if(!esiNotificationAudioContext)esiNotificationAudioContext=new AudioCtx();
+    const ctx=esiNotificationAudioContext;
+    if(ctx.state==='suspended')await ctx.resume();
+    if(ctx.state!=='running')return;
     const start=ctx.currentTime;
-    // Two short, decaying partials create a clean bell-like notification ring.
     [[1046.5,0,0.42,0.16],[1568,0.018,0.34,0.075],[2093,0.035,0.25,0.035]].forEach(([frequency,offset,duration,volume])=>{
-      const oscillator=ctx.createOscillator();
-      const gain=ctx.createGain();
+      const oscillator=ctx.createOscillator(),gain=ctx.createGain();
       oscillator.type='sine';
       oscillator.frequency.setValueAtTime(frequency,start+offset);
       gain.gain.setValueAtTime(0.0001,start+offset);
       gain.gain.exponentialRampToValueAtTime(volume,start+offset+0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001,start+offset+duration);
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-      oscillator.start(start+offset);
-      oscillator.stop(start+offset+duration+0.02);
+      oscillator.connect(gain);gain.connect(ctx.destination);
+      oscillator.start(start+offset);oscillator.stop(start+offset+duration+0.02);
     });
-    window.setTimeout(()=>{try{ctx.close();}catch(_){}},800);
-  }catch(error){try{if(ctx)ctx.close();}catch(_){}}
+  }catch(error){console.warn('[ESI notification bell]',error);}
 }
 function handleNewItem(item){
   const itemId = String(item && item.id || '');
@@ -942,7 +950,7 @@ function renderCard(it){
   const viewCount = Object.keys(viewsObj).length;
   const viewsHtml = isAdmin ? `<div class="card-views-counter" style="cursor:pointer" onclick="openViewsViewer('${it.id}')">${viewCount} 👁️ Views, Click to see viewers</div>` : '';
 
-  const adminMode=isAdmin||isCurrentEsiAdmin();
+  const adminMode=isCurrentEsiAdmin();
   const ownMessage=it.uid&&myUid()===it.uid;
   const adminRow = adminMode ? `<div class="admin-row">
       <button class="admin-btn" data-action="pin" data-id="${it.id}">${it.pinned?'📌 Unpin':'📌 Pin'}</button>
@@ -1226,7 +1234,7 @@ function shareCard(id){
   }
 }
 async function deleteNotif(id){
-  const it=cache[id],user=auth.currentUser,adminMode=isAdmin||isCurrentEsiAdmin();
+  const it=cache[id],user=auth.currentUser,adminMode=isCurrentEsiAdmin();
   const ownMessage=!!(it&&user&&it.uid===user.uid);
   if(!adminMode&&!ownMessage){toast('You can only delete your own message.','orange');return;}
   if(!id){toast('This notification could not be identified. Refresh and try again.','orange');return;}
@@ -1267,7 +1275,7 @@ function removeNotificationFromLocalCache(id){
   }catch(error){console.warn('[ESI local notification cleanup]',error);}
 }
 function togglePin(id){
-  if(!isAdmin && !isCurrentEsiAdmin()) return;
+  if(!isCurrentEsiAdmin()) return;
   const cur = !!(cache[id] && cache[id].pinned);
   db.ref('notifications/'+id+'/pinned').set(!cur).catch(e=>toast('Pin failed: '+e.message,'orange'));
 }
@@ -1309,14 +1317,13 @@ function addEditOption(){
  const rm=document.createElement('button');rm.type='button';rm.className='opt-remove';rm.textContent='✕';rm.onclick=()=>removeEditOption(rm);row.appendChild(rm);
  wrap.appendChild(row);refreshEditOptionRows();editFormMessage('');
 }
-async function openEditModal(id){try{await getUid();}catch(error){console.warn('[ESI edit auth]',error);return;}const it=cache[id];if(!it)return;const admin=isAdmin||isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;if(editingOwnMessage&&!communityWriteAllowed())return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label class="edit-multiple-wrap"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
+async function openEditModal(id){try{await getUid();}catch(error){console.warn('[ESI edit auth]',error);return;}const it=cache[id];if(!it)return;const admin=isCurrentEsiAdmin();editingOwnMessage=!admin&&canEditOwnMessage(it);if(!admin&&!editingOwnMessage)return;editingNotificationType=it.type||'message';const post=effectivePostData(it),host=$('editStructuredFields'),textField=$('editTextContent');$('editNotifId').value=id;host.innerHTML='';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}if(editingNotificationType==='poll'&&post.poll){textField.style.display='none';host.innerHTML=editField('Poll question','editQuestion',post.poll.question)+editOptionsMarkup(post.poll.options,false,-1)+'<label class="edit-multiple-wrap"><input id="editAllowMultiple" type="checkbox" '+(post.poll.allowMultiple?'checked':'')+'> Allow multiple selections</label>';}else if(editingNotificationType==='quiz'&&post.quiz){textField.style.display='none';host.innerHTML=editField('Quiz question','editQuestion',post.quiz.question)+editOptionsMarkup(post.quiz.options,true,post.quiz.correctIndex)+editField('Explanation','editExplanation',post.quiz.explanation,true);}else{textField.style.display='block';textField.value=post.text;textField.placeholder=editingNotificationType==='image'?'Edit image caption...':'Edit message...';}$('editModal').classList.add('show');}
 function closeEditModal(){$('editModal').classList.remove('show');$('editNotifId').value='';$('editTextContent').value='';$('editStructuredFields').innerHTML='';$('editTextContent').style.display='block';editFormMessage('');const save=$('editModal').querySelector('.btn-send');if(save){save.disabled=false;save.textContent='Save Changes';}editingOwnMessage=false;editingNotificationType='message';}
 async function saveEditedNotification(){
   const id=$('editNotifId').value,it=cache[id];
   if(!id||!it)return;
-  const admin=isAdmin||isCurrentEsiAdmin(),own=editingOwnMessage;
+  const admin=isCurrentEsiAdmin(),own=editingOwnMessage;
   if(!admin&&!own)return;
-  if(own&&!communityWriteAllowed())return;
   const saveButton=$('editModal').querySelector('.btn-send');
   if(saveButton){if(saveButton.disabled)return;saveButton.disabled=true;saveButton.textContent='Saving…';}
   editFormMessage('');
@@ -1602,13 +1609,13 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
   try{
     const user=auth.currentUser;
     if(!user)throw new Error('Your secure session is not ready. Please refresh and try again.');
-    if(!isAdmin){
+    if(!isCurrentEsiAdmin()){
       const modeSnap=await db.ref('notificationSettings/communityOpen').once('value');
       communityOpen=modeSnap.val()===true;
       if(!communityOpen)throw new Error('The admin has locked community posting.');
     }
     const replyTarget=window.ESI_REPLY_TARGET||null;
-    const authorIsAdmin=isCurrentEsiAdmin()||isAdmin;
+    const authorIsAdmin=isCurrentEsiAdmin();
     const payload={...data,...(!data.replyTo&&replyTarget?{replyTo:replyTarget}:{}),uid:user.uid,authorRole:authorIsAdmin?'admin':'member'};
     const ref=db.ref('notifications').push();
     await ref.set(payload);
@@ -1630,11 +1637,11 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       updateUnreadBadge();
     }catch(uiError){console.error('[ESI immediate message render]',uiError);}
     toast('Message sent ✓','blue');
-    // Only admin-authored top-level broadcasts trigger phone push; member posts and replies do not.
-    if(authorIsAdmin && typeof window.sendESIPush==='function'){
+    // Any new post can notify subscribed users; the server verifies ownership of this exact record.
+    if(typeof window.sendESIPush==='function'){
       const pushText=(payload.poll&&payload.poll.question)||(payload.quiz&&payload.quiz.question)||payload.text||'A new announcement has been posted.';
       const pushTitle=payload.type==='poll'?'New ESI poll':payload.type==='quiz'?'New ESI quiz':payload.type==='image'?'New ESI image':'Elite Scholar Institute';
-      void window.sendESIPush({title:pushTitle,message:String(pushText).slice(0,4000),imageUrl:pushImageUrl||'',url:'/notification.html',deliveryId:'esi-'+savedId})
+      void window.sendESIPush({title:pushTitle,message:String(pushText).slice(0,4000),imageUrl:pushImageUrl||'',url:'/notification.html?open='+encodeURIComponent(savedId),notificationId:savedId,deliveryId:'esi-'+savedId})
         .then(result=>console.info('[ESI phone push] accepted',result&&result.recipients))
         .catch(pushError=>console.warn('[ESI phone push] announcement saved; push delivery failed',pushError));
     }
@@ -1829,7 +1836,7 @@ function updateAdminUI(){
   if(typeof window.ESI_UPDATE_ROOM_COMPOSER==='function')window.ESI_UPDATE_ROOM_COMPOSER();
 }
 async function setCommunityMode(enabled){
-  if(!isAdmin){toast('Only an authenticated ESI admin can change community access.','orange');refreshSettingsAdminSection();return;}
+  if(!isCurrentEsiAdmin()){toast('Only an unlocked ESI admin can change community access.','orange');refreshSettingsAdminSection();return;}
   try{
     await db.ref('notificationSettings/communityOpen').set(!!enabled);
     communityOpen=!!enabled;
@@ -1869,15 +1876,14 @@ function dismissPushWelcome(){
 }
 function maybeShowPushWelcome(){
   let seen=false;try{seen=localStorage.getItem('esi_push_welcome_seen_v1')==='1';}catch(_){}
-  if(seen)return;
   const modal=$('pushWelcomeModal');if(!modal)return;
-  const message=$('pushWelcomeMessage');
   const permission=('Notification' in window)?Notification.permission:'unsupported';
-  if(permission==='granted'){
-    // A previously allowed browser permission does not need another welcome prompt.
-    dismissPushWelcome();return;
+  if(permission!=='default'){
+    try{localStorage.setItem('esi_push_welcome_seen_v1','1');}catch(_){}
+    modal.classList.remove('show');
+    return;
   }
-  if(permission==='denied'&&message)message.textContent='Notifications are currently blocked by your browser. You can still manage ESI settings here, but to allow them again, change ESI’s notification permission in your browser site settings.';
+  if(seen)return;
   modal.classList.add('show');
 }
 async function refreshPhoneNotificationSetting(){
@@ -1987,6 +1993,7 @@ function downloadLightboxImage(){
    INITIALIZATION
 ============================================================ */
 async function init(){
+  maybeShowPushWelcome();
   // Firebase rules require an authenticated visitor. Wait for anonymous
   // sign-in to finish BEFORE attaching any notification/database listeners;
   // starting them together can produce a permanent first-load permission error.
@@ -2007,8 +2014,7 @@ async function init(){
   isAdmin=!!(auth.currentUser&&String(auth.currentUser.email||'').trim().toLowerCase()===ADMIN_EMAIL&&sessionStorage.getItem('notif_is_admin')==='true');
   window.__esiAdminUnlockedThisPage=isAdmin;
   soundOn = localStorage.getItem('notif_sound_on') !== '0';
-  setTimeout(maybeShowPushWelcome, 900);
-  setTimeout(()=>{ void refreshPhoneNotificationSetting(); }, 1200);
+  void refreshPhoneNotificationSetting();
   updateAdminUI();
   setupObserver();
 
