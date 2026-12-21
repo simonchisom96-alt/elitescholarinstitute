@@ -189,7 +189,7 @@
   };
 
   window.sendESIPush = async function(payload = {}) {
-    if (!window.auth || !auth.currentUser) throw new Error("Admin authentication required");
+    if (!window.auth || !auth.currentUser) throw new Error("A signed-in ESI account is required");
     const token = await auth.currentUser.getIdToken(true);
     const deliveryId = String(payload.deliveryId || ("esi-" + crypto.randomUUID())).slice(0, 128);
     const requestBody = JSON.stringify({
