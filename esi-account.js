@@ -1751,7 +1751,12 @@
     }
     const confirmedCentral = getCentralAuth();
     if (!confirmedCentral.currentUser) await confirmedCentral.signInAnonymously();
-    return !!(confirmedCentral.currentUser && soloApp.auth().currentUser);
+    if (!confirmedCentral.currentUser || !confirmedCentral.currentUser.isAnonymous ||
+        !soloApp.auth().currentUser || !soloApp.auth().currentUser.isAnonymous) return false;
+    // Upload the device's queued study data under this anonymous UID only.
+    // The existing account-switch snapshot logic keeps it separate from Google accounts.
+    await syncSinglePlayerData(confirmedCentral);
+    return true;
   }
 
   // Retry only the anonymous session when connectivity returns. Never link it
