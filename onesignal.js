@@ -111,7 +111,9 @@
   window.requestESIPushPermission = async function() {
     const OneSignal = await window.ESIOneSignalReady;
     if (!OneSignal.Notifications) throw new Error("OneSignal notifications are unavailable");
-    await OneSignal.Notifications.requestPermission();
+    // Browsers do not allow a site to re-prompt after the user has blocked it.
+    if (getBrowserPermission() === "denied") return "denied";
+    if (getBrowserPermission() !== "granted") await OneSignal.Notifications.requestPermission();
     const permission = OneSignal.Notifications.permission;
     if (permission !== true && permission !== "granted") return permission;
     if (OneSignal.User?.PushSubscription?.optIn) {
@@ -119,9 +121,30 @@
     }
     const status = await waitForESIPushSubscription(OneSignal);
     if (!status.optedIn || !status.id || !status.token) {
-      throw new Error("Browser permission is granted, but OneSignal has not created an active push subscription/token yet. Keep this ESI page open, check your connection, then tap Re-establish Push Subscription again.");
+      throw new Error("Browser permission is granted, but the phone notification subscription is not ready yet. Keep ESI open and try again.");
     }
     return permission;
+  };
+
+  // ESI can opt a device in/out of its own push subscription while respecting
+  // the browser's permission decision. It cannot override a browser-level block.
+  window.setESIPushEnabled = async function(enabled) {
+    const OneSignal = await window.ESIOneSignalReady;
+    if (!OneSignal.User?.PushSubscription) throw new Error("Phone notification subscription is unavailable.");
+    if (!enabled) {
+      if (OneSignal.User.PushSubscription.optOut) await OneSignal.User.PushSubscription.optOut();
+      return false;
+    }
+    if (getBrowserPermission() === "denied") return "denied";
+    if (getBrowserPermission() !== "granted") {
+      const result = await window.requestESIPushPermission();
+      if (result !== true && result !== "granted") return result;
+    } else if (OneSignal.User.PushSubscription.optIn) {
+      await OneSignal.User.PushSubscription.optIn();
+    }
+    const status = await waitForESIPushSubscription(OneSignal);
+    if (!status.optedIn || !status.id || !status.token) throw new Error("The phone notification subscription is not ready yet.");
+    return true;
   };
 
   window.getESIPushSubscription = async function() {
