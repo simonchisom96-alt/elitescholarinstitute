@@ -119,6 +119,7 @@ let lastMaxTimestamp = Number(localStorage.getItem(LAST_BROADCAST_TS_KEY) || 0);
 let replayOnReconnect = false;
 const announcedNotificationIds = new Set();
 let dbRefHandle = null, dbRefCb = null;
+let initialFeedTimeoutId = null;
 let observer = null;
 
 const ALL_REACTIONS = ['😴','🙇','😂','🥳','📚','😭','🤓','😄','👀', '🧠', '🎓', '⚡', '🏆','🥺','🥶','🥵','👍','❤️', '🔥', '😘', '🎉', '😮', '👏', '💯', '🚀', '💡', '🤔', '🎯', '🙌','💪','📌','🌚','🤭','😁','☺️'];
@@ -451,14 +452,37 @@ function removeDeletedNotificationFromThisDevice(snapshot){
     updateUnreadBadge();
   }
 }
+function finishInitialFeedLoading(){
+  if(initialFeedTimeoutId){clearTimeout(initialFeedTimeoutId);initialFeedTimeoutId=null;}
+  const skeleton=$('skeletonWrap');
+  if(skeleton)skeleton.style.display='none';
+}
 function subscribe(){
   if(dbRefHandle && dbRefCb) dbRefHandle.off('value', dbRefCb);
   const ref = db.ref('notifications').orderByChild('timestamp').limitToLast(pageLimit);
-  dbRefCb = ref.on('value', processSnapshot, err=>{
+  if(!initialLoadDone){
+    if(initialFeedTimeoutId)clearTimeout(initialFeedTimeoutId);
+    initialFeedTimeoutId=setTimeout(()=>{
+      if(initialLoadDone)return;
+      finishInitialFeedLoading();
+      if(!Object.keys(cache).length){
+        renderFeed();
+        toast('Notifications are taking longer than expected. Check your connection, then tap refresh.', 'orange');
+      }
+    },8000);
+  }
+  dbRefCb = ref.on('value', snap=>{
+    try{processSnapshot(snap);}
+    catch(error){
+      console.error('[ESI notification render]',error);
+      finishInitialFeedLoading();
+      toast('Notifications could not be displayed. Tap refresh to try again.', 'orange');
+    }
+  }, err=>{
     console.warn('[ESI notification feed]',err.code||'',err.message||String(err));
-    if(err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||''))return;
-    toast('Connection error. Please refresh and try again.', 'orange');
-    $('skeletonWrap').style.display='none';
+    finishInitialFeedLoading();
+    const denied=err.code==='PERMISSION_DENIED' || /permission_denied|permission denied/i.test(err.message||'');
+    toast(denied?'Notification access was denied. Please sign in again or contact ESI support.':'Connection error while loading notifications. Please check your connection and tap refresh.', 'orange');
   });
   dbRefHandle = ref;
 }
@@ -584,7 +608,7 @@ function processSnapshot(snap){
   saveNotificationCache(cache);
   hasMore = ids.length >= pageLimit;
   $('loadMoreBtn').style.display = hasMore ? 'block' : 'none';
-  $('skeletonWrap').style.display = 'none';
+  finishInitialFeedLoading();
   initialLoadDone = true;
   renderFeed();
   updateUnreadBadge();
@@ -2038,10 +2062,18 @@ async function init(){
   // Firebase rules require an authenticated visitor. Wait for anonymous
   // sign-in to finish BEFORE attaching any notification/database listeners;
   // starting them together can produce a permanent first-load permission error.
-  try{
-    await authPersistenceReady;
-  }catch(error){
-    console.error('[ESI notification auth readiness]',error);
+  let authTimeoutId=null;
+  const authResult=await Promise.race([
+    authPersistenceReady.then(()=>({ready:true})),
+    new Promise(resolve=>{authTimeoutId=setTimeout(()=>resolve({ready:false}),8000);})
+  ]);
+  if(authTimeoutId)clearTimeout(authTimeoutId);
+  if(!authResult.ready && !auth.currentUser){
+    const skeleton=$('skeletonWrap');
+    if(skeleton)skeleton.style.display='none';
+    renderFeed();
+    toast('Secure sign-in is taking too long. Check your connection and tap refresh.', 'orange');
+    return;
   }
   if(!auth.currentUser){
     const skeleton = $('skeletonWrap');
@@ -2097,16 +2129,5 @@ async function init(){
   subscribe();
   void replayMissedBroadcasts();
 
-  // If Firebase never emits a value/error (for example, a stalled connection),
-  // release the skeleton and leave the listener active for a later recovery.
-  setTimeout(()=>{
-    const skeleton = $('skeletonWrap');
-    if(skeleton && getComputedStyle(skeleton).display !== 'none'){
-      skeleton.style.display = 'none';
-      if(!Object.keys(cache).length){
-        toast('Notifications are taking too long to load. Check your connection and tap refresh.', 'orange');
-      }
-    }
-  }, 10000);
 }
 window.addEventListener('DOMContentLoaded', init);
