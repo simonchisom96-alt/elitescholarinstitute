@@ -22,7 +22,7 @@
 <script src="./firebase-config.js"></script>
 <script>window.OneSignalDeferred=window.OneSignalDeferred||[];</script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./onesignal.js?v=20261221-admin-bell-push" defer></script>
+<script src="./onesignal.js?v=20261221-push-toggle" defer></script>
 <script src="./app.js?v=36.2518-notification-bell-exemption" defer></script>
 
 <style>
@@ -870,7 +870,7 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
     </div>
     <div class="settings-row">
       <span>📱 Phone notifications<br><small>Receive admin announcements when ESI is in the background.</small></span>
-      <button class="small-btn" id="enablePushBtn" type="button" onclick="enablePhoneNotifications()">Enable</button>
+      <button class="small-btn" id="enablePushBtn" type="button" onclick="togglePhoneNotifications()">Checking…</button>
     </div>
     <div class="settings-row">
       <span>ESI updates by Gmail</span>
@@ -928,9 +928,19 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 </div>
 
 <div id="toastContainer"></div>
+<div class="modal-overlay" id="pushWelcomeModal" style="z-index:10050">
+  <div class="modal-box" style="max-width:380px;text-align:center">
+    <div style="font-size:38px;margin-bottom:8px">🔔</div>
+    <div class="modal-head" style="justify-content:center"><h2>STAY UPDATED WITH ESI</h2></div>
+    <p id="pushWelcomeMessage" style="font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 16px">Allow phone notifications so you can receive important ESI announcements even when the page is in the background.</p>
+    <button class="btn-send" id="pushWelcomeEnable" type="button" onclick="enablePhoneNotifications()">Enable Notifications</button>
+    <button class="small-btn" style="width:100%;margin-top:9px" type="button" onclick="dismissPushWelcome()">Not now</button>
+  </div>
+</div>
 
 
-<script src="./password.js?v=20261221-admin-bell-push" defer></script>
+
+<script src="./password.js?v=20261221-first-visit-push-settings" defer></script>
 
 
 
