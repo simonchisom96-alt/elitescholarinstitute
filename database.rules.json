@@ -101,7 +101,7 @@
         ".read": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
         "$uid": {
           ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
-          ".write": "auth != null && (auth.uid === $uid || auth.token.email === 'admin@elitescholarinstitute.app')",
+          ".write": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || (auth.uid === $uid && (!data.exists() || (newData.child('revision').isNumber() && data.child('revision').val() !== newData.child('revision').val()))))",
           ".validate": "newData.hasChildren(['opt','name','ts','uid','revision']) && newData.child('uid').val() === $uid && newData.child('opt').isNumber() && newData.child('ts').isNumber() && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && newData.child('name').isString() && newData.child('name').val().length <= 60"
         }
       }
