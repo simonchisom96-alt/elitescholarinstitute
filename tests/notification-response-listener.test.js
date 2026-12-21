@@ -18,6 +18,7 @@ test('notification response listener is registered before Firebase can fire its 
   const sandbox = {
     responseListeners: new Map(),
     responseCache: Object.create(null),
+    responseRenderQueued: false,
     firebase: { auth: () => ({ currentUser: { uid: 'member-2' } }) },
     db: { ref: () => ({ on: (event, callback) => {
       attachCount++;
@@ -47,4 +48,35 @@ test('notification response listener defers feed rendering after receiving a val
   assert.match(listenerSource, /responseListeners\\.set\\(id,\\{ref,callback\\}\\);[\\s\\S]*?ref\\.on\\('value',callback/);
   assert.match(listenerSource, /const queueRender=\\(\\)=>/);
   assert.match(listenerSource, /requestAnimationFrame\\(\\(\\)=>\\{/);
+});
+
+test('multiple initial response snapshots coalesce into one feed render', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'password.js'), 'utf8');
+  const start = source.indexOf('function ensureResponseListener(item){');
+  const end = source.indexOf('\nfunction toggleSavePost(id){', start);
+  const listenerSource = source.slice(start, end);
+  const callbacks = [];
+  const frames = [];
+  let renders = 0;
+  const sandbox = {
+    responseListeners: new Map(),
+    responseCache: Object.create(null),
+    responseRenderQueued: false,
+    firebase: { auth: () => ({ currentUser: { uid: 'member-3' } }) },
+    db: { ref: path => ({ on: (event, callback) => callbacks.push({path, callback}) }) },
+    myUid: () => 'member-3',
+    isCurrentEsiAdmin: () => false,
+    requestAnimationFrame: fn => frames.push(fn),
+    renderFeed: () => { renders++; },
+    playBeep: () => {},
+    toast: () => {},
+    console
+  };
+  vm.runInNewContext(listenerSource + '\nthis.ensureResponseListener = ensureResponseListener;', sandbox);
+  sandbox.ensureResponseListener({id:'post-1',type:'message',uid:'author-1'});
+  sandbox.ensureResponseListener({id:'post-2',type:'message',uid:'author-1'});
+  callbacks.forEach(({callback})=>callback({val:()=>({})}));
+  assert.equal(frames.length,1,'initial snapshots for all posts should queue only one full feed render');
+  frames[0]();
+  assert.equal(renders,1);
 });
