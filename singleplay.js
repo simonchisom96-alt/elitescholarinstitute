@@ -3240,6 +3240,8 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
 }
 
 async function gen(autoRetryAttempt=0){
+    lastSoloLeaderboardPayload=null;
+    pendingSoloLeaderboardResult=null;
     IS_REDO=false;IS_ENDING=false;
     if(!sel.size){toast('Pick a subject first.');return;}
     let totalRequested=parseInt($('qcount').value)||0;
@@ -3643,10 +3645,7 @@ async function end(){
     // Never hold the result screen behind sign-in. A signed-in ESI account may
     // save history/performance; anonymous practice still gets its full result,
     // but is deliberately not written to any account history or leaderboard.
-    const hasNamedAccount=!!(auth.currentUser && !auth.currentUser.isAnonymous);
-    lastSoloLeaderboardPayload=(mode!=='free'&&!IS_REDO)
-        ? {id:Date.now(),score:perc,avgSpeedPerQ:avgSec,totalOps}
-        : null;
+
 
     // Every completed attempt is recorded locally immediately, including redo and
     // device-only practice. Cloud persistence is a separate best-effort step and
@@ -3774,6 +3773,11 @@ async function end(){
     // local-only practice. The panel reads the already-saved local record instantly.
     try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
+    // Store the leaderboard attempt only after the completed result has been
+    // fully rendered, so an auth callback cannot cover an unfinished result.
+    lastSoloLeaderboardPayload=(mode!=='free'&&!IS_REDO)
+        ? {id:Date.now(),score:perc,avgSpeedPerQ:avgSec,totalOps}
+        : null;
     // The result is already visible. Only a signed-in ESI account is invited
     // to claim a permanent name and publish this attempt to the leaderboard.
     if(lastSoloLeaderboardPayload&&auth.currentUser&&!auth.currentUser.isAnonymous){
