@@ -6,7 +6,7 @@
 (function(){
   const core = document.createElement('script');
   // Versioned URL forces clients with a stale cached loader/service-worker response to fetch the latest Arena startup fixes.
-  core.src = './multiplayer-core.js?v=20261220-timed-advance-slide-4';
+  core.src = './multiplayer-core.js?v=20261221-leaderboard-half-speed-team-audit';
   core.onload = function(){
     window.isUnlocked = function(){ return true; };
 
