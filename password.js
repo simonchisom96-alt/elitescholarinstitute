@@ -759,6 +759,7 @@ function matchesSearch(it, q){
   return hay.includes(q);
 }
 function renderFeed(){
+  // Use only the current response cache/listener pair; no legacy private-response references.
   Object.values(cache).forEach(ensureResponseListener);
   let items = Object.values(cache);
   const q = searchQuery.trim().toLowerCase();
