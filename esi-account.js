@@ -676,12 +676,6 @@
   async function pageUsesCentralIdentity(centralUser) {
     const pageAuth = readyAuth || getAuth();
     if (!pageAuth || !centralUser || !centralUser.email) return false;
-    const projectId = pageAuth.app && pageAuth.app.options && pageAuth.app.options.projectId;
-    if (projectId !== 'leadersboard-7dacc') {
-      const pageUser = pageAuth.currentUser;
-      return !pageUser || pageUser.isAnonymous ||
-        String(pageUser.email || '').trim().toLowerCase() === String(centralUser.email).trim().toLowerCase();
-    }
     const pageUser = await waitForAuthReady(pageAuth);
     return !!(pageUser && !pageUser.isAnonymous && pageUser.email &&
       String(pageUser.email).trim().toLowerCase() === String(centralUser.email).trim().toLowerCase());
