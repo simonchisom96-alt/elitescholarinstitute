@@ -91,7 +91,7 @@ function getUid(){
 ============================================================ */
 const $ = id => document.getElementById(id);
 let deviceId = null, displayName = null;
-let isAdmin = false, soundOn = true, communityOpen = false;
+let isAdmin = false, soundOn = true, communityOpen = false, adminUnlockInProgress = false;
 function isCurrentEsiAdmin(){
   const user=auth.currentUser;
   const email=String(user&&user.email||'').trim().toLowerCase();
@@ -1858,6 +1858,7 @@ async function trySettingsAdminLogin(){
 async function attemptAdminSignIn(pw, onSuccessClose){
   if(isAdminBanned())return;
   if(!pw){toast('Enter the admin password','orange');return;}
+  adminUnlockInProgress=true;
   try{
     await authPersistenceReady;
     await auth.signInWithEmailAndPassword(ADMIN_EMAIL,pw);
@@ -1867,12 +1868,14 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     window.__esiAdminUnlockedThisPage=true;
     isAdmin=true;
     sessionStorage.setItem('notif_is_admin','true');
+    adminUnlockInProgress=false;
     if(onSuccessClose)onSuccessClose();
     toast('Admin access granted ✓', 'blue');
 
     updateAdminUI();
     renderFeed();
   }catch(err){
+    adminUnlockInProgress=false;
     console.warn('[admin auth] sign-in failed', err.code);
     if(err.code === 'auth/configuration-not-found' || err.code === 'auth/operation-not-allowed'){
       toast('Email/Password sign-in isn\'t enabled for this project yet — check Firebase Console → Authentication → Sign-in method', 'orange');
@@ -1909,7 +1912,7 @@ auth.onAuthStateChanged(user=>{
   const adminUnlocked=adminIdentity&&sessionStorage.getItem('notif_is_admin')==='true'&&window.__esiAdminUnlockedThisPage===true;
   window.__esiAdminUnlockedThisPage=adminUnlocked;
   if(adminUnlocked!==isAdmin){isAdmin=adminUnlocked;updateAdminUI();renderFeed();}
-  if(!adminUnlocked){
+  if(!adminUnlocked&&!adminUnlockInProgress){
     sessionStorage.removeItem('notif_is_admin');
     if(adminIdentity)db.ref('notificationSettings/adminSessions/'+user.uid).remove().catch(error=>console.warn('[ESI admin lock] Could not clear stale Firebase admin session:',error));
   }
