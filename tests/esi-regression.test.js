@@ -73,3 +73,44 @@ test('new NGL helper is included in update and offline manifests', () => {
   assert.ok(manifest.files.includes('esi-ngl-redirect.js'));
   assert.match(read('sw.js'), /'\/esi-ngl-redirect\.js'/);
 });
+
+
+test('multiplayer leaderboard auto-scroll runs at exactly half its former speed', () => {
+  const core = read('multiplayer-core.js');
+  assert.match(core, /wrap\.scrollLeft\+=direction\*0\.55;/);
+  assert.match(core, /\},35\);/);
+  assert.match(core, /addEventListener\('touchstart',pause/);
+  assert.match(core, /addEventListener\('pointerdown',pause/);
+  assert.match(core, /addEventListener\('mouseenter',pause/);
+});
+test('2v2 custom Team Battle keeps four seats, two per side, and atomic host start', () => {
+  const core = read('multiplayer-core.js');
+  assert.match(core, /let teamSize=teamMode\?parseInt\(\$\('crTeamSize'\)\.value\)\|\|2:1/);
+  assert.match(core, /let maxPlayers=teamMode\?teamSize\*2:2/);
+  assert.match(core, /const capacity=Math\.max\(1,Number\(room\.teamSize\)\|\|1\)/);
+  assert.match(core, /if\(a===0\|\|b===0\)/);
+  assert.match(core, /if\(a>capacity\|\|b>capacity\)/);
+  assert.match(core, /roomRef\.child\('status'\)\.transaction/);
+});
+test('2v2 team tournaments require four entrants and preserve balanced team scoring', () => {
+  const core = read('multiplayer-core.js');
+  assert.match(core, /const maxPlayers=teamMode\?teamSize\*2/);
+  assert.match(core, /const requiredPlayers=fresh\.teamMode\?Math\.max\(2,Number\(fresh\.teamSize\|\|3\)\*2\):2/);
+  assert.match(core, /const requiredPlayers=Math\.max\(2,Number\(t\.teamSize\|\|3\)\*2\)/);
+  assert.match(core, /const capacity=Math\.max\(1,Number\(current\.teamSize\)\|\|3\)/);
+  assert.match(core, /players\.filter\(p=>p\.team==='A'\)/);
+  assert.match(core, /players\.filter\(p=>p\.team==='B'\)/);
+  assert.match(core, /let a=players\.filter\(p=>p\.team==='A'\)\.reduce/);
+  assert.match(core, /let b=players\.filter\(p=>p\.team==='B'\)\.reduce/);
+  assert.match(core, /async function checkTeamTournamentEnd/);
+});
+test('site motion layer adds reduced-motion-safe arena transitions without bell or notification hooks', () => {
+  const motion = read('esi-calm-motion.css');
+  const html = read('quiz.html');
+  assert.match(html, /esi-calm-motion\.css\?v=20261221-multiplayer-motion-101/);
+  assert.match(motion, /\.screen\.active\{animation:esiPeakArrive/);
+  assert.match(motion, /\.modal-overlay\.active \.modal-box\{animation:esiPeakModal/);
+  assert.match(motion, /@media\(prefers-reduced-motion:reduce\)/);
+  const addedLayer = motion.slice(motion.indexOf('/* ESI peak-motion refinement'));
+  assert.doesNotMatch(addedLayer, /notification|bell/i);
+});
