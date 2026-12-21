@@ -74,7 +74,7 @@
       "$notifId": {
         ".read": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
         "$respId": {
-          ".write": "auth != null && !data.exists() && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true) && newData.child('uid').val() === auth.uid",
+          ".write": "auth != null && root.child('notifications').child($notifId).exists() && !data.exists() && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true) && newData.child('uid').val() === auth.uid",
           ".validate": "newData.hasChildren(['authorName','text','timestamp','uid']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('timestamp').isNumber() && newData.child('uid').val() === auth.uid"
         }
       }
