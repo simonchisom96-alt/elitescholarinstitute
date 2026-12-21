@@ -5251,7 +5251,14 @@ html:not(.esi-motion-reduced) .esi-feature-card,
 html:not(.esi-motion-reduced) .esi-book-card,
 html:not(.esi-motion-reduced) .esi-subject-card,
 html:not(.esi-motion-reduced) .esi-quick-link,
-html:not(.esi-motion-reduced) .esi-section-card{
+html:not(.esi-motion-reduced) .esi-section-card,
+html:not(.esi-motion-reduced) .card,
+html:not(.esi-motion-reduced) .result-card,
+html:not(.esi-motion-reduced) .table-box,
+html:not(.esi-motion-reduced) .faq-box,
+html:not(.esi-motion-reduced) .price-box,
+html:not(.esi-motion-reduced) .review-box,
+html:not(.esi-motion-reduced) .government{
  transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s ease,border-color .28s ease,filter .28s ease;
  transform:translateZ(0);
 }
@@ -5261,7 +5268,14 @@ html:not(.esi-motion-reduced) .esi-section-card{
  html:not(.esi-motion-reduced) .esi-book-card:hover,
  html:not(.esi-motion-reduced) .esi-subject-card:hover,
  html:not(.esi-motion-reduced) .esi-quick-link:hover,
- html:not(.esi-motion-reduced) .esi-section-card:hover{
+ html:not(.esi-motion-reduced) .esi-section-card:hover,
+ html:not(.esi-motion-reduced) .card:hover,
+ html:not(.esi-motion-reduced) .result-card:hover,
+ html:not(.esi-motion-reduced) .table-box:hover,
+ html:not(.esi-motion-reduced) .faq-box:hover,
+ html:not(.esi-motion-reduced) .price-box:hover,
+ html:not(.esi-motion-reduced) .review-box:hover,
+ html:not(.esi-motion-reduced) .government:hover{
   transform:translateY(-5px) scale(1.012);box-shadow:0 14px 34px rgba(0,0,0,.22);filter:saturate(1.08)
  }
 }
@@ -5291,7 +5305,7 @@ html:not(.esi-motion-reduced) .esi-motion-reveal.esi-motion-visible{opacity:1;tr
  const root=document.documentElement;
  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){root.classList.add('esi-motion-reduced');return;}
  if(!('IntersectionObserver' in window))return;
- const targets=document.querySelectorAll('.esi-resource-card,.esi-feature-card,.esi-book-card,.esi-subject-card,.esi-quick-link,.esi-section-card,main section');
+ const targets=document.querySelectorAll('.esi-resource-card,.esi-feature-card,.esi-book-card,.esi-subject-card,.esi-quick-link,.esi-section-card,.card,.result-card,.table-box,.faq-box,.price-box,.review-box,.government,main section');
  if(!targets.length)return;
  const observer=new IntersectionObserver(entries=>{
   entries.forEach(entry=>{
