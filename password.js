@@ -101,7 +101,7 @@ function isCurrentEsiAdmin(){
     unlocked && window.__esiAdminUnlockedThisPage===true);
 }
 let readIds = new Set();
-const privateResponseCache=Object.create(null),privateResponseListeners=new Map(),announcedResponseIds=new Set();
+const responseCache=Object.create(null),responseListeners=new Map();
 let viewedIds = new Set();
 let savedIds = new Set();
 let cache = {};
@@ -683,12 +683,13 @@ async function unlockNotificationAudio(){
 document.addEventListener('pointerdown',unlockNotificationAudio,{passive:true});
 document.addEventListener('touchstart',unlockNotificationAudio,{passive:true});
 document.addEventListener('keydown',unlockNotificationAudio);
-let notificationSoundStyle='grand-bell';
+let notificationSoundStyle=localStorage.getItem('notif_sound_style')||'grand-bell';
 const notificationSoundProfiles={
  'grand-bell':[[880,0,.42,.18],[1320,.055,.58,.13],[1760,.11,.72,.075]],
  'soft-chime':[[1046.5,0,.22,.11],[1568,.12,.34,.075],[2093,.25,.48,.045]],
  'double-bell':[[740,0,.28,.16],[1110,.025,.42,.11],[740,.34,.28,.16],[1110,.365,.42,.11]],
- 'warm-ding':[[659.25,0,.3,.16],[987.77,.06,.42,.11],[1318.5,.12,.52,.06]]
+ 'warm-ding':[[659.25,0,.3,.16],[987.77,.06,.42,.11],[1318.5,.12,.52,.06]],
+ 'crystal-chime':[[1174.66,0,.24,.13],[1567.98,.09,.34,.095],[2349.32,.19,.5,.045]]
 };
 async function playBeep(forcePreview=false){
  if(!soundOn&&!forcePreview)return;
@@ -746,7 +747,7 @@ function matchesSearch(it, q){
   return hay.includes(q);
 }
 function renderFeed(){
-  Object.values(cache).forEach(ensurePrivateResponseListener);
+  Object.values(cache).forEach(ensureResponseListener);
   let items = Object.values(cache);
   const q = searchQuery.trim().toLowerCase();
   if(q) items = items.filter(it=>matchesSearch(it,q));
@@ -839,7 +840,7 @@ function renderCard(it){
   const unread = !readIds.has(it.id);
   const isSaved = savedIds.has(it.id);
   const canSeeMemberActivity = true;
-  const canViewResponses = isCurrentEsiAdmin() || (!!it.uid && myUid() === it.uid);
+  const canViewResponses = it.type==='quiz' ? (isCurrentEsiAdmin() || (!!it.uid && myUid() === it.uid)) : true;
   const canWriteCommunity = communityOpen || isAdmin || isCurrentEsiAdmin();
   const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
   const postData=effectivePostData(it);
@@ -937,7 +938,7 @@ function renderCard(it){
   const emojiPickerBtns = canWriteCommunity?ALL_REACTIONS.map(e=>`<button data-action="react" data-id="${it.id}" data-emoji="${e}" aria-label="React with ${e}">${e}</button>`).join(''):'';
 
   // WhatsApp-style responses
-  const responses = privateResponseCache[it.id] || {};
+  const responses = responseCache[it.id] || {};
   const responseIds = canViewResponses ? Object.keys(responses) : [];
   const responseListHtml = responseIds.map(rId => {
     const r = responses[rId];
@@ -1203,7 +1204,9 @@ async function sendResponse(notifId){
   if(sendBtn){if(sendBtn.disabled)return;sendBtn.disabled=true;sendBtn.textContent='Sending…';}
   try{
     const uid=await getUid();if(!uid)return;
-    const ref=db.ref(`notificationResponses/${notifId}`).push();
+    const item=cache[String(notifId)];if(!item)throw new Error('Message not found');
+    const path=item.type==='quiz'?'quizResponses/'+notifId:'notifications/'+notifId+'/responses';
+    const ref=db.ref(path).push();
     await ref.set({authorName:displayName||('Scholar'+deviceId.slice(-4)),text,timestamp:firebase.database.ServerValue.TIMESTAMP,deviceId,uid,...(replyTargetName?{replyTo:replyTargetName}:{})});
     replyTargetName='';inputEl.value='';toast('Response sent ✓','blue');
   }catch(error){console.warn('[ESI response]',error.code||error.message||error);toast('Your response could not be saved. Please try again.','orange');}
@@ -1219,35 +1222,27 @@ function replyToResponse(notifId, authorName){
     inputEl.focus();
   }
 }
-function ensurePrivateResponseListener(item){
- if(!item||!item.id||!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
- const id=String(item.id);if(privateResponseListeners.has(id))return;
- const ref=db.ref('notificationResponses/'+id);
- let firstSnapshot=true;
+function ensureResponseListener(item){
+ if(!item||!item.id||!firebase.auth().currentUser)return;
+ const id=String(item.id),isQuiz=item.type==='quiz';
+ if(isQuiz&&!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
+ if(responseListeners.has(id))return;
+ const path=isQuiz?'quizResponses/'+id:'notifications/'+id+'/responses';
+ const ref=db.ref(path);let firstSnapshot=true;
  const callback=snap=>{
-  const next=snap.val()||{},previous=privateResponseCache[id]||{};
-  if(!firstSnapshot)Object.keys(next).forEach(responseId=>{
-   const response=next[responseId],key=id+':'+responseId;
-   if(!previous[responseId]&&response&&response.uid!==myUid()&&!announcedResponseIds.has(key)){
-    announcedResponseIds.add(key);playBeep();toast('💬 New response to your ESI message','blue');
-   }
-  });
-  firstSnapshot=false;privateResponseCache[id]=next;renderFeed();
- };
- ref.on('value',callback,error=>console.warn('[ESI private responses]',id,error.code||error.message||error));
- privateResponseListeners.set(id,{ref,callback});
-}
-async function migrateLegacyPrivateResponses(){
- if(!isCurrentEsiAdmin())return;
- try{
-  const snap=await db.ref('notifications').once('value'),records=snap.val()||{};
-  for(const [id,item] of Object.entries(records)){
-   const legacy=item&&item.responses;
-   if(!legacy||typeof legacy!=='object'||!Object.keys(legacy).length)continue;
-   for(const [responseId,response] of Object.entries(legacy))await db.ref('notificationResponses/'+id+'/'+responseId).set(response);
-   await db.ref('notifications/'+id+'/responses').remove();
+  const next=snap.val()||{};
+  if(!firstSnapshot){
+   const previous=responseCache[id]||{};
+   Object.keys(next).forEach(responseId=>{
+    if(!previous[responseId]&&next[responseId]&&next[responseId].uid!==myUid()){
+     playBeep();toast('💬 New response to your ESI message','blue');
+    }
+   });
   }
- }catch(error){console.warn('[ESI legacy response migration]',error.code||error.message||error);toast('Some older responses still need a privacy migration. Keep admin access unlocked and retry.','orange');}
+  firstSnapshot=false;responseCache[id]=next;renderFeed();
+ };
+ ref.on('value',callback,error=>console.warn('[ESI responses]',id,error.code||error.message||error));
+ responseListeners.set(id,{ref,callback});
 }
 function toggleSavePost(id){
   if(savedIds.has(id)){
