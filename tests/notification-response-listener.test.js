@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 test('notification response listener is registered before Firebase can fire its first value', () => {
   const source = fs.readFileSync(path.join(process.cwd(), 'password.js'), 'utf8');
   const start = source.indexOf('function ensureResponseListener(item){');
-  const end = source.indexOf('\\nfunction toggleSavePost(id){', start);
+  const end = source.indexOf('\nfunction toggleSavePost(id){', start);
   assert.ok(start >= 0 && end > start, 'response listener function must exist');
   const listenerSource = source.slice(start, end);
 
@@ -32,7 +32,7 @@ test('notification response listener is registered before Firebase can fire its 
     toast: () => {},
     console
   };
-  vm.runInNewContext(listenerSource + '\\nthis.ensureResponseListener = ensureResponseListener;', sandbox);
+  vm.runInNewContext(listenerSource + '\nthis.ensureResponseListener = ensureResponseListener;', sandbox);
   sandbox.ensureResponseListener(item);
   assert.equal(attachCount, 1, 're-render from the first value must not attach a duplicate listener');
   assert.equal(callbackCount, 1);
@@ -42,7 +42,7 @@ test('notification response listener is registered before Firebase can fire its 
 test('notification response listener defers feed rendering after receiving a value', () => {
   const source = fs.readFileSync(path.join(process.cwd(), 'password.js'), 'utf8');
   const start = source.indexOf('function ensureResponseListener(item){');
-  const end = source.indexOf('\\nfunction toggleSavePost(id){', start);
+  const end = source.indexOf('\nfunction toggleSavePost(id){', start);
   const listenerSource = source.slice(start, end);
   assert.match(listenerSource, /responseListeners\\.set\\(id,\\{ref,callback\\}\\);[\\s\\S]*?ref\\.on\\('value',callback/);
   assert.match(listenerSource, /const queueRender=\\(\\)=>/);
