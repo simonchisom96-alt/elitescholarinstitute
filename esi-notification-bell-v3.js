@@ -124,6 +124,7 @@
       originY = rect.top;
       button.style.setProperty('cursor', 'grabbing', 'important');
       button.style.setProperty('will-change', 'left, top');
+      try { if (button.setPointerCapture && event.pointerId !== undefined) button.setPointerCapture(event.pointerId); } catch (_) {}
     }, {passive:true});
     window.addEventListener('pointermove', event => {
       if (!active || event.pointerId !== pointerId) return;
@@ -136,6 +137,7 @@
     const finish = event => {
       if (!active || (event.pointerId !== undefined && event.pointerId !== pointerId)) return;
       active = false;
+      try { if (button.releasePointerCapture && event.pointerId !== undefined && button.hasPointerCapture?.(event.pointerId)) button.releasePointerCapture(event.pointerId); } catch (_) {}
       pointerId = null;
       button.style.setProperty('cursor', 'grab', 'important');
       button.style.removeProperty('will-change');
