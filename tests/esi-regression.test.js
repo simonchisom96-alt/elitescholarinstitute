@@ -112,5 +112,5 @@ test('site motion layer adds reduced-motion-safe arena transitions without bell 
   assert.match(motion, /\.modal-overlay\.active \.modal-box\{animation:esiPeakModal/);
   assert.match(motion, /@media\(prefers-reduced-motion:reduce\)/);
   const addedLayer = motion.slice(motion.indexOf('/* ESI peak-motion refinement'));
-  assert.doesNotMatch(addedLayer, /#esi-notification-bell-v3|\\.notification-item|\\.notif-panel/i);
+  assert.doesNotMatch(addedLayer, /#esi-notification-bell-v3|\.notification-item|\.notif-panel/i);
 });
