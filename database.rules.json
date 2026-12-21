@@ -10,7 +10,7 @@
       },
       "typing": {
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || ((auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notificationSettings/communityOpen').val() === true) && newData.child('uid').val() === auth.uid))",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || ((auth != null && auth.token.email === 'admin@elitescholarinstitute.app' && root.child('notificationSettings/adminSessions').child(auth.uid).val() === true) || root.child('notificationSettings/communityOpen').val() === true) && newData.child('uid').val() === auth.uid)",
           ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','at']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 60 && newData.child('at').isNumber())"
         }
       },
@@ -40,7 +40,7 @@
         },
         "responses": {
           "$respId": {
-            ".write": "auth != null && root.child('notifications').child($notifId).exists() && root.child('notifications').child($notifId).child('type').val() !== 'quiz' && !data.exists() && root.child('notificationSettings/communityOpen').val() === true && newData.child('uid').val() === auth.uid",
+            ".write": "auth != null && root.child('notifications').child($notifId).exists() && root.child('notifications').child($notifId).child('type').val() !== 'quiz' && !data.exists() && (root.child('notificationSettings/communityOpen').val() === true || (auth != null && auth.token.email === 'admin@elitescholarinstitute.app' && root.child('notificationSettings/adminSessions').child(auth.uid).val() === true)) && newData.child('uid').val() === auth.uid",
             ".validate": "newData.hasChildren(['authorName','text','timestamp','uid']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('timestamp').isNumber() && newData.child('uid').val() === auth.uid",
             ".read": "auth != null"
           }
@@ -48,7 +48,7 @@
         "poll": {
           "votes": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && root.child('notificationSettings/communityOpen').val() === true",
+              ".write": "auth != null && auth.uid === $uid",
               ".validate": "newData.hasChildren(['name','ts','uid']) && newData.child('uid').val() === auth.uid && newData.child('ts').isNumber() && (newData.hasChild('opt') || newData.hasChild('opts')) && newData.child('name').isString() && newData.child('name').val().length <= 60"
             }
           }
@@ -91,7 +91,7 @@
       "$notifId": {
         ".read": "auth != null",
         "$respId": {
-          ".write": "auth != null && root.child('notificationSettings/communityOpen').val() === true && root.child('notifications').child($notifId).child('type').val() === 'quiz' && !data.exists() && newData.child('uid').val() === auth.uid",
+          ".write": "auth != null && (root.child('notificationSettings/communityOpen').val() === true || (auth != null && auth.token.email === 'admin@elitescholarinstitute.app' && root.child('notificationSettings/adminSessions').child(auth.uid).val() === true)) && root.child('notifications').child($notifId).child('type').val() === 'quiz' && !data.exists() && newData.child('uid').val() === auth.uid",
           ".validate": "newData.hasChildren(['authorName','text','timestamp','uid']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('timestamp').isNumber() && newData.child('uid').val() === auth.uid"
         }
       }
@@ -101,7 +101,7 @@
         ".read": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
         "$uid": {
           ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
-          ".write": "auth != null && root.child('notificationSettings/communityOpen').val() === true && (auth.token.email === 'admin@elitescholarinstitute.app' || (auth.uid === $uid && (!data.exists() || (newData.child('revision').isNumber() && data.child('revision').val() !== newData.child('revision').val()))))",
+          ".write": "auth != null && auth.uid === $uid && (!data.exists() || (newData.child('revision').isNumber() && data.child('revision').val() !== newData.child('revision').val()))",
           ".validate": "newData.hasChildren(['opt','name','ts','uid','revision']) && newData.child('uid').val() === $uid && newData.child('opt').isNumber() && newData.child('ts').isNumber() && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && newData.child('name').isString() && newData.child('name').val().length <= 60"
         }
       }
