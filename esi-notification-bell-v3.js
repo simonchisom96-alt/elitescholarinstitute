@@ -79,6 +79,7 @@
     button.dataset.esiDragReady = '1';
     let active = false, moved = false, pointerId = null;
     let startX = 0, startY = 0, originX = 0, originY = 0;
+    let currentX = 0, currentY = 0;
     let suppressClickUntil = 0;
     const clamp = (x, y) => {
       const rect = button.getBoundingClientRect();
@@ -91,19 +92,22 @@
     const place = (x, y, persist) => {
       const p = clamp(x, y);
       button.style.setProperty('position', 'fixed', 'important');
-      button.style.setProperty('left', p.x + 'px', 'important');
-      button.style.setProperty('top', p.y + 'px', 'important');
+      currentX = p.x; currentY = p.y;
+      button.style.setProperty('left', '0px', 'important');
+      button.style.setProperty('top', '0px', 'important');
       button.style.setProperty('right', 'auto', 'important');
       button.style.setProperty('bottom', 'auto', 'important');
+      button.style.setProperty('transform', 'translate3d(' + p.x + 'px,' + p.y + 'px,0)', 'important');
       if (persist) {
         try { localStorage.setItem(POSITION_KEY, JSON.stringify(p)); } catch (_) {}
       }
     };
     // Start each page at its own default position unless that page has a saved placement.
-    button.style.removeProperty('left');
-    button.style.removeProperty('bottom');
-    button.style.setProperty('right', '12px', 'important');
-    button.style.setProperty('top', 'calc(260px + env(safe-area-inset-top))', 'important');
+    button.style.setProperty('left', '0px', 'important');
+    button.style.setProperty('top', '0px', 'important');
+    button.style.setProperty('right', 'auto', 'important');
+    button.style.setProperty('bottom', 'auto', 'important');
+    button.style.setProperty('transform', 'translate3d(0, calc(260px + env(safe-area-inset-top)), 0)', 'important');
     button.style.setProperty('cursor', 'grab', 'important');
     try {
       const saved = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null');
@@ -122,8 +126,10 @@
       const rect = button.getBoundingClientRect();
       originX = rect.left;
       originY = rect.top;
+      button.classList.remove('esi-bell-swing');
+      button.classList.add('esi-bell-dragging');
       button.style.setProperty('cursor', 'grabbing', 'important');
-      button.style.setProperty('will-change', 'left, top');
+      button.style.setProperty('will-change', 'transform');
       try { if (button.setPointerCapture && event.pointerId !== undefined) button.setPointerCapture(event.pointerId); } catch (_) {}
     }, {passive:true});
     window.addEventListener('pointermove', event => {
@@ -141,9 +147,12 @@
       pointerId = null;
       button.style.setProperty('cursor', 'grab', 'important');
       button.style.removeProperty('will-change');
+      button.classList.remove('esi-bell-dragging');
       if (moved) {
-        const rect = button.getBoundingClientRect();
-        place(rect.left, rect.top, true);
+        place(currentX, currentY, true);
+        button.classList.remove('esi-bell-swing');
+        void button.offsetWidth;
+        button.classList.add('esi-bell-swing');
         suppressClickUntil = Date.now() + 500;
         if (event.cancelable) event.preventDefault();
       }
@@ -173,10 +182,12 @@
       button.id = BUTTON;
       button.type = 'button';
       button.setAttribute('aria-label', 'Notifications');
-      button.innerHTML = '<span aria-hidden="true">🔔</span><span id="' + BADGE + '"></span>';
+      button.innerHTML = '<span class="esi-bell-icon" aria-hidden="true">🔔</span><span id="' + BADGE + '"></span>';
       button.addEventListener('click', () => { location.assign('/notification.html'); });
       (document.body || document.documentElement).appendChild(button);
     }
+    const icon = button.querySelector('span[aria-hidden="true"]');
+    if (icon) icon.classList.add('esi-bell-icon');
     installDrag(button);
     refreshBadge();
   }
