@@ -879,7 +879,8 @@ function renderCard(it){
         const count = voterEntries.filter(e=>e.choices.includes(idx)).length;
         const pct = total>0 ? Math.round(count/total*100) : 0;
         const mine = myVote.includes(idx);
-        const action=!canWriteCommunity?'':(isMultiple?'poll-select':'vote');
+        const canVote=!!firebase.auth().currentUser;
+        const action=!canVote?'':(isMultiple?'poll-select':'vote');
         return `<div class="poll-opt ${mine?'mine':''}" ${action?`data-action="${action}"`:''} data-id="${it.id}" data-opt="${idx}" style="${!canWriteCommunity?'pointer-events:none;opacity:.78;':''}">
           <div class="poll-fill ${mine?'mine':''}" style="width:${pct}%"></div>
           <div class="poll-opt-label"><span>${mine?'✓ ':''}${esc(opt)}</span><span>${pct}% · ${count}</span></div>
@@ -908,7 +909,7 @@ function renderCard(it){
             mark = ' ✗ (Your Answer)';
           }
         }
-        return `<div class="${optClass}" ${hasAnswered||!canWriteCommunity ? '' : 'data-action="quiz-ans"'} data-id="${it.id}" data-opt="${idx}" style="${hasAnswered||!canWriteCommunity ? 'pointer-events: none; opacity: 0.72;' : ''}">            
+        return `<div class="${optClass}" ${hasAnswered||!firebase.auth().currentUser ? '' : 'data-action="quiz-ans"'} data-id="${it.id}" data-opt="${idx}" style="${hasAnswered||!firebase.auth().currentUser ? 'pointer-events: none; opacity: 0.72;' : ''}">            
           <span>${String.fromCharCode(65+idx)}. ${esc(opt)}${mark}</span>
         </div>`;
       }).join('') +
