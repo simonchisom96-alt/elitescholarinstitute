@@ -1902,6 +1902,7 @@ async function enablePhoneNotifications(){
     }else if(result==='denied'){
       const message=$('pushWelcomeMessage');
       if(message)message.textContent='Your browser has blocked notifications for ESI. Open your browser’s site settings, change Notifications to Allow, then return to ESI Settings.';
+      dismissPushWelcome();
       toast('Notifications are blocked by your browser. Change the ESI site permission in browser settings.','orange');
     }else{
       toast('Notification permission was not granted. You can enable it later in Settings.','orange');
