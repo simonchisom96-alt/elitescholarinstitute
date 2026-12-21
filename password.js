@@ -1886,7 +1886,7 @@ async function attemptAdminSignIn(pw, onSuccessClose){
     }
   }
 }
-async async function adminLogout(){
+async function adminLogout(){
   // Lock admin mode without signing out of Firebase, preserving the post-owner UID.
   const user=auth.currentUser;
   window.__esiAdminUnlockedThisPage=false;
