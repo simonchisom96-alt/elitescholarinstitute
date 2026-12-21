@@ -28,7 +28,7 @@
       if(unlockCard) unlockCard.style.display = 'none';
       if(statusPill){
         statusPill.className = 'status-pill unlocked';
-        statusPill.textContent = '👥 Multiplayer Free';
+        statusPill.textContent = '👥 MULTIPLAYER FREE';
       }
       if(faq) faq.style.display = 'none';
     };
