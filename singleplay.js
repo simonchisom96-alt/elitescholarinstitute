@@ -3644,27 +3644,53 @@ async function end(){
         );
     }
 
-    if(hasNamedAccount){
-      let store=getStore();if(!store[mode])store[mode]=[];
-      let rec={date:new Date().toLocaleDateString()+' '+new Date().toLocaleTimeString(),score:perc,correct,total,mode,avgTime:avgSec};
-      store[mode].push(rec);if(store[mode].length>20)store[mode].shift();saveStore(store);
-      try{
-          let key=QS_KEY_PREFIX+mode;
-          let hist=JSON.parse(localStorage.getItem(key)||'[]');
-          hist.push({id:Date.now(),date:rec.date,score:perc,correct,total,mode,perVal:sessionPerVal,totVal:sessionTotVal,timerSettings:{perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec});
-          if(hist.length>20)hist.shift();
-          localStorage.setItem(key,JSON.stringify(hist));
-          if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-              try{
-                  const syncPromise=window.ESIAccount.syncSinglePlayerData();
-                  if(syncPromise&&typeof syncPromise.catch==='function')syncPromise.catch(error=>
-                      console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error)
-                  );
-              }catch(error){
-                  console.warn('[Single Player] completed quiz history/performance cloud sync deferred:',error);
-              }
-          }
-      }catch(e){}
+    // Every completed attempt is recorded locally immediately, including redo and
+    // device-only practice. Cloud persistence is a separate best-effort step and
+    // must never decide whether the result appears in History & Performance.
+    let completedHistory=[];
+    let completedStore=getStore();
+    try{
+        if(!completedStore[mode])completedStore[mode]=[];
+        const completedAt=Date.now();
+        const rec={
+            id:completedAt,
+            date:new Date(completedAt).toLocaleDateString()+' '+new Date(completedAt).toLocaleTimeString(),
+            score:perc,correct,total,mode,avgTime:avgSec,
+            totalSec,attempted:ans.filter(a=>a!==null&&a!==undefined).length
+        };
+        completedStore[mode].push(rec);
+        if(completedStore[mode].length>100)completedStore[mode].shift();
+        saveStore(completedStore);
+        const key=QS_KEY_PREFIX+mode;
+        completedHistory=JSON.parse(localStorage.getItem(key)||'[]');
+        if(!Array.isArray(completedHistory))completedHistory=[];
+        completedHistory.push({
+            id:completedAt,date:rec.date,score:perc,correct,total,mode,
+            perVal:sessionPerVal,totVal:sessionTotVal,
+            timerSettings:{perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},
+            qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec,totalSec,
+            attempted:rec.attempted,incorrect:rec.attempted-correct,
+            skipped:total-rec.attempted,
+            completionRate:total?Math.round(rec.attempted/total*100):0,
+            attemptedAccuracy:rec.attempted?Math.round(correct/rec.attempted*100):0
+        });
+        if(completedHistory.length>100)completedHistory.shift();
+        localStorage.setItem(key,JSON.stringify(completedHistory));
+        // Refresh graph, count and expandable records before the user opens the panel.
+        try{renderHistory();}catch(historyRenderError){
+            console.warn('[Single Player] history view refresh deferred:',historyRenderError);
+        }
+    }catch(historySaveError){
+        console.error('[Single Player] completed quiz could not be written to local history:',historySaveError);
+    }
+    // Persist the exact completed list and its matching performance store to the
+    // signed-in ESI identity. This is awaited by the account API, not by the UI.
+    if(window.ESIAccount && typeof window.ESIAccount.persistSinglePlayerHistory==='function'){
+        Promise.resolve(window.ESIAccount.persistSinglePlayerHistory(mode,completedHistory,completedStore))
+            .catch(error=>console.warn('[Single Player] cloud history backup deferred; local history is safe:',error));
+    }else if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+        Promise.resolve(window.ESIAccount.syncSinglePlayerData())
+            .catch(error=>console.warn('[Single Player] cloud history sync deferred; local history is safe:',error));
     }
 
     // Snapshot everything the Share Result card needs right now, while sel/mode/curDiff
@@ -3740,8 +3766,9 @@ async function end(){
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
 <button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    // Keep result presentation immediate; hidden history is rendered on demand.
-    if(!hasNamedAccount || IS_REDO || mode==='free'){const historyButton=$('historyToggleResult');if(historyButton)historyButton.remove();}
+    // History is available after every completed attempt, including redo and
+    // local-only practice. The panel reads the already-saved local record instantly.
+    try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -4085,9 +4112,8 @@ function loadSoloShareLogoV2(){
 async function buildSoloResultCanvasV2(){
  const d=lastSoloResult;if(!d){toast('No result to share yet.');return null;}
  const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
- const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
- const weak=topics.slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0)).slice(0,5);
- const W=1080,H=1350+Math.max(0,rows.length-3)*58+Math.max(0,weak.length-3)*48;
+ const attempted=Number(d.attempted)||0,incorrect=Number(d.incorrect)||Math.max(0,attempted-Number(d.correct||0)),skipped=Number(d.skipped)||Math.max(0,Number(d.total||0)-attempted);
+ const W=1080,H=1350+Math.max(0,rows.length-3)*58;
  const scale=2,cv=document.createElement('canvas');cv.width=W*scale;cv.height=H*scale;
  const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const grad=ctx.createLinearGradient(0,0,W,H);grad.addColorStop(0,'#06132b');grad.addColorStop(1,'#102d55');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
@@ -4107,10 +4133,15 @@ async function buildSoloResultCanvasV2(){
  stats.forEach((v,i)=>{const x=sx+i*sw;ctx.fillStyle='#153961';ctx.fillRect(x+7,555,sw-14,100);ctx.strokeStyle='#315982';ctx.lineWidth=1.5;ctx.strokeRect(x+7,555,sw-14,100);ctx.fillStyle='#ffd700';ctx.font='900 27px Arial';ctx.fillText(v[1],x+sw/2,598);ctx.fillStyle='#c1d2e8';ctx.font='700 14px Arial';ctx.fillText(v[0],x+sw/2,628);});
  let y=715;ctx.textAlign='left';ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('SUBJECT PERFORMANCE',78,y);y+=22;
  rows.forEach((r,idx)=>{y+=48;const accuracy=r.total?Math.round(r.correct/r.total*100):0;ctx.fillStyle=idx%2?'#102b4e':'#153961';ctx.fillRect(72,y-31,W-144,40);ctx.fillStyle='#fff';ctx.font='700 17px Arial';ctx.fillText(String(r.subject||'Subject'),92,y-5);ctx.textAlign='right';ctx.fillStyle='#ffd700';ctx.fillText(r.correct+'/'+r.total+'  •  '+accuracy+'%',W-92,y-5);ctx.textAlign='left';ctx.fillStyle='#294665';ctx.fillRect(92,y+1,W-184,5);ctx.fillStyle=accuracy>=70?'#45d99b':accuracy>=50?'#ffd45a':'#ff7185';ctx.fillRect(92,y+1,(W-184)*accuracy/100,5);});
- y+=35;ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('PRIORITY TOPIC DIAGNOSTICS',78,y);y+=12;
- if(weak.length){weak.forEach((r,idx)=>{y+=43;const accuracy=Number(r.accuracy)||0;ctx.fillStyle='#102b4e';ctx.fillRect(72,y-28,W-144,36);ctx.fillStyle='#fff';ctx.font='600 15px Arial';ctx.fillText(String(r.topic||'Topic').slice(0,65),92,y-5);ctx.textAlign='right';ctx.fillStyle=accuracy>=70?'#45d99b':accuracy>=50?'#ffd45a':'#ff7185';ctx.font='800 15px Arial';ctx.fillText(accuracy+'%  ('+r.correct+'/'+r.total+')',W-92,y-5);ctx.textAlign='left';});}
- else{ctx.fillStyle='#b8c9df';ctx.font='15px Arial';ctx.fillText('Not enough topic observations for a reliable ranking.',92,y+18);y+=38;}
- y+=45;ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 18px Arial';ctx.fillText('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y);
+ y+=35;ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('QUICK SCORE ANALYSIS',78,y);y+=24;
+ const scoreNotes=[
+  ['ACCURACY',String(d.attemptedAccuracy??d.perc)+'%','Correct answers among attempted questions'],
+  ['COMPLETION',String(d.completionRate??100)+'%','Questions answered out of the full set'],
+  ['ANSWER REVIEW',incorrect+' incorrect · '+skipped+' skipped','Use the answer review to correct missed concepts'],
+  ['PACE',String(d.avgSec||0)+' sec average','Compare speed with accuracy; avoid rushing']
+ ];
+ scoreNotes.forEach((r,idx)=>{const yy=y+idx*58;ctx.fillStyle='#102b4e';ctx.fillRect(72,yy-20,W-144,48);ctx.fillStyle='#ffd700';ctx.font='800 15px Arial';ctx.fillText(r[0],92,yy);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='800 18px Arial';ctx.fillText(r[1],W-92,yy);ctx.textAlign='left';ctx.fillStyle='#b8c9df';ctx.font='12px Arial';ctx.fillText(r[2],92,yy+18);});
+ y+=scoreNotes.length*58+16;ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 18px Arial';ctx.fillText('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y);
  ctx.fillStyle='#9fb3d1';ctx.font='13px Arial';ctx.fillText('Elite Scholar Institute  |  JAMB • WAEC • NECO • Post-UTME',W/2,y+25);
  ctx.fillStyle='#8197b5';ctx.font='12px Arial';ctx.fillText('powered by simonsays.ai',W/2,y+48);
  return cv;
@@ -4150,7 +4181,6 @@ async function shareSoloResultPdfV3(){
     const W=595.28,H=841.89,M=40,CW=W-M*2;
     const C={navy:[4,17,40],navy2:[10,34,68],blue:[28,91,157],gold:[238,190,57],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[240,245,251],line:[218,227,238],green:[20,145,103],red:[194,65,79],amber:[194,137,28],ice:[222,235,250]};
     const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
-    const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
     const audit=Array.isArray(d.answerReview)?d.answerReview:[];
     const total=Math.max(0,Number(d.total)||0);
     const correct=Math.max(0,Number(d.correct)||0);
@@ -4174,8 +4204,6 @@ async function shareSoloResultPdfV3(){
     const medianTime=timeSamples.length?(timeSamples.length%2?timeSamples[(timeSamples.length-1)/2]:(timeSamples[timeSamples.length/2-1]+timeSamples[timeSamples.length/2])/2):0;
     const fastest=timeSamples.length?timeSamples[0]:0;
     const slowest=timeSamples.length?timeSamples[timeSamples.length-1]:0;
-    const weakTopics=topics.filter(t=>Number(t.total)>=2).slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0));
-    const strongTopics=topics.filter(t=>Number(t.total)>=2).slice().sort((a,b)=>(Number(b.accuracy)||0)-(Number(a.accuracy)||0));
     let page=1,y=0;
     const setText=(size=9,style='normal',color=C.ink)=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);pdf.setTextColor(...color);};
     const lines=(value,width,size=8,style='normal')=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);return pdf.splitTextToSize(clean(value)||'Not recorded',width);};
@@ -4265,16 +4293,20 @@ async function shareSoloResultPdfV3(){
       write(r.correct+'/'+r.total+' correct  •  '+rate+'%',W-M-CW*.43,y,CW*.43,{size:8,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
       bar(M,y+7,CW,7,rate,rate>=70?C.green:rate>=50?C.amber:C.red);y+=29;
     });
-    y+=5;sectionTitle('TOPIC DIAGNOSTICS • LOWEST ACCURACY FIRST',y);y+=22;
-    const orderedTopics=topics.slice().sort((a,b)=>(Number(a.accuracy)||0)-(Number(b.accuracy)||0));
-    if(!orderedTopics.length){write('Topic-level data was not available for this attempt.',M,y,CW);y+=18;}
-    orderedTopics.forEach(t=>{
-      if(y>H-82)newPage('02 / DIAGNOSTICS','Topic diagnostics continued');
-      const rate=pct(t.accuracy);
-      box(M,y-10,CW,34,C.white,C.line,6);
-      write(t.topic,M+9,y+2,CW*.62,{size:7.3,style:'bold'});
-      write(t.correct+'/'+t.total+' • '+rate+'%',W-M-90,y+2,80,{size:7.3,style:'bold',align:'right',color:rate>=70?C.green:rate>=50?C.amber:C.red});
-      bar(M+9,y+10,CW-18,4,rate,rate>=70?C.green:rate>=50?C.amber:C.red);y+=41;
+    y+=7;sectionTitle('SCORE ANALYSIS',y);y+=22;
+    const analysisRows=[
+      ['OVERALL RESULT',score+'%','The full score includes unanswered questions.'],
+      ['ATTEMPTED ACCURACY',accuracy+'%','Correct answers divided by attempted questions.'],
+      ['COMPLETION RATE',completion+'%',''+attempted+' of '+total+' questions answered.'],
+      ['ANSWER BREAKDOWN',correct+' correct • '+incorrect+' incorrect • '+skipped+' skipped','Unanswered items remain part of the overall score.']
+    ];
+    analysisRows.forEach((item,i)=>{
+      if(y>H-105)newPage('02 / DIAGNOSTICS','Score analysis continued');
+      box(M,y,CW,43,i%2?C.pale:C.white,C.line,6);
+      write(item[0],M+10,y+15,CW*.32,{size:7,style:'bold',color:C.blue});
+      write(item[1],M+CW*.34,y+15,CW*.62,{size:8,style:'bold',align:'right',color:i===0?(score>=70?C.green:score>=50?C.amber:C.red):C.ink});
+      write(item[2],M+10,y+31,CW-20,{size:6.5,color:C.muted});
+      y+=49;
     });
     if(y>H-145)newPage('02 / DIAGNOSTICS','Pacing intelligence');
     y+=6;sectionTitle('PACING INTELLIGENCE',y);y+=23;
@@ -4291,33 +4323,20 @@ async function shareSoloResultPdfV3(){
     label('PERFORMANCE INTERPRETATION',M+14,y+20,C.gold);
     const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and weaker topics to guide the next revision session.':score>=50?'Developing command. Focused practice on the weakest recorded topics is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
     write(interpretation,M+14,y+41,CW-28,{size:8,color:C.white,leading:1.35});y+=103;
-    sectionTitle('PRIORITY REVISION TARGETS',y);y+=23;
-    const priorities=weakTopics.slice(0,5);
-    if(priorities.length){
-      priorities.forEach((t,i)=>{
-        if(y>H-105)newPage('03 / ACTION PLAN','Revision targets continued');
-        box(M,y,CW,48,C.white,C.line,7);
-        setText(11,'bold',C.gold);pdf.text(String(i+1).padStart(2,'0'),M+11,y+20);
-        write(t.topic,M+42,y+17,CW-145,{size:8,style:'bold'});
-        write(t.accuracy+'% • '+t.correct+'/'+t.total,W-M-90,y+17,78,{size:7.5,style:'bold',align:'right',color:C.red});
-        write('Revisit the concept, study the explanation, then solve fresh questions.',M+42,y+33,CW-56,{size:6.8,color:C.muted});
-        y+=56;
-      });
-    }else{
-      write('No topic had at least two recorded questions for a stable priority signal. Review the answer audit for individual missed items.',M,y,CW,{size:8});
-      y+=35;
-    }
-    y+=4;sectionTitle('STRENGTHS TO MAINTAIN',y);y+=22;
-    const strengths=strongTopics.slice(0,3);
-    if(strengths.length){
-      strengths.forEach(t=>{
-        if(y>H-105)newPage('03 / ACTION PLAN','Strengths continued');
-        pdf.setFillColor(...C.green);pdf.circle(M+4,y-3,3,'F');
-        write(t.topic+' — '+t.accuracy+'% ('+t.correct+'/'+t.total+')',M+14,y,CW-14,{size:8,style:'bold',color:C.ink});y+=17;
-      });
-    }else{
-      write('Not enough repeated topic observations to identify a reliable strength cluster.',M,y,CW,{size:8,color:C.muted});y+=18;
-    }
+    sectionTitle('SCORE-LED IMPROVEMENT PLAN',y);y+=23;
+    const actionItems=[
+      score>=85?'Maintain accuracy by attempting a fresh, mixed question set under the same time conditions.':'Revisit the explanations for every incorrect and skipped question before attempting a fresh set.',
+      accuracy<70?'Build accuracy first: explain why the correct option is right before increasing speed.':'Preserve accuracy while gradually improving response consistency.',
+      completion<100?'Improve completion by allocating time across the full question set and returning to difficult items.':'Keep a steady pace without sacrificing careful reading.',
+      incorrect?'Track recurring reasoning errors in your notes and verify the underlying concept with new questions.':'Use a new question set to confirm that this strong result is repeatable.'
+    ];
+    actionItems.forEach((item,i)=>{
+      if(y>H-100)newPage('03 / ACTION PLAN','Score-led improvement continued');
+      box(M,y,CW,42,C.white,C.line,7);
+      setText(10,'bold',C.gold);pdf.text(String(i+1).padStart(2,'0'),M+11,y+17);
+      write(item,M+38,y+16,CW-52,{size:7.3,style:'bold'});
+      y+=49;
+    });
     y+=10;sectionTitle('RECOMMENDED STUDY SEQUENCE',y);y+=22;
     const steps=[
       '1. RELEARN — revisit the concepts behind the missed or skipped questions.',
