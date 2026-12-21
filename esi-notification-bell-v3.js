@@ -8,6 +8,9 @@
   if (path === '/notification.html' || path.endsWith('/notification.html')) return;
 
   const BUTTON = 'esi-notification-bell-v3';
+  // Each page owns its own bell coordinates. Single Player, Multiplayer, and
+  // every other page can be positioned independently without sharing state.
+  const POSITION_KEY = 'esi_notification_bell_position_v2:' + (path || '/');
   const BADGE = 'esi-notification-bell-v3-badge';
   const STYLE = 'esi-notification-bell-v3-style';
   const DB_URL = 'https://elite-notification-default-rtdb.firebaseio.com';
@@ -93,24 +96,17 @@
       button.style.setProperty('right', 'auto', 'important');
       button.style.setProperty('bottom', 'auto', 'important');
       if (persist) {
-        try { localStorage.setItem('esi_notification_bell_position_v1', JSON.stringify(p)); } catch (_) {}
+        try { localStorage.setItem(POSITION_KEY, JSON.stringify(p)); } catch (_) {}
       }
     };
-    // Reset the unreliable previous position once, then preserve new deliberate
-    // placements across pages and refreshes.
-    try {
-      if (localStorage.getItem('esi_notification_bell_drag_reset_v2') !== '1') {
-        localStorage.removeItem('esi_notification_bell_position_v1');
-        localStorage.setItem('esi_notification_bell_drag_reset_v2', '1');
-      }
-    } catch (_) {}
+    // Start each page at its own default position unless that page has a saved placement.
     button.style.removeProperty('left');
     button.style.removeProperty('bottom');
     button.style.setProperty('right', '12px', 'important');
     button.style.setProperty('top', 'calc(260px + env(safe-area-inset-top))', 'important');
     button.style.setProperty('cursor', 'grab', 'important');
     try {
-      const saved = JSON.parse(localStorage.getItem('esi_notification_bell_position_v1') || 'null');
+      const saved = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null');
       if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) place(saved.x, saved.y, false);
     } catch (_) {}
     button.style.setProperty('touch-action', 'none', 'important');
