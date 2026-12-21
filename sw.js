@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2524-global-motion-solo-identity-final';
+const CACHE_VERSION = 'esi-cache-36.2525-global-motion-identity-feed-final';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/onesignal.js', '/onesignal/OneSignalSDKWorker.js', '/esi-notification-bell-v2.js', '/esi-notification-bell-v3.js', '/esi-ngl-redirect.js', '/downloader.js',
