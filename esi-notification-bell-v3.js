@@ -44,11 +44,12 @@
         cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important
       }
       #${BUTTON}:active{filter:brightness(1.12)!important}
-      #${BUTTON} .esi-bell-icon{display:inline-block;transform-origin:50% 12%;will-change:transform}
+      #${BUTTON} .esi-bell-icon{display:inline-block;transform-origin:50% 12%;will-change:transform;animation:esiBellIdleShake 5.2s ease-in-out 1.2s infinite}
+      @keyframes esiBellIdleShake{0%,88%,100%{transform:rotate(0)}90%{transform:rotate(13deg)}92%{transform:rotate(-11deg)}94%{transform:rotate(8deg)}96%{transform:rotate(-5deg)}98%{transform:rotate(2deg)}}
       #${BUTTON}.esi-bell-dragging{filter:brightness(1.16)!important;box-shadow:0 12px 30px rgba(0,0,0,.42),0 0 0 7px rgba(59,130,246,.26)!important}
       #${BUTTON}.esi-bell-swing .esi-bell-icon{animation:esiBellSwingRelease .72s cubic-bezier(.2,.8,.2,1) both}
       @keyframes esiBellSwingRelease{0%{transform:rotate(0)}12%{transform:rotate(24deg)}25%{transform:rotate(-19deg)}39%{transform:rotate(14deg)}53%{transform:rotate(-10deg)}68%{transform:rotate(6deg)}82%{transform:rotate(-3deg)}100%{transform:rotate(0)}}
-      @media(prefers-reduced-motion:reduce){#${BUTTON}.esi-bell-swing .esi-bell-icon{animation:none!important}}
+      @media(prefers-reduced-motion:reduce){#${BUTTON} .esi-bell-icon,#${BUTTON}.esi-bell-swing .esi-bell-icon{animation:none!important}}
       #${BADGE}{
         position:absolute!important;right:-5px!important;top:-5px!important;min-width:19px!important;height:19px!important;
         box-sizing:border-box!important;padding:0 4px!important;border:2px solid #fff!important;border-radius:20px!important;
