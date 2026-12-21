@@ -96,14 +96,23 @@
         try { localStorage.setItem('esi_notification_bell_position_v1', JSON.stringify(p)); } catch (_) {}
       }
     };
-    // Always start at the original right-side location. Ignore and clear any
-    // position saved by the earlier unreliable drag implementation.
-    try { localStorage.removeItem('esi_notification_bell_position_v1'); } catch (_) {}
+    // Reset the unreliable previous position once, then preserve new deliberate
+    // placements across pages and refreshes.
+    try {
+      if (localStorage.getItem('esi_notification_bell_drag_reset_v2') !== '1') {
+        localStorage.removeItem('esi_notification_bell_position_v1');
+        localStorage.setItem('esi_notification_bell_drag_reset_v2', '1');
+      }
+    } catch (_) {}
     button.style.removeProperty('left');
     button.style.removeProperty('bottom');
     button.style.setProperty('right', '12px', 'important');
     button.style.setProperty('top', 'calc(260px + env(safe-area-inset-top))', 'important');
     button.style.setProperty('cursor', 'grab', 'important');
+    try {
+      const saved = JSON.parse(localStorage.getItem('esi_notification_bell_position_v1') || 'null');
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) place(saved.x, saved.y, false);
+    } catch (_) {}
     button.style.setProperty('touch-action', 'none', 'important');
     button.style.setProperty('user-select', 'none', 'important');
     button.style.setProperty('-webkit-user-select', 'none', 'important');
