@@ -1252,7 +1252,15 @@ function ensureResponseListener(item){
  if(isQuiz&&!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
  if(responseListeners.has(id))return;
  const path=isQuiz?'quizResponses/'+id:'notifications/'+id+'/responses';
- const ref=db.ref(path);let firstSnapshot=true;
+ const ref=db.ref(path);let firstSnapshot=true,renderQueued=false;
+ const queueRender=()=>{
+  if(renderQueued)return;
+  renderQueued=true;
+  requestAnimationFrame(()=>{
+   renderQueued=false;
+   renderFeed();
+  });
+ };
  const callback=snap=>{
   const next=snap.val()||{};
   if(!firstSnapshot){
@@ -1263,10 +1271,21 @@ function ensureResponseListener(item){
     }
    });
   }
-  firstSnapshot=false;responseCache[id]=next;renderFeed();
+  firstSnapshot=false;
+  responseCache[id]=next;
+  // Firebase may deliver its first cached value immediately from .on().
+  // Register the listener before attaching it and defer rendering, otherwise
+  // renderFeed() re-enters this function before the listener is registered.
+  queueRender();
  };
- ref.on('value',callback,error=>console.warn('[ESI responses]',id,error.code||error.message||error));
+ // Register first: .on('value') can invoke the initial callback synchronously.
  responseListeners.set(id,{ref,callback});
+ try{
+  ref.on('value',callback,error=>console.warn('[ESI responses]',id,error.code||error.message||error));
+ }catch(error){
+  responseListeners.delete(id);
+  console.warn('[ESI responses attach]',id,error.code||error.message||error);
+ }
 }
 function toggleSavePost(id){
   if(savedIds.has(id)){
