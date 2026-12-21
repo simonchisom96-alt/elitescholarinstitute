@@ -2666,7 +2666,9 @@ auth.onAuthStateChanged(user=>{
         // durable profile key. A fresh browser/WebView may have no localStorage,
         // so recover the existing leaderboard name from the UID-owned row.
         if (!user.isAnonymous) {
-            restoreLeaderboardIdentity(user).catch(error =>
+            restoreLeaderboardIdentity(user).then(()=>{
+                if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
+            }).catch(error =>
                 console.warn('[Leaderboard] profile restore unavailable:', error && error.message)
             );
         }
@@ -2835,6 +2837,10 @@ let IS_REDO=false;
 let IS_ENDING=false;
 let curDiff='Hard';         // difficulty picked for the CURRENT session — set in gen(), read by end()/Share Result
 let lastSoloResult=null;    // snapshot taken by end() for the Share Result card
+let lastSoloLeaderboardPayload=null;
+let pendingSoloLeaderboardResult=null;
+let lastSyncedSoloAttemptId=null;
+let soloLeaderboardTask=null;
 const LB_PATH='leaderboard';         // leaderboard/{month}/{uid} — one entry per verified uid, see firebase-rules-leaderboard.json
 const LB_NAMES='leaderboard_names';  // leaderboard_names/{name} -> {uid,name} — global display-name reservation
 const LB_USER='elite_lb_user_v55';
@@ -3638,11 +3644,9 @@ async function end(){
     // save history/performance; anonymous practice still gets its full result,
     // but is deliberately not written to any account history or leaderboard.
     const hasNamedAccount=!!(auth.currentUser && !auth.currentUser.isAnonymous);
-    if(hasNamedAccount && mode!=='free' && !IS_REDO){
-        updateGlobalLB(perc,avgSec,totalOps).catch(error=>
-            console.warn('[Single Player] leaderboard update deferred:',error)
-        );
-    }
+    lastSoloLeaderboardPayload=(mode!=='free'&&!IS_REDO)
+        ? {id:Date.now(),score:perc,avgSpeedPerQ:avgSec,totalOps}
+        : null;
 
     // Every completed attempt is recorded locally immediately, including redo and
     // device-only practice. Cloud persistence is a separate best-effort step and
@@ -3770,6 +3774,13 @@ async function end(){
     // local-only practice. The panel reads the already-saved local record instantly.
     try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
+    // The result is already visible. Only a signed-in ESI account is invited
+    // to claim a permanent name and publish this attempt to the leaderboard.
+    if(lastSoloLeaderboardPayload&&auth.currentUser&&!auth.currentUser.isAnonymous){
+        void ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload).catch(error=>
+            console.warn('[Single Player] leaderboard identity setup deferred:',error&&error.message)
+        );
+    }
 }
 
 function review(){
@@ -3802,112 +3813,177 @@ function getLBUser(){try{return JSON.parse(localStorage.getItem(LB_USER)||'null'
 // separate WebView storage as a brand-new leaderboard account.
 async function restoreLeaderboardIdentity(user){
     if(!user || user.isAnonymous || !user.uid) return false;
-    const current = getLBUser();
-    const reserveNameForThisUid = async name => {
-        const normalized=String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
-        if(!normalized)return false;
+    const current=getLBUser();
+    const reserveNameForThisUid=async name=>{
+        const normalized=String(name||'').trim().toLowerCase();
+        if(!/^[a-z0-9_]{3,20}$/.test(normalized))return false;
         const reservation=await db.ref(`${LB_NAMES}/${normalized}`).transaction(existing=>{
-            if(existing && existing.uid!==user.uid)return;
-            return {uid:user.uid,name:String(name).trim().slice(0,25)};
+            if(existing&&existing.uid!==user.uid)return;
+            return {uid:user.uid,name:String(name).trim()};
         },undefined,false);
         return !!reservation.committed;
     };
-    if(current && current.name){
-        if(current.uid===user.uid && await reserveNameForThisUid(current.name)) return true;
-        if(!current.uid){
-            // Older local copies did not record their owner. Only adopt the name
-            // if its global reservation is free or already belongs to this UID.
-            try{
-                if(await reserveNameForThisUid(current.name)){
-                    localStorage.setItem(LB_USER,JSON.stringify({name:current.name,uid:user.uid}));
-                    return true;
-                }
-            }catch(_){}
-        }
-        // A name belonging to another UID must never leak into this account.
-        localStorage.removeItem(LB_USER);
-    }
+    const releaseNameForThisUid=async name=>{
+        const normalized=String(name||'').trim().toLowerCase();
+        if(!normalized)return;
+        await db.ref(`${LB_NAMES}/${normalized}`).transaction(existing=>
+            existing&&existing.uid===user.uid?null:undefined,undefined,false).catch(()=>{});
+    };
+    const saveIdentity=name=>{
+        localStorage.setItem(LB_USER,JSON.stringify({name,uid:user.uid}));
+        const modal=$('nameModal');if(modal)modal.classList.remove('active');
+        const error=$('nameErr');if(error)error.style.display='none';
+    };
+
+    // The central ESI account is the username authority for BOTH quiz modes.
+    // Always prefer it over an older device-local Single Player name.
+    let sharedName='';
     try{
-        let row = null;
+        if(window.ESIAccount&&typeof window.ESIAccount.getPermanentUsername==='function'){
+            sharedName=await window.ESIAccount.getPermanentUsername();
+        }
+    }catch(error){console.warn('[Leaderboard] shared username lookup deferred:',error&&error.message);}
+    if(sharedName){
+        if(!await reserveNameForThisUid(sharedName))return false;
+        if(current&&current.uid===user.uid&&current.name.toLowerCase()!==sharedName.toLowerCase()){
+            await releaseNameForThisUid(current.name);
+        }
+        saveIdentity(sharedName);
+        return true;
+    }
 
-        // Check the current month first.
-        const currentSnap = await db.ref(`${LB_PATH}/${curMonth()}/${user.uid}`).get();
-        if(currentSnap.exists()) row = currentSnap.val() || null;
-
-        // A fresh WebView may have no local identity and no row for this month.
-        // Search older UID-owned monthly rows without clearing or replacing cache.
-        if(!row || typeof row.name !== 'string' || !row.name.trim()){
-            const cursor = new Date();
-            cursor.setUTCDate(1);
-            for(let i = 0; i < 24 && (!row || typeof row.name !== 'string' || !row.name.trim()); i++){
-                cursor.setUTCMonth(cursor.getUTCMonth() - 1);
-                const monthKey = cursor.toISOString().slice(0, 7);
-                const previousSnap = await db.ref(`${LB_PATH}/${monthKey}/${user.uid}`).get();
-                if(previousSnap.exists()) row = previousSnap.val() || null;
+    // Migrate an existing Single Player identity into the shared ESI username
+    // registry, so Multiplayer will automatically use the same permanent name.
+    if(current&&current.name){
+        if(current.uid===user.uid&&await reserveNameForThisUid(current.name)){
+            try{
+                if(window.ESIAccount&&typeof window.ESIAccount.setPermanentUsername==='function'){
+                    await window.ESIAccount.setPermanentUsername(current.name);
+                }else return false;
+                saveIdentity(current.name);
+                return true;
+            }catch(error){
+                console.warn('[Leaderboard] legacy username could not be unified:',error&&error.message);
+                return false;
             }
         }
+        if(!current.uid&&await reserveNameForThisUid(current.name)){
+            try{
+                if(window.ESIAccount&&typeof window.ESIAccount.setPermanentUsername==='function'){
+                    await window.ESIAccount.setPermanentUsername(current.name);
+                }else return false;
+                saveIdentity(current.name);
+                return true;
+            }catch(error){await releaseNameForThisUid(current.name);}
+        }
+        if(current.uid!==user.uid)localStorage.removeItem(LB_USER);
+    }
 
-        const name = row && typeof row.name === 'string' ? row.name.trim().slice(0,25) : '';
-        if(!name) return false;
-        // A legacy UID row is not enough to prove ownership of a display name.
-        // Claim the name atomically before restoring it to this Google identity.
-        if(!await reserveNameForThisUid(name)) return false;
-
-        localStorage.setItem(LB_USER, JSON.stringify({name, uid:user.uid}));
-        const modal = $('nameModal');
-        if(modal) modal.classList.remove('active');
-        const error = $('nameErr');
-        if(error) error.style.display = 'none';
-        console.log('[Leaderboard] Restored existing identity for authenticated UID:', user.uid, name);
+    try{
+        let row=null;
+        const currentSnap=await db.ref(`${LB_PATH}/${curMonth()}/${user.uid}`).get();
+        if(currentSnap.exists())row=currentSnap.val()||null;
+        if(!row||typeof row.name!=='string'||!row.name.trim()){
+            const cursor=new Date();cursor.setUTCDate(1);
+            for(let i=0;i<24&&(!row||typeof row.name!=='string'||!row.name.trim());i++){
+                cursor.setUTCMonth(cursor.getUTCMonth()-1);
+                const monthKey=cursor.toISOString().slice(0,7);
+                const previousSnap=await db.ref(`${LB_PATH}/${monthKey}/${user.uid}`).get();
+                if(previousSnap.exists())row=previousSnap.val()||null;
+            }
+        }
+        const name=row&&typeof row.name==='string'?row.name.trim().slice(0,20):'';
+        if(!name||!/^[A-Za-z0-9_]{3,20}$/.test(name))return false;
+        if(!await reserveNameForThisUid(name))return false;
+        try{
+            if(!window.ESIAccount||typeof window.ESIAccount.setPermanentUsername!=='function')return false;
+            await window.ESIAccount.setPermanentUsername(name);
+        }catch(error){
+            await releaseNameForThisUid(name);
+            console.warn('[Leaderboard] legacy row could not be unified with ESI account:',error&&error.message);
+            return false;
+        }
+        saveIdentity(name);
+        console.log('[Leaderboard] Restored shared username for authenticated UID:',user.uid,name);
         return true;
     }catch(error){
-        console.warn('[Leaderboard] Could not restore UID-owned profile:', error && error.message);
+        console.warn('[Leaderboard] Could not restore UID-owned profile:',error&&error.message);
         return false;
     }
 }
 
+async function ensureSoloLeaderboardIdentity(payload){
+    if(!payload||!auth.currentUser||auth.currentUser.isAnonymous)return false;
+    if(soloLeaderboardTask)return soloLeaderboardTask;
+    soloLeaderboardTask=(async()=>{
+        const user=auth.currentUser;
+        myUid=user.uid;
+        const restored=await restoreLeaderboardIdentity(user);
+        if(!restored){
+            pendingSoloLeaderboardResult=payload;
+            const modal=$('nameModal');
+            const input=$('lbName');
+            const error=$('nameErr');
+            if(input)input.value='';
+            if(error){error.style.display='none';error.textContent='';}
+            if(modal)modal.classList.add('active');
+            return false;
+        }
+        if(lastSyncedSoloAttemptId===payload.id)return true;
+        const saved=await updateGlobalLB(payload.score,payload.avgSpeedPerQ,payload.totalOps);
+        if(saved)lastSyncedSoloAttemptId=payload.id;
+        return saved;
+    })().finally(()=>{soloLeaderboardTask=null;});
+    return soloLeaderboardTask;
+}
+
 async function confirmLBName(){
-    let nRaw=$('lbName').value.trim();
-    let err=$('nameErr');
-    let cleaned=nRaw.replace(/[^A-Za-z ]/g,'').replace(/\s+/g,' ').trim().slice(0,25);
+    const raw=$('lbName').value.trim();
+    const err=$('nameErr');
+    const cleaned=raw.replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
     $('lbName').value=cleaned;
-    if(cleaned.length<3){err.style.display='block';err.textContent='Name must be at least 3 letters A-Z.';return;}
-    if(!/^[A-Za-z ]+$/.test(cleaned)){err.style.display='block';err.textContent='Only A-Z and space allowed.';return;}
-    if(!myUid){err.style.display='block';err.textContent='Still connecting — try again in a moment.';return;}
-    if(!auth.currentUser || auth.currentUser.isAnonymous){
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)){err.style.display='block';err.textContent='Use 3–20 letters, numbers or underscores.';return;}
+    if(!auth.currentUser||auth.currentUser.isAnonymous){
         err.style.display='block';
-        err.textContent='Sign in with Google first so this leaderboard identity is permanently linked to your ESI account.';
-        if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
+        err.textContent='Sign in with your ESI Google account first to create a permanent leaderboard username.';
+        if(window.ESIAccount&&typeof window.ESIAccount.signIn==='function')window.ESIAccount.signIn();
         return;
     }
-
-    let existing=getLBUser();
-    if(existing && existing.uid===myUid && existing.name.toLowerCase()===cleaned.toLowerCase()){
-        $('nameModal').classList.remove('active');
-        err.style.display='none';
-        toast('Identity locked: '+cleaned);return;
+    myUid=auth.currentUser.uid;
+    const existing=getLBUser();
+    if(existing&&existing.uid===myUid&&existing.name.toLowerCase()===cleaned.toLowerCase()){
+        $('nameModal').classList.remove('active');err.style.display='none';return;
     }
-
-    err.style.display='block';err.textContent='Checking global availability...';
-    let normalized=cleaned.toLowerCase();
+    err.style.display='block';err.textContent='Checking username availability…';
+    const normalized=cleaned.toLowerCase();
+    const nameRef=db.ref(LB_NAMES+'/'+normalized);
+    let reserved=false;
     try{
-        let nameRef=db.ref(LB_NAMES+'/'+normalized);
-        // Reserve atomically. A read-then-set check allows two devices to claim
-        // the same name at the same time; a Firebase transaction does not.
         const reservation=await nameRef.transaction(current=>{
-            if(current && current.uid!==myUid) return;
+            if(current&&current.uid!==myUid)return;
             return {uid:myUid,name:cleaned};
-        }, undefined, false);
-        if(!reservation.committed){
-            err.textContent='Name already taken globally. Choose another.';return;
+        },undefined,false);
+        if(!reservation.committed){err.textContent='That username is already taken. Choose another.';return;}
+        reserved=true;
+        if(!window.ESIAccount||typeof window.ESIAccount.setPermanentUsername!=='function'){
+            throw new Error('ESI account username service is still loading. Please try again.');
         }
-    }catch(e){
-        err.textContent='Could not verify name right now — check your connection and try again.';return;
+        await window.ESIAccount.setPermanentUsername(cleaned);
+    }catch(error){
+        if(reserved)await nameRef.transaction(current=>current&&current.uid===myUid?null:undefined,undefined,false).catch(()=>{});
+        err.textContent=error&&error.message?error.message:'Could not save your permanent username. Check your connection and try again.';
+        return;
     }
-
     localStorage.setItem(LB_USER,JSON.stringify({name:cleaned,uid:myUid}));
     $('nameModal').classList.remove('active');err.style.display='none';
-    toast('Identity locked: '+cleaned);
+    toast('Your permanent ESI username is now '+cleaned+'.');
+    const pending=pendingSoloLeaderboardResult;
+    pendingSoloLeaderboardResult=null;
+    if(pending){
+        const saved=await updateGlobalLB(pending.score,pending.avgSpeedPerQ,pending.totalOps);
+        if(saved)lastSyncedSoloAttemptId=pending.id;
+        else pendingSoloLeaderboardResult=pending;
+    }
 }
 
 // UPGRADED RANKING FORMULA - 4 factors: accuracy + speed + consistency + total ops volume
@@ -3921,23 +3997,23 @@ function calcRankingScore(entry){
 }
 
 async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
-    if(IS_REDO){return;}
+    if(IS_REDO){return false;}
     let u=getLBUser();
     if(!u && auth.currentUser && !auth.currentUser.isAnonymous){
         await restoreLeaderboardIdentity(auth.currentUser);
         u=getLBUser();
     }
-    if(!u || !myUid || !auth.currentUser || auth.currentUser.isAnonymous)return;
+    if(!u || !myUid || !auth.currentUser || auth.currentUser.isAnonymous)return false;
     try{
         const normalized=String(u.name||'').trim().replace(/\s+/g,' ').toLowerCase();
         const ownerSnap=await db.ref(LB_NAMES+'/'+normalized).get();
         if(!ownerSnap.exists() || !ownerSnap.val() || ownerSnap.val().uid!==myUid){
             console.warn('[Leaderboard] No verified username reservation; showing the quiz result without interrupting it.');
-            return;
+            return false;
         }
     }catch(error){
         toast('Could not verify your unique leaderboard name. Try again online.');
-        return;
+        return false;
     }
     let month=curMonth();
     let ref=db.ref(`${LB_PATH}/${month}/${myUid}`);
@@ -3956,6 +4032,7 @@ async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
     let ok=false;
     try{ await ref.set(me); ok=true; }catch(e){ ok=false; console.warn('[Leaderboard] sync failed:', e && e.message); }
     if(ok){toast('✓ Leaderboard synced');}else{toast('📡 Offline — score saved locally, will sync later');}
+    return ok;
 }
 
 // A legacy database may already contain duplicate display names. Keep the
