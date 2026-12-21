@@ -4283,7 +4283,7 @@ async function shareSoloResultPdfV3(){
     setText(7,'normal',C.ice);pdf.text('This report describes only the submitted attempt; it is not a rank or prediction.',W/2,794,{align:'center'});
 
     // PAGE 2 — subject mastery, topic signals and pacing analytics.
-    pdf.addPage();page++;header('02 / DIAGNOSTICS','Subject & topic intelligence');y=116;
+    pdf.addPage();page++;header('02 / DIAGNOSTICS','Score & pacing intelligence');y=116;
     sectionTitle('SUBJECT PERFORMANCE',y);y+=22;
     if(!rows.length){write('No subject-level breakdown was recorded.',M,y,CW);y+=18;}
     rows.slice().sort((a,b)=>(b.total?b.correct/b.total:0)-(a.total?a.correct/a.total:0)).forEach(r=>{
@@ -4321,7 +4321,7 @@ async function shareSoloResultPdfV3(){
     y=126;
     box(M,y,CW,85,C.navy,C.navy,10);
     label('PERFORMANCE INTERPRETATION',M+14,y+20,C.gold);
-    const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and weaker topics to guide the next revision session.':score>=50?'Developing command. Focused practice on the weakest recorded topics is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
+    const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and answer review to guide the next revision session.':score>=50?'Developing command. Focused practice on missed questions and the underlying concepts is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
     write(interpretation,M+14,y+41,CW-28,{size:8,color:C.white,leading:1.35});y+=103;
     sectionTitle('SCORE-LED IMPROVEMENT PLAN',y);y+=23;
     const actionItems=[
@@ -4341,7 +4341,7 @@ async function shareSoloResultPdfV3(){
     const steps=[
       '1. RELEARN — revisit the concepts behind the missed or skipped questions.',
       '2. UNDERSTAND — read each explanation and write down why the correct option works.',
-      '3. PRACTISE — answer a fresh set of questions from the priority topics without checking notes.',
+      '3. PRACTISE — answer a fresh, balanced set of questions without checking notes.',
       '4. VERIFY — retake a comparable assessment and compare accuracy, completion and pacing.'
     ];
     steps.forEach(step=>{if(y>H-65)newPage('03 / ACTION PLAN','Study sequence continued');write(step,M,y,CW,{size:8});y+=20;});
