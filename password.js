@@ -106,7 +106,6 @@ window.__esiAdminUnlockedThisPage=false;
 let readIds = new Set();
 const responseCache=Object.create(null),responseListeners=new Map();
 const quizVotesCache=Object.create(null),quizVoteListeners=new Map();
-const quizAnswerPending=new Set();
 let responseRenderQueued=false;
 let viewedIds = new Set();
 let savedIds = new Set();
@@ -907,8 +906,6 @@ function renderCard(it){
       postData.quiz.options.map((opt, idx) => {
         let optClass = 'quiz-opt';
         let mark = '';
-        const answerPending=quizAnswerPending.has(String(it.id));
-        if(answerPending){optClass+=' pending';mark=' · Recording…';}
         if(hasAnswered){
           if(idx === postData.quiz.correctIndex){
             optClass += ' correct';
@@ -918,7 +915,7 @@ function renderCard(it){
             mark = ' ✗ (Your Answer)';
           }
         }
-        return `<div class="${optClass}" ${hasAnswered||answerPending||!firebase.auth().currentUser ? '' : 'data-action="quiz-ans"'} data-id="${it.id}" data-opt="${idx}" style="${hasAnswered||answerPending||!firebase.auth().currentUser ? 'pointer-events: none; opacity: 0.72;' : ''}">            
+        return `<div class="${optClass}" ${hasAnswered||!firebase.auth().currentUser ? '' : 'data-action="quiz-ans"'} data-id="${it.id}" data-opt="${idx}" style="${hasAnswered||!firebase.auth().currentUser ? 'pointer-events: none; opacity: 0.72;' : ''}">            
           <span>${String.fromCharCode(65+idx)}. ${esc(opt)}${mark}</span>
         </div>`;
       }).join('') +
@@ -1146,13 +1143,8 @@ async function toggleMultiplePollChoice(notifId,optIdx){
 async function answerQuiz(notifId,optIdx){
   const it=cache[notifId];
     if(!it||!effectivePostData(it).quiz)return;
-  const id=String(notifId);
-  if(quizAnswerPending.has(id))return;
   const quizData=effectivePostData(it).quiz,existingAnswer=recordForCurrentUser(quizData.votes,myUid()),revision=Number(quizData.revision)||0;
   if(existingAnswer&&Number(existingAnswer.revision||0)===revision){toast('Your quiz answer has already been submitted.','orange');return;}
-  // Lock the options immediately on tap so a slow network cannot accept duplicate taps.
-  quizAnswerPending.add(id);
-  renderFeed();
   try{
     const uid=await getUid();if(!uid)return;
     const ref=db.ref(`quizVotes/${notifId}/${uid}`);
@@ -1160,7 +1152,7 @@ async function answerQuiz(notifId,optIdx){
     if(!result.committed)toast('Your quiz answer has already been submitted.','orange');
     else{quizVotesCache[notifId]=quizVotesCache[notifId]||{};quizVotesCache[notifId][uid]=result.snapshot.val();}
   }catch(err){console.warn('[ESI quiz answer]',err.code||err.message||err);toast('Your answer could not be saved. Please try again.','orange');}
-  finally{quizAnswerPending.delete(id);renderFeed();}
+  finally{renderFeed();}
 }
 
 // WhatsApp-style "View responses" — lists every option with who picked it and when,
