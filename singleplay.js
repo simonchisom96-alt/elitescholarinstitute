@@ -2662,6 +2662,7 @@ let myUid = null;
 auth.onAuthStateChanged(user=>{
     if(user){
         myUid = user.uid;
+        updateSoloHistoryAccess();
         // HaniLearn-style identity recovery: the authenticated UID is the
         // durable profile key. A fresh browser/WebView may have no localStorage,
         // so recover the existing leaderboard name from the UID-owned row.
@@ -2839,6 +2840,7 @@ let curDiff='Hard';         // difficulty picked for the CURRENT session — set
 let lastSoloResult=null;    // snapshot taken by end() for the Share Result card
 let lastSoloLeaderboardPayload=null;
 let pendingSoloLeaderboardResult=null;
+let pendingSoloResultReveal=false;
 let lastSyncedSoloAttemptId=null;
 let soloLeaderboardTask=null;
 const LB_PATH='leaderboard';         // leaderboard/{month}/{uid} — one entry per verified uid, see firebase-rules-leaderboard.json
@@ -3038,18 +3040,30 @@ function saveActiveSession(){
 function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
 // A single authoritative gate keeps History & Performance outside every live
 // examination and read-only review state, including resumed and retake sessions.
+function isSoloSignedIn(){return !!(auth.currentUser&&!auth.currentUser.isAnonymous);}
+function updateSoloHistoryAccess(){
+    const allowed=isSoloSignedIn();
+    const panel=document.getElementById('historyWrap');
+    ['historyToggleSetup','historyToggleResult'].forEach(id=>{
+        const button=document.getElementById(id);
+        if(!button)return;
+        button.hidden=!allowed||document.body.classList.contains('esi-solo-quiz-active');
+        if(!allowed)button.setAttribute('aria-hidden','true');
+        else button.removeAttribute('aria-hidden');
+    });
+    if(!allowed&&panel){
+        panel.hidden=true;
+        panel.style.setProperty('display','none','important');
+        panel.setAttribute('aria-hidden','true');
+    }
+}
 function setSoloActiveQuizState(active){
     const body=document.body;
     if(!body)return;
     body.classList.toggle('esi-solo-quiz-active',!!active);
     const panel=document.getElementById('historyWrap');
-    const buttons=['historyToggleSetup','historyToggleResult'].map(id=>document.getElementById(id)).filter(Boolean);
-    if(active){
-        if(panel){panel.hidden=true;panel.style.setProperty('display','none','important');panel.setAttribute('aria-hidden','true');}
-        buttons.forEach(button=>{button.hidden=true;button.setAttribute('aria-hidden','true');button.setAttribute('aria-expanded','false');});
-    }else{
-        buttons.forEach(button=>{button.hidden=false;button.removeAttribute('aria-hidden');});
-    }
+    if(active&&panel){panel.hidden=true;panel.style.setProperty('display','none','important');panel.setAttribute('aria-hidden','true');}
+    updateSoloHistoryAccess();
 }
 (function installSoloHistoryIsolation(){
     if(document.getElementById('esiSoloHistoryIsolation'))return;
@@ -3063,6 +3077,7 @@ function isSoloQuizActive(){
 }
 // History and performance are a separate review area, never part of the live CBT screen.
 function toggleHistoryPanel(){
+    if(!isSoloSignedIn()){toast('Sign in to save and view History & Performance.');return;}
     if(isSoloQuizActive()){
       toast('History is available after you leave the examination screen.');
       return;
@@ -3631,7 +3646,7 @@ async function end(){
     });
     let hw=$('historyWrap');if(hw)hw.style.display='none';
     clearInterval(t);clearActiveSession();
-    $('quiz').style.display='none';$('res').style.display='block';
+    $('quiz').style.display='none';$('res').style.display='none';
     let total=Q.length;
     let correct=ans.filter((a,k)=>a===Q[k].answer).length;
     let perc=Math.round(correct/total*100);
@@ -3642,60 +3657,53 @@ async function end(){
     let totalOps=total; // total questions in this session
     let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
 
-    // Never hold the result screen behind sign-in. A signed-in ESI account may
-    // save history/performance; anonymous practice still gets its full result,
-    // but is deliberately not written to any account history or leaderboard.
-
-
-    // Every completed attempt is recorded locally immediately, including redo and
-    // device-only practice. Cloud persistence is a separate best-effort step and
-    // must never decide whether the result appears in History & Performance.
+    // Anonymous practice shows the result only. It must not create local or
+    // cloud History & Performance records. Signed-in accounts keep the full history.
+    const signedInSoloAttempt=isSoloSignedIn();
     let completedHistory=[];
     let completedStore=getStore();
-    try{
-        if(!completedStore[mode])completedStore[mode]=[];
-        const completedAt=Date.now();
-        const rec={
-            id:completedAt,
-            date:new Date(completedAt).toLocaleDateString()+' '+new Date(completedAt).toLocaleTimeString(),
-            score:perc,correct,total,mode,avgTime:avgSec,
-            totalSec,attempted:ans.filter(a=>a!==null&&a!==undefined).length
-        };
-        completedStore[mode].push(rec);
-        if(completedStore[mode].length>100)completedStore[mode].shift();
-        saveStore(completedStore);
-        const key=QS_KEY_PREFIX+mode;
-        completedHistory=JSON.parse(localStorage.getItem(key)||'[]');
-        if(!Array.isArray(completedHistory))completedHistory=[];
-        completedHistory.push({
-            id:completedAt,date:rec.date,score:perc,correct,total,mode,
-            perVal:sessionPerVal,totVal:sessionTotVal,
-            timerSettings:{perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},
-            qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec,totalSec,
-            attempted:rec.attempted,incorrect:rec.attempted-correct,
-            skipped:total-rec.attempted,
-            completionRate:total?Math.round(rec.attempted/total*100):0,
-            attemptedAccuracy:rec.attempted?Math.round(correct/rec.attempted*100):0
-        });
-        if(completedHistory.length>100)completedHistory.shift();
-        localStorage.setItem(key,JSON.stringify(completedHistory));
-        // Refresh graph, count and expandable records before the user opens the panel.
-        try{renderHistory();}catch(historyRenderError){
-            console.warn('[Single Player] history view refresh deferred:',historyRenderError);
+    if(signedInSoloAttempt){
+        try{
+            if(!completedStore[mode])completedStore[mode]=[];
+            const completedAt=Date.now();
+            const rec={
+                id:completedAt,
+                date:new Date(completedAt).toLocaleDateString()+' '+new Date(completedAt).toLocaleTimeString(),
+                score:perc,correct,total,mode,avgTime:avgSec,
+                totalSec,attempted:ans.filter(a=>a!==null&&a!==undefined).length
+            };
+            completedStore[mode].push(rec);
+            if(completedStore[mode].length>100)completedStore[mode].shift();
+            saveStore(completedStore);
+            const key=QS_KEY_PREFIX+mode;
+            completedHistory=JSON.parse(localStorage.getItem(key)||'[]');
+            if(!Array.isArray(completedHistory))completedHistory=[];
+            completedHistory.push({
+                id:completedAt,date:rec.date,score:perc,correct,total,mode,
+                perVal:sessionPerVal,totVal:sessionTotVal,
+                timerSettings:{perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},
+                qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec,totalSec,
+                attempted:rec.attempted,incorrect:rec.attempted-correct,
+                skipped:total-rec.attempted,
+                completionRate:total?Math.round(rec.attempted/total*100):0,
+                attemptedAccuracy:rec.attempted?Math.round(correct/rec.attempted*100):0
+            });
+            if(completedHistory.length>100)completedHistory.shift();
+            localStorage.setItem(key,JSON.stringify(completedHistory));
+            try{renderHistory();}catch(historyRenderError){
+                console.warn('[Single Player] history view refresh deferred:',historyRenderError);
+            }
+        }catch(historySaveError){
+            console.error('[Single Player] completed quiz could not be written to local history:',historySaveError);
         }
-    }catch(historySaveError){
-        console.error('[Single Player] completed quiz could not be written to local history:',historySaveError);
+        if(window.ESIAccount && typeof window.ESIAccount.persistSinglePlayerHistory==='function'){
+            Promise.resolve(window.ESIAccount.persistSinglePlayerHistory(mode,completedHistory,completedStore))
+                .catch(error=>console.warn('[Single Player] cloud history backup deferred; local history is safe:',error));
+        }else if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
+            Promise.resolve(window.ESIAccount.syncSinglePlayerData())
+                .catch(error=>console.warn('[Single Player] cloud history sync deferred:',error));
+        }
     }
-    // Persist the exact completed list and its matching performance store to the
-    // signed-in ESI identity. This is awaited by the account API, not by the UI.
-    if(window.ESIAccount && typeof window.ESIAccount.persistSinglePlayerHistory==='function'){
-        Promise.resolve(window.ESIAccount.persistSinglePlayerHistory(mode,completedHistory,completedStore))
-            .catch(error=>console.warn('[Single Player] cloud history backup deferred; local history is safe:',error));
-    }else if(window.ESIAccount && typeof window.ESIAccount.syncSinglePlayerData==='function'){
-        Promise.resolve(window.ESIAccount.syncSinglePlayerData())
-            .catch(error=>console.warn('[Single Player] cloud history sync deferred; local history is safe:',error));
-    }
-
     // Snapshot everything the Share Result card needs right now, while sel/mode/curDiff
     // still describe THIS session — Retake/New Quiz can change them a moment later.
     lastSoloResult={subjects:[...sel], topics:packedSelTopics(), mode, diff:curDiff, perc, correct, total, avgSec, totalSec, confIdx, when:Date.now()};
@@ -3767,23 +3775,29 @@ async function end(){
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
-<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>`
+${signedInSoloAttempt?'<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>':''}`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    // History is available after every completed attempt, including redo and
-    // local-only practice. The panel reads the already-saved local record instantly.
-    try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
+    if(signedInSoloAttempt){
+        try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
+    }else{
+        lastSoloLeaderboardPayload=null;
+        pendingSoloLeaderboardResult=null;
+    }
+    updateSoloHistoryAccess();
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
-    // Store the leaderboard attempt only after the completed result has been
-    // fully rendered, so an auth callback cannot cover an unfinished result.
     lastSoloLeaderboardPayload=(mode!=='free'&&!IS_REDO)
         ? {id:Date.now(),score:perc,avgSpeedPerQ:avgSec,totalOps}
         : null;
-    // The result is already visible. Only a signed-in ESI account is invited
-    // to claim a permanent name and publish this attempt to the leaderboard.
-    if(lastSoloLeaderboardPayload&&auth.currentUser&&!auth.currentUser.isAnonymous){
-        void ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload).catch(error=>
-            console.warn('[Single Player] leaderboard identity setup deferred:',error&&error.message)
-        );
+    if(signedInSoloAttempt){
+        pendingSoloResultReveal=true;
+        const identityReady=await ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
+        if(identityReady){
+            pendingSoloResultReveal=false;
+            $('res').style.display='block';
+        }
+    }else{
+        pendingSoloResultReveal=false;
+        $('res').style.display='block';
     }
 }
 
@@ -3917,14 +3931,15 @@ async function restoreLeaderboardIdentity(user){
 }
 
 async function ensureSoloLeaderboardIdentity(payload){
-    if(!payload||!auth.currentUser||auth.currentUser.isAnonymous)return false;
+    if(!auth.currentUser||auth.currentUser.isAnonymous)return false;
     if(soloLeaderboardTask)return soloLeaderboardTask;
     soloLeaderboardTask=(async()=>{
         const user=auth.currentUser;
         myUid=user.uid;
         const restored=await restoreLeaderboardIdentity(user);
         if(!restored){
-            pendingSoloLeaderboardResult=payload;
+            pendingSoloLeaderboardResult=payload||null;
+            pendingSoloResultReveal=true;
             const modal=$('nameModal');
             const input=$('lbName');
             const error=$('nameErr');
@@ -3933,10 +3948,11 @@ async function ensureSoloLeaderboardIdentity(payload){
             if(modal)modal.classList.add('active');
             return false;
         }
-        if(lastSyncedSoloAttemptId===payload.id)return true;
-        const saved=await updateGlobalLB(payload.score,payload.avgSpeedPerQ,payload.totalOps);
-        if(saved)lastSyncedSoloAttemptId=payload.id;
-        return saved;
+        if(payload&&lastSyncedSoloAttemptId!==payload.id){
+            const saved=await updateGlobalLB(payload.score,payload.avgSpeedPerQ,payload.totalOps);
+            if(saved)lastSyncedSoloAttemptId=payload.id;
+        }
+        return true;
     })().finally(()=>{soloLeaderboardTask=null;});
     return soloLeaderboardTask;
 }
@@ -3954,10 +3970,6 @@ async function confirmLBName(){
         return;
     }
     myUid=auth.currentUser.uid;
-    const existing=getLBUser();
-    if(existing&&existing.uid===myUid&&existing.name.toLowerCase()===cleaned.toLowerCase()){
-        $('nameModal').classList.remove('active');err.style.display='none';return;
-    }
     err.style.display='block';err.textContent='Checking username availability…';
     const normalized=cleaned.toLowerCase();
     const nameRef=db.ref(LB_NAMES+'/'+normalized);
@@ -3987,6 +3999,12 @@ async function confirmLBName(){
         const saved=await updateGlobalLB(pending.score,pending.avgSpeedPerQ,pending.totalOps);
         if(saved)lastSyncedSoloAttemptId=pending.id;
         else pendingSoloLeaderboardResult=pending;
+    }
+    if(pendingSoloResultReveal){
+        pendingSoloResultReveal=false;
+        $('res').style.display='block';
+        updateSoloHistoryAccess();
+        window.scrollTo({top:0,behavior:'smooth'});
     }
 }
 
