@@ -89,10 +89,20 @@
     },
     "quizResponses": {
       "$notifId": {
-        ".read": "auth != null && root.child('notifications').child($notifId).child('type').val() === 'quiz' && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
+        ".read": "auth != null",
         "$respId": {
           ".write": "auth != null && root.child('notifications').child($notifId).child('type').val() === 'quiz' && !data.exists() && newData.child('uid').val() === auth.uid",
           ".validate": "newData.hasChildren(['authorName','text','timestamp','uid']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('authorName').isString() && newData.child('authorName').val().length > 0 && newData.child('authorName').val().length <= 60 && newData.child('timestamp').isNumber() && newData.child('uid').val() === auth.uid"
+        }
+      }
+    },
+    "quizVotes": {
+      "$notifId": {
+        ".read": "auth != null && (auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'admin@elitescholarinstitute.app' || root.child('notifications').child($notifId).child('uid').val() === auth.uid)",
+          ".write": "auth != null && (auth.uid === $uid || auth.token.email === 'admin@elitescholarinstitute.app')",
+          ".validate": "newData.hasChildren(['opt','name','ts','uid','revision']) && newData.child('uid').val() === $uid && newData.child('opt').isNumber() && newData.child('ts').isNumber() && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && newData.child('name').isString() && newData.child('name').val().length <= 60"
         }
       }
     }
