@@ -673,15 +673,28 @@ document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) stopFla
 
 function playBeep(){
   if(!soundOn) return;
+  let ctx;
   try{
-    const ctx = new (window.AudioContext||window.webkitAudioContext)();
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type='sine'; o.frequency.value=784;
-    o.connect(g); g.connect(ctx.destination);
-    g.gain.setValueAtTime(0.2, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+0.5);
-    o.start(); o.stop(ctx.currentTime+0.5);
-  }catch(e){}
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)return;
+    ctx=new AudioCtx();
+    const start=ctx.currentTime;
+    // Two short, decaying partials create a clean bell-like notification ring.
+    [[1046.5,0,0.42,0.16],[1568,0.018,0.34,0.075],[2093,0.035,0.25,0.035]].forEach(([frequency,offset,duration,volume])=>{
+      const oscillator=ctx.createOscillator();
+      const gain=ctx.createGain();
+      oscillator.type='sine';
+      oscillator.frequency.setValueAtTime(frequency,start+offset);
+      gain.gain.setValueAtTime(0.0001,start+offset);
+      gain.gain.exponentialRampToValueAtTime(volume,start+offset+0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001,start+offset+duration);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(start+offset);
+      oscillator.stop(start+offset+duration+0.02);
+    });
+    window.setTimeout(()=>{try{ctx.close();}catch(_){}},800);
+  }catch(error){try{if(ctx)ctx.close();}catch(_){}}
 }
 function handleNewItem(item){
   const itemId = String(item && item.id || '');
@@ -1617,6 +1630,14 @@ async function pushNotif(data, emailAttachments=[], keepComposeOpen=false){
       updateUnreadBadge();
     }catch(uiError){console.error('[ESI immediate message render]',uiError);}
     toast('Message sent ✓','blue');
+    // Only admin-authored top-level broadcasts trigger phone push; member posts and replies do not.
+    if(authorIsAdmin && !payload.replyTo && typeof window.sendESIPush==='function'){
+      const pushText=(payload.poll&&payload.poll.question)||(payload.quiz&&payload.quiz.question)||payload.text||'A new announcement has been posted.';
+      const pushTitle=payload.type==='poll'?'New ESI poll':payload.type==='quiz'?'New ESI quiz':payload.type==='image'?'New ESI image':'Elite Scholar Institute';
+      void window.sendESIPush({title:pushTitle,message:String(pushText).slice(0,4000),imageUrl:pushImageUrl||'',url:'/notification.html',deliveryId:'esi-'+savedId})
+        .then(result=>console.info('[ESI phone push] accepted',result&&result.recipients))
+        .catch(pushError=>console.warn('[ESI phone push] announcement saved; push delivery failed',pushError));
+    }
     if(window.ESI_EMAIL_AUTOMATION_ENABLED===true)await sendEsiEmailBroadcast(payload,savedId,emailAttachments);
     if(keepComposeOpen)closeCompose();
     return true;
@@ -1838,7 +1859,29 @@ async function refreshSettingsAdminSection(){
 }
 function openSettings(){const sound=$('soundToggle'),modal=$('settingsModal');if(sound)sound.checked=soundOn;refreshSettingsAdminSection();if(modal)modal.classList.add('show');}
 function closeSettings(){const input=$('settingsAdminPw');if(input)input.value='';const modal=$('settingsModal');if(modal)modal.classList.remove('show');}
-function toggleSound(e){soundOn=!!e.target.checked;localStorage.setItem('notif_sound_on',soundOn?'1':'0');}
+function toggleSound(e){
+  soundOn=!!(e&&e.target&&e.target.checked);
+  try{localStorage.setItem('notif_sound_on',soundOn?'1':'0');}catch(_){}
+}
+async function enablePhoneNotifications(){
+  const button=$('enablePushBtn');
+  if(button){button.disabled=true;button.textContent='Connecting…';}
+  try{
+    if(typeof window.requestESIPushPermission!=='function')throw new Error('Phone notification service is still loading. Please wait a moment and try again.');
+    const permission=await window.requestESIPushPermission();
+    if(permission===true||permission==='granted'){
+      if(button)button.textContent='Enabled ✓';
+      toast('Phone notifications enabled on this device.','blue');
+    }else{
+      if(button)button.textContent='Enable';
+      toast('Notification permission was not granted.','orange');
+    }
+  }catch(error){
+    if(button)button.textContent='Try again';
+    console.error('[ESI phone notifications]',error);
+    toast(error&&error.message?error.message:'Could not enable phone notifications.','orange');
+  }finally{if(button)button.disabled=false;}
+}
 function clearReadHistory(){
   readIds = new Set();
   saveReadIds();

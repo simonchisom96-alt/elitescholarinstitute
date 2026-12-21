@@ -20,6 +20,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <!-- Every key + the admin email live here, and ONLY here. Must load before password.js. -->
 <script src="./firebase-config.js"></script>
+<script>window.OneSignalDeferred=window.OneSignalDeferred||[];</script>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script src="./onesignal.js?v=20261221-admin-bell-push" defer></script>
 <script src="./app.js?v=36.2518-notification-bell-exemption" defer></script>
 
 <style>
@@ -862,8 +865,12 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
     </div>
 
     <div class="settings-row">
-      <span>🔊 Broadcast Chime Audio</span>
+      <span>🔔 Notification Bell Sound</span>
       <label class="switch"><input type="checkbox" id="soundToggle" onchange="toggleSound(event)"><span class="slider-tog"></span></label>
+    </div>
+    <div class="settings-row">
+      <span>📱 Phone notifications<br><small>Receive admin announcements when ESI is in the background.</small></span>
+      <button class="small-btn" id="enablePushBtn" type="button" onclick="enablePhoneNotifications()">Enable</button>
     </div>
     <div class="settings-row">
       <span>ESI updates by Gmail</span>
@@ -923,7 +930,7 @@ html[data-theme="light"] .chip-admin{color:#174ea6!important}
 <div id="toastContainer"></div>
 
 
-<script src="./password.js?v=20261220-owner-edit-flow-11" defer></script>
+<script src="./password.js?v=20261221-admin-bell-push" defer></script>
 
 
 
