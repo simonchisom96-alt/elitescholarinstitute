@@ -887,6 +887,78 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',normalizeESIPageHeader,{once:true});else normalizeESIPageHeader();
 
+
+  // Shared motion layer: one lightweight interaction/entrance system for every
+  // ESI page that loads app.js. It deliberately avoids continuous animations.
+  function installESIGlobalMotion(){
+    if(document.getElementById('esiGlobalMotionLayer'))return;
+    const style=document.createElement('style');
+    style.id='esiGlobalMotionLayer';
+    style.textContent=`
+      @keyframes esiGlobalPageEnter{0%{opacity:0;transform:translate3d(0,12px,0) scale(.992)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+      @keyframes esiGlobalHeaderEnter{0%{opacity:0;transform:translate3d(0,-9px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+      @keyframes esiGlobalModalEnter{0%{opacity:0;transform:translate3d(0,14px,0) scale(.975)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+      html:not(.esi-motion-reduced) body>header,
+      html:not(.esi-motion-reduced) #appHeader{animation:esiGlobalHeaderEnter .48s cubic-bezier(.16,1,.3,1) both}
+      html:not(.esi-motion-reduced) body>main,
+      html:not(.esi-motion-reduced) body>.page-shell,
+      html:not(.esi-motion-reduced) body>.container,
+      html:not(.esi-motion-reduced) #setup,
+      html:not(.esi-motion-reduced) #feedList,
+      html:not(.esi-motion-reduced) #res{animation:esiGlobalPageEnter .55s cubic-bezier(.16,1,.3,1) both}
+      html:not(.esi-motion-reduced) .card,
+      html:not(.esi-motion-reduced) .panel,
+      html:not(.esi-motion-reduced) .hero,
+      html:not(.esi-motion-reduced) .hero-box,
+      html:not(.esi-motion-reduced) .section-card,
+      html:not(.esi-motion-reduced) .content-card,
+      html:not(.esi-motion-reduced) .notification-card,
+      html:not(.esi-motion-reduced) .announcement-card,
+      html:not(.esi-motion-reduced) .book-card,
+      html:not(.esi-motion-reduced) .university-card,
+      html:not(.esi-motion-reduced) .result-card{
+        transition:transform .28s cubic-bezier(.16,1,.3,1),box-shadow .3s ease,border-color .25s ease,filter .25s ease!important;
+      }
+      html:not(.esi-motion-reduced) button,
+      html:not(.esi-motion-reduced) a,
+      html:not(.esi-motion-reduced) [role=button]{
+        transition:transform .2s cubic-bezier(.16,1,.3,1),filter .2s ease,box-shadow .22s ease!important;
+      }
+      html:not(.esi-motion-reduced) button:active,
+      html:not(.esi-motion-reduced) a:active,
+      html:not(.esi-motion-reduced) [role=button]:active{transform:translateY(1px) scale(.965)!important;filter:brightness(1.08)}
+      @media(hover:hover) and (pointer:fine){
+        html:not(.esi-motion-reduced) .card:hover,
+        html:not(.esi-motion-reduced) .panel:hover,
+        html:not(.esi-motion-reduced) .hero-box:hover,
+        html:not(.esi-motion-reduced) .section-card:hover,
+        html:not(.esi-motion-reduced) .content-card:hover,
+        html:not(.esi-motion-reduced) .notification-card:hover,
+        html:not(.esi-motion-reduced) .announcement-card:hover,
+        html:not(.esi-motion-reduced) .book-card:hover,
+        html:not(.esi-motion-reduced) .university-card:hover,
+        html:not(.esi-motion-reduced) .result-card:hover{transform:translateY(-4px);filter:saturate(1.06)}
+      }
+      html:not(.esi-motion-reduced) .modal-overlay.active .modal-box,
+      html:not(.esi-motion-reduced) .modal-overlay.show .modal-box{animation:esiGlobalModalEnter .32s cubic-bezier(.16,1,.3,1) both}
+      @media(prefers-reduced-motion:reduce){
+        html:not(.esi-motion-reduced) body>header,
+        html:not(.esi-motion-reduced) #appHeader,
+        html:not(.esi-motion-reduced) body>main,
+        html:not(.esi-motion-reduced) body>.page-shell,
+        html:not(.esi-motion-reduced) body>.container,
+        html:not(.esi-motion-reduced) #setup,
+        html:not(.esi-motion-reduced) #feedList,
+        html:not(.esi-motion-reduced) #res,
+        html:not(.esi-motion-reduced) .modal-overlay.active .modal-box,
+        html:not(.esi-motion-reduced) .modal-overlay.show .modal-box{animation:none!important}
+        html:not(.esi-motion-reduced) body *{scroll-behavior:auto!important}
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  try{installESIGlobalMotion();}catch(error){console.warn('[ESI motion] shared layer unavailable:',error);}
+
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
     try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
