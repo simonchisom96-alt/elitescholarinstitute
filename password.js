@@ -854,7 +854,7 @@ function renderCard(it){
   const canSeeMemberActivity = true;
   const canViewResponses = it.type==='quiz' ? (isCurrentEsiAdmin() || (!!it.uid && myUid() === it.uid)) : true;
   const canWriteCommunity = communityOpen || isAdmin || isCurrentEsiAdmin();
-  const canRespond = !!firebase.auth().currentUser && (it.type==='quiz' || canWriteCommunity);
+  const canRespond = !!firebase.auth().currentUser && (it.type==='quiz' || communityOpen);
   const memberEdited=it.memberEdits&&it.uid&&it.memberEdits[it.uid];
   const postData=effectivePostData(it);
   const messageText=postData.text;
@@ -1206,7 +1206,7 @@ async function toggleReaction(notifId, emoji){
 async function sendResponse(notifId){
   const item=cache[String(notifId)];
   if(!firebase.auth().currentUser){toast('Sign in to send a response.','orange');return;}
-  if(item&&item.type!=='quiz'&&!communityWriteAllowed()){toast('The community is locked. Normal message responses are paused.','orange');return;}
+  if(item&&item.type!=='quiz'&&!communityOpen){toast('The community is locked. Normal message responses are paused.','orange');return;}
   const inputEl=$(`respInput-${notifId}`);if(!inputEl)return;
   const text=inputEl.value.trim();if(!text)return;
   const sendBtn=inputEl.parentElement&&inputEl.parentElement.querySelector('.response-send-btn');
