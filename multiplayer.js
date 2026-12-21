@@ -22,7 +22,7 @@
 
       if(multiBtn) multiBtn.className = 'mode-btn multi';
       if(multiIcon) multiIcon.textContent = '👥';
-      if(multiTitle) multiTitle.textContent = 'Multiplayer';
+      if(multiTitle) multiTitle.textContent = 'MULTIPLAYER';
       if(multiSub) multiSub.textContent = 'Live matches • Team battles • Tournaments';
       if(multiArrow) multiArrow.textContent = '→';
       if(unlockCard) unlockCard.style.display = 'none';
