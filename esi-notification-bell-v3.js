@@ -40,7 +40,7 @@
         opacity:1!important;visibility:visible!important;pointer-events:auto!important;
         cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important
       }
-      #${BUTTON}:active{transform:scale(.93)!important}
+      #${BUTTON}:active{transform:none!important}
       #${BADGE}{
         position:absolute!important;right:-5px!important;top:-5px!important;min-width:19px!important;height:19px!important;
         box-sizing:border-box!important;padding:0 4px!important;border:2px solid #fff!important;border-radius:20px!important;
