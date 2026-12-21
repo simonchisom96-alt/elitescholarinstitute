@@ -102,6 +102,7 @@ function isCurrentEsiAdmin(){
 }
 let readIds = new Set();
 const responseCache=Object.create(null),responseListeners=new Map();
+let responseRenderQueued=false;
 let viewedIds = new Set();
 let savedIds = new Set();
 let cache = {};
@@ -822,8 +823,7 @@ function renderFeed(){
 
   items.forEach((it,index)=>{
     const id=String(it.id);
-    ensurePrivateResponseListener(it);
-    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),JSON.stringify(privateResponseCache[id]||{}),renderState]);
+    const signature=JSON.stringify([it,readIds.has(id),savedIds.has(id),JSON.stringify(responseCache[id]||{}),renderState]);
     let card=existing.get(id);
     if(!card||card.dataset.renderKey!==signature){
       const template=document.createElement('template');
@@ -1252,12 +1252,12 @@ function ensureResponseListener(item){
  if(isQuiz&&!(isCurrentEsiAdmin()||(item.uid&&myUid()===item.uid)))return;
  if(responseListeners.has(id))return;
  const path=isQuiz?'quizResponses/'+id:'notifications/'+id+'/responses';
- const ref=db.ref(path);let firstSnapshot=true,renderQueued=false;
+ const ref=db.ref(path);let firstSnapshot=true;
  const queueRender=()=>{
-  if(renderQueued)return;
-  renderQueued=true;
+  if(responseRenderQueued)return;
+  responseRenderQueued=true;
   requestAnimationFrame(()=>{
-   renderQueued=false;
+   responseRenderQueued=false;
    renderFeed();
   });
  };
