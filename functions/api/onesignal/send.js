@@ -6,7 +6,7 @@ export async function onRequest({ request, env }) {
   const headers = cors(request);
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
-    const admin = await verifyFirebaseAdminToken(request);
+    const user = await verifyFirebaseUserToken(request);
     const body = await readJson(request);
     const title = String(body.title || "").trim();
     const message = String(body.message || "").trim();
@@ -30,6 +30,9 @@ export async function onRequest({ request, env }) {
     if (deliveryId && (deliveryId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(deliveryId))) return json({ error: "Invalid notification delivery ID" }, 400);
     if (subscriptionId && externalId) {
       return json({ error: "Choose one device target: subscriptionId or externalId, not both." }, 400);
+    }
+    if (subscriptionId && user.email !== "admin@elitescholarinstitute.app") {
+      return json({ error: "Only the ESI administrator can target an individual subscription." }, 403);
     }
     if (externalId && (externalId.length > 128 || externalId !== String(user.sub))) {
       return json({ error: "External ID must match the signed-in account." }, 403);
