@@ -3244,7 +3244,7 @@ async function initAfterAuth(uid){
         const guestName=window.ESIAccount&&typeof window.ESIAccount.getGuestUsername==='function'
             ? window.ESIAccount.getGuestUsername()
             : (window.ESIGuestName||('Scholar'+String(1000+Math.floor(Math.random()*9000))));
-        ME={uid,username:guestName,isAnonymous:true,elo:1000,wins:0,losses:0,draws:0,
+        ME={uid,username:guestName,isAnonymous:true,elo:0,wins:0,losses:0,draws:0,
             totalMatches:0,bestStreak:0,xp:0,level:1,coins:0,avatarEmoji:'🎓',
             achievements:{},favoriteSubject:null};
         const nameModal=$('nameModal');
@@ -3252,6 +3252,12 @@ async function initAfterAuth(uid){
         const splash=$('loadingSplash');
         if(splash)splash.style.display='none';
         setupPresence(uid);
+        // Publish only the live Scholar card so friends can identify this temporary
+        // player. Match history, rewards and rating remain visit-scoped in memory.
+        mdb.ref('mp_users/'+uid).update({
+            username:guestName,usernameLower:guestName.toLowerCase(),elo:0,coins:0,
+            avatarEmoji:'🎓',isTemporary:true,lastTemporaryVisit:firebase.database.ServerValue.TIMESTAMP
+        }).catch(error=>console.warn('[Multiplayer] temporary Scholar card could not be published:',error));
         onProfileReady();
         return;
     }
@@ -3457,14 +3463,9 @@ function onProfileReady(){
     startTournamentLifecycleMonitor();
     renderHubProfileHeader();
     renderProfileScreen();
-    if(ME&&ME.isAnonymous){
-        // Guests have no permanent friend graph or inbox.
-        friendsCache={};friendReqIncoming={};friendReqSent={};
-        const wrap=$('friendsListWrap');
-        if(wrap)wrap.innerHTML='<div class="empty-hint">Sign in to use permanent Friends. Guest names last for this visit only.</div>';
-    }else{
-        attachFriendsListener();
-    }
+    // Anonymous Scholars can use Friends and challenges too. Their match
+    // history and rating remain temporary; the friend graph is UID-scoped.
+    attachFriendsListener();
     attachNotificationsListener();
     attachIncomingChallengeListener();
     attachOutgoingChallengeListener();
@@ -3479,11 +3480,9 @@ function renderHubProfileHeader(){
     cacheMPProfile();
     $('myAvatar').textContent=ME.avatarEmoji||'🎓';
     $('myNameDisp').textContent=ME.username;
-    const guest=!!ME.isAnonymous || !!(mauth.currentUser&&mauth.currentUser.isAnonymous);
-    $('myEloDisp').textContent=guest?'— —':`ELO ${ME.elo} • ${ME.wins||0}W / ${ME.losses||0}L`;
+    $('myEloDisp').textContent=`ELO ${Number(ME.elo)||0} • ${ME.wins||0}W / ${ME.losses||0}L`;
     let tEl=$('myTierDisp');
-    if(guest){tEl.textContent='— —';tEl.style.background='transparent';tEl.style.color='var(--muted)';tEl.style.border='1px solid var(--border)';}
-    else{let t=tierFor(ME.elo);tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];}
+    let t=tierFor(Number(ME.elo)||0);tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];
 }
 
 function renderProfileScreen(){
@@ -3491,17 +3490,15 @@ function renderProfileScreen(){
     $('profAvatar').textContent=ME.avatarEmoji||'🎓';
     $('profName').textContent=ME.username;
     $('profName').style.cssText=nameColorStyle(ME);
-    const guest=!!ME.isAnonymous || !!(mauth.currentUser&&mauth.currentUser.isAnonymous);
     let tEl=$('profTier');
-    if(guest){tEl.textContent='— —';tEl.style.background='transparent';tEl.style.color='var(--muted)';tEl.style.border='1px solid var(--border)';}
-    else{let t=tierFor(ME.elo);tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];}
+    let t=tierFor(Number(ME.elo)||0);tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];
     let titleEl=$('profTitleBadge');
     if(titleEl){
         let titleObj=SHOP_TITLES.find(x=>x.id===ME.equippedTitle);
         titleEl.style.display=titleObj?'inline':'none';
         titleEl.textContent=titleObj?('🏷️ '+titleObj.label):'';
     }
-    $('profElo').textContent=guest?'—':ME.elo;
+    $('profElo').textContent=Number(ME.elo)||0;
     $('profWins').textContent=ME.wins||0;
     $('profLosses').textContent=ME.losses||0;
     let tot=(ME.wins||0)+(ME.losses||0)+(ME.draws||0);
@@ -3994,8 +3991,8 @@ function updateFriendsOnlineHint(){
 function setFriendTab(tab){friendTab=tab;document.querySelectorAll('[data-ftab]').forEach(el=>el.classList.toggle('active',el.dataset.ftab===tab));renderFriendsList();}
 
 async function sendFriendRequest(){
-    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
-        toast('Sign in to an ESI account to add permanent friends.');return;
+    if(!ME||!MY_UID||!mauth.currentUser){
+        toast('Your Scholar identity is not ready yet.');return;
     }
     let name=$('addFriendInput').value.trim();
     if(!name){toast('Enter a username first.');return;}
@@ -4003,8 +4000,14 @@ async function sendFriendRequest(){
     if(lower===ME.usernameLower){toast("You can't friend yourself.");return;}
     try{
         let uSnap=await mdb.ref('mp_usernames/'+lower).get();
-        if(!uSnap.exists()){toast('No player found with that username.');return;}
-        let targetUid=uSnap.val();
+        let targetUid=uSnap.exists()?uSnap.val():null;
+        if(!targetUid){
+            const guestSnap=await mdb.ref('mp_users').orderByChild('usernameLower').equalTo(lower).limitToFirst(1).get();
+            const guestRows=guestSnap.val()||{};
+            const guestEntry=Object.entries(guestRows).find(([,profile])=>profile&&profile.isTemporary===true);
+            if(guestEntry)targetUid=guestEntry[0];
+        }
+        if(!targetUid){toast('No player found with that username.');return;}
         let already=await mdb.ref('mp_friends/'+MY_UID+'/'+targetUid).get();
         if(already.exists()){toast('You are already friends.');return;}
         let existingReq=await mdb.ref('mp_friend_requests/'+targetUid+'/'+MY_UID).get();
@@ -4019,8 +4022,8 @@ async function sendFriendRequest(){
     }catch(e){toast('Could not send request right now.');console.warn(e);}
 }
 async function acceptFriendRequest(fromUid, fromUsername){
-    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
-        toast('Sign in to manage permanent friend requests.');return;
+    if(!ME||!MY_UID||!mauth.currentUser){
+        toast('Your Scholar identity is not ready yet.');return;
     }
     let updates={};
     updates['mp_friends/'+MY_UID+'/'+fromUid]=true;
@@ -4378,8 +4381,8 @@ function attachOutgoingChallengeListener(){
     query.on('child_changed',handleOutgoingChallengeSnapshot);
 }
 async function sendChallenge(){
-    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
-        toast('Sign in to challenge friends.');return;
+    if(!ME||!MY_UID||!mauth.currentUser){
+        toast('Your Scholar identity is not ready yet.');return;
     }
     if(!challengeTargetUid){toast('Pick a friend to challenge first.');return;}
     let settings={
@@ -8072,7 +8075,7 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         // Temporary guests still receive a visit-only competitive rating. It is
         // never written to mp_users or shown as a permanent tier/profile rating.
         const guestRanked=!!(m.settings&&m.settings.mode!=='free'&&!m.teamMode);
-        const previousGuestElo=Math.max(0,Number(ME.elo)||1000);
+        const previousGuestElo=Math.max(0,Number.isFinite(Number(ME.elo))?Number(ME.elo):0);
         let guestEloDelta=0;
         if(guestRanked){
             const opponentUid=myOpponentUid(m);
@@ -8102,6 +8105,11 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         ME.coins=(ME.coins||0)+(won?7:isDraw?3:2);
         ME.xp=(ME.xp||0)+30+(won?50:isDraw?20:10)+myCorrect*3;
         ME.level=Math.max(1,Math.floor(ME.xp/500)+1);
+        mdb.ref('mp_users/'+MY_UID).update({
+            username:ME.username,usernameLower:String(ME.username||'').toLowerCase(),
+            elo:ME.elo,coins:ME.coins,wins:ME.wins,losses:ME.losses,draws:ME.draws,
+            totalMatches:ME.totalMatches,avatarEmoji:ME.avatarEmoji||'🎓',isTemporary:true
+        }).catch(error=>console.warn('[Multiplayer] temporary Scholar stats sync deferred:',error));
         renderHubProfileHeader();
         renderProfileScreen();
         renderMPHistory();
