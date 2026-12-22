@@ -57,3 +57,36 @@ test('multiplayer animation layer is reduced-motion-safe and does not target not
   const addedLayer = motion.slice(motion.indexOf('/* ESI peak-motion refinement'));
   assert.doesNotMatch(addedLayer, /#esi-notification-bell-v3|\.notification-item|\.notif-panel/i);
 });
+
+
+test('Quick Match does not run a duplicate AI audit while saving generated questions', () => {
+  const core = read('multiplayer-core.js');
+  const saveStart = core.indexOf('function qbSaveVerifiedQuestions(');
+  const saveEnd = core.indexOf('\n    /* ===== GATE', saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart);
+  const saveFn = core.slice(saveStart, saveEnd);
+  assert.doesNotMatch(saveFn, /validateBatch/);
+
+  const matchStart = core.indexOf('async function fetchQuestionsForMatchOnce(');
+  const matchEnd = core.indexOf('\nasync function fetchQuestionsForMatch(', matchStart);
+  assert.ok(matchStart >= 0 && matchEnd > matchStart);
+  const flow = core.slice(matchStart, matchEnd);
+  assert.match(flow, /const publicationAudit=await ESIQuestionGate\.validateBatch\(Q,/);
+  assert.match(flow, /const replacementAudit=await ESIQuestionGate\.validateBatch\(replacements,/);
+  assert.match(flow, /verifiedGeneratedBySubject/);
+  assert.doesNotMatch(flow, /qbSaveQuestions\(/);
+  assert.doesNotMatch(core, /mpValidateQuestionsWithTimeout|timeoutMs=60000/);
+});
+
+test('Temporary Multiplayer guests receive session-only ELO without profile or leaderboard writes', () => {
+  const core = read('multiplayer-core.js');
+  const start = core.indexOf('async function applyMyResultToProfile(');
+  const end = core.indexOf("    let ranked = m.settings.mode!=='free'", start);
+  assert.ok(start >= 0 && end > start);
+  const guestBranch = core.slice(start, end);
+  assert.match(guestBranch, /const guestRanked=/);
+  assert.match(guestBranch, /guestEloDelta=Math\.round\(32\*\(actual-expected\)\)/);
+  assert.match(guestBranch, /ME\.elo=Math\.max\(0,previousGuestElo\+guestEloDelta\)/);
+  assert.match(guestBranch, /Temporary ELO/);
+  assert.doesNotMatch(guestBranch, /mdb\.ref\('mp_users\//);
+});
