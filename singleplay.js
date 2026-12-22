@@ -3683,6 +3683,7 @@ async function end(){
     // refreshes. Only an offline-only temporary guest is visit-scoped.
     const signedInSoloAttempt=isSoloSignedIn();
     const historyAvailable=signedInSoloAttempt||isSoloAnonymousAccount()||isSoloTemporaryGuest();
+    const showHistoryControls=historyAvailable&&!IS_REDO&&mode!=='free';
     let completedHistory=[];
     let completedStore=getStore();
     if(historyAvailable){
@@ -3798,9 +3799,9 @@ async function end(){
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
-${historyAvailable?'<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>':''}`
+${showHistoryControls?'<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>':''}`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    if(historyAvailable){
+    if(showHistoryControls){
         try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
     }
     if(!signedInSoloAttempt){
