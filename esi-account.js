@@ -506,6 +506,11 @@
         }
       }
       await activateCentralIdentity(identityCredential, centralAuth, { email, password });
+      const soloConfirmed = getSoloAuth() && getSoloAuth().currentUser;
+      if (!soloConfirmed || soloConfirmed.isAnonymous ||
+          String(soloConfirmed.email || '').trim().toLowerCase() !== email) {
+        throw new Error('Your Single Player account could not be connected to the same email. Please try signing in again.');
+      }
 
       // Final access gate: only dismiss the sign-in screen after Firebase has
       // refreshed and confirmed the same email identity and verified status.
@@ -1618,6 +1623,11 @@
       if (!confirmedUser || confirmedUser.isAnonymous || !confirmedUser.uid ||
           !confirmedUser.email || !confirmedUser.emailVerified) {
         throw new Error('Firebase has not confirmed a verified ESI account. Please try signing in again.');
+      }
+      const soloConfirmed = getSoloAuth() && getSoloAuth().currentUser;
+      if (!soloConfirmed || soloConfirmed.isAnonymous ||
+          String(soloConfirmed.email || '').trim().toLowerCase() !== String(confirmedUser.email || '').trim().toLowerCase()) {
+        throw new Error('Your Single Player account could not be connected to the same Google email. Please try again.');
       }
       // index.html resets this visit flag on every homepage load, so a refresh
       // always presents the sign-in gate even when Firebase remembers the user.
