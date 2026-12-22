@@ -1952,8 +1952,10 @@
       const refreshGuestVisit = guestVisitActive && isPageReload();
       const abandonedGuestVisit = hasGuestAuth && !guestVisitActive;
       if (refreshGuestVisit || abandonedGuestVisit) {
+        const previousGuestLocalUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY);
         clearGuestLocalData(centralUser && centralUser.isAnonymous ? centralUser.uid : null,
-          soloUser && soloUser.isAnonymous ? soloUser.uid : null);
+          soloUser && soloUser.isAnonymous ? soloUser.uid : null,
+          (refreshGuestVisit || abandonedGuestVisit) ? previousGuestLocalUid : null);
         for (const auth of [centralAuth, soloAuth]) {
           if (auth.currentUser && auth.currentUser.isAnonymous) await auth.signOut();
         }
