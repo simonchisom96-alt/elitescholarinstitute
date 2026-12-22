@@ -1846,7 +1846,7 @@
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.')
+        setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.');
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
@@ -1871,7 +1871,7 @@
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('Offline guest session started. Your progress is saved separately on this device and will sync to Anonymous when you are online.');
+        setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.');
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
@@ -2008,7 +2008,7 @@
           if (entryRoot) entryRoot.hidden = true;
         }
         lockPageScroll(false);
-        if (centralUser) {
+        if (centralUser && !centralUser.isAnonymous) {
           await syncSinglePlayerData(centralAuth).catch(error => {
             console.warn('[ESI Account] account data restore deferred:', error);
             window.ESIAccount.syncWarning = true;
