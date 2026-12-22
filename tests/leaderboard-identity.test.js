@@ -66,7 +66,8 @@ test('Multiplayer saves its first username through the shared permanent username
   assert.match(fn, /ESIAccount\.setPermanentUsername\(cleaned\)/);
   assert.doesNotMatch(fn, /mdb\.ref\('mp_usernames/);
   assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
-  assert.match(multiplayer, /Temporary guest result — history and performance clear when you refresh./);
+  assert.match(multiplayer, /Temporary ELO/);
+  assert.match(multiplayer, /Guest progress resets on refresh/);
   assert.match(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)/);
 });
 
