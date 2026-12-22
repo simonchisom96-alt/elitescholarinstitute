@@ -22,7 +22,7 @@ test('Anonymous Single Player keeps History and Performance for the current visi
   assert.match(solo, /if\(!signedInSoloAttempt\)\{\s*lastSoloLeaderboardPayload=null;\s*pendingSoloLeaderboardResult=null;/);
   assert.match(solo, /function canUseSoloHistory\(\)\{return isSoloSignedIn\(\)\|\|isSoloTemporaryGuest\(\);\}/);
   assert.match(account, /user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'/);
-  assert.match(account, /temporary guest history and performance/);
+  assert.match(account, /Guest history and performance live only in this browser visit/);
 });
 
 test('Single Player and Multiplayer use the same central permanent username', () => {
