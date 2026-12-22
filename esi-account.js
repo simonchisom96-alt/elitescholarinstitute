@@ -505,7 +505,7 @@
           else throw linkError;
         }
       }
-      await activateCentralIdentity(identityCredential, centralAuth);
+      await activateCentralIdentity(identityCredential, centralAuth, { email, password });
 
       // Final access gate: only dismiss the sign-in screen after Firebase has
       // refreshed and confirmed the same email identity and verified status.
@@ -1401,16 +1401,42 @@
     console.info('[ESI Account] legacy profile migration completed for', projectId);
   }
 
-  async function connectCredentialToProject(auth, credential) {
+  async function connectCredentialToProject(auth, credential, accountDetails = null) {
     if (!auth || !credential) return null;
-    const current = auth.currentUser;
-    // A guest is a separate identity. Replace its session; never link or migrate it.
-    if (current && current.isAnonymous) await auth.signOut();
-    const signed = await auth.signInWithCredential(credential);
-    return signed.user;
+    let current = auth.currentUser;
+    const targetEmail = String(accountDetails && accountDetails.email || credential.email || '').trim().toLowerCase();
+    // Guest identities are replaced, never linked to permanent accounts.
+    if (current && current.isAnonymous) {
+      await auth.signOut();
+      current = null;
+    }
+    if (current && !current.isAnonymous && targetEmail &&
+        String(current.email || '').trim().toLowerCase() === targetEmail) {
+      const hasProvider = Array.isArray(current.providerData) &&
+        current.providerData.some(item => item && item.providerId === credential.providerId);
+      if (hasProvider) return current;
+      // Linking two permanent providers for the same verified email is allowed;
+      // this does not link an anonymous guest to the permanent account.
+      const linked = await current.linkWithCredential(credential);
+      return linked.user;
+    }
+    try {
+      const signed = await auth.signInWithCredential(credential);
+      return signed.user;
+    } catch (error) {
+      // Email/password is validated against the central ESI account first. If
+      // the matching secondary-project user does not exist yet, create that
+      // same permanent identity there using the already-validated credentials.
+      if (accountDetails && credential.providerId === 'password' &&
+          (error && (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential'))) {
+        const created = await auth.createUserWithEmailAndPassword(accountDetails.email, accountDetails.password);
+        return created.user;
+      }
+      throw error;
+    }
   }
 
-  async function activateCentralIdentity(credential, sourceAuth) {
+  async function activateCentralIdentity(credential, sourceAuth, accountDetails = null) {
     const centralAuth = getCentralAuth();
     if (!centralAuth || !credential) return;
     const centralApps = firebase.apps.filter(item =>
@@ -1421,11 +1447,11 @@
         sourceAuth.app.options.projectId === CENTRAL_CONFIG.projectId &&
         !centralApps.includes(sourceAuth.app)) centralApps.push(sourceAuth.app);
     for (const centralApp of centralApps) {
-      await connectCredentialToProject(centralApp.auth(), credential);
+      await connectCredentialToProject(centralApp.auth(), credential, accountDetails);
     }
     const soloAuth = getSoloAuth();
     if (!soloAuth) throw new Error('The Single Player account service is unavailable.');
-    await connectCredentialToProject(soloAuth, credential);
+    await connectCredentialToProject(soloAuth, credential, accountDetails);
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
       try { await syncSinglePlayerData(centralAuth); }
       catch (error) {
@@ -1554,7 +1580,8 @@
         if (error && (error.code === 'auth/popup-blocked' ||
                       error.code === 'auth/operation-not-supported-in-this-environment')) {
           // Redirect is the reliable fallback where popups are unsupported.
-          await auth.signInWithRedirect(provider);
+          if (shouldLinkGoogle) await current.linkWithRedirect(provider);
+          else await auth.signInWithRedirect(provider);
           return;
         }
         if (error && error.code === 'auth/credential-already-in-use' &&
@@ -1858,7 +1885,7 @@
       const samePermanentAccount = !!(centralUser && soloUser &&
         !centralUser.isAnonymous && !soloUser.isAnonymous &&
         centralUser.email && soloUser.email &&
-        centralUser.emailVerified && soloUser.emailVerified &&
+        centralUser.emailVerified &&
         centralUser.email.trim().toLowerCase() === soloUser.email.trim().toLowerCase());
       const sameGuestAccount = !!(centralUser && soloUser &&
         centralUser.isAnonymous && soloUser.isAnonymous);
