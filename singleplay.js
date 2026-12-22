@@ -3053,8 +3053,9 @@ function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
 // A single authoritative gate keeps History & Performance outside every live
 // examination and read-only review state, including resumed and retake sessions.
 function isSoloSignedIn(){return !!(auth.currentUser&&!auth.currentUser.isAnonymous);}
-function isSoloTemporaryGuest(){return !!((auth.currentUser&&auth.currentUser.isAnonymous)||localStorage.getItem('esi_offline_guest_mode_v1')==='1');}
-function canUseSoloHistory(){return isSoloSignedIn()||isSoloTemporaryGuest();}
+function isSoloAnonymousAccount(){return !!(auth.currentUser&&auth.currentUser.isAnonymous&&localStorage.getItem('esi_offline_guest_mode_v1')!=='1');}
+function isSoloTemporaryGuest(){return localStorage.getItem('esi_offline_guest_mode_v1')==='1';}
+function canUseSoloHistory(){return isSoloSignedIn()||isSoloAnonymousAccount()||isSoloTemporaryGuest();}
 function updateSoloHistoryAccess(){
     const allowed=canUseSoloHistory();
     const panel=document.getElementById('historyWrap');
@@ -3671,10 +3672,10 @@ async function end(){
     let totalOps=total; // total questions in this session
     let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
 
-    // Permanent accounts keep cloud-backed history. Temporary guests keep the
-    // same History & Performance locally for this visit only; refresh clears it.
+    // Google and Firebase anonymous identities keep UID-scoped history across
+    // refreshes. Only an offline-only temporary guest is visit-scoped.
     const signedInSoloAttempt=isSoloSignedIn();
-    const historyAvailable=signedInSoloAttempt||isSoloTemporaryGuest();
+    const historyAvailable=signedInSoloAttempt||isSoloAnonymousAccount()||isSoloTemporaryGuest();
     let completedHistory=[];
     let completedStore=getStore();
     if(historyAvailable){
