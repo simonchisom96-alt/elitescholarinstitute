@@ -1892,11 +1892,10 @@
     accountTransitionBusy = true;
     try {
       await ensureFirebaseSDK();
-      const projectIds = new Set([CENTRAL_CONFIG.projectId, SOLO_CONFIG.projectId]);
-      const accountApps = firebase.apps.filter(app =>
-        app.options && projectIds.has(app.options.projectId)
-      );
-      await Promise.all(accountApps.map(app => app.auth().signOut()));
+      const centralAuth = getCentralAuth();
+      const soloAuth = getSoloAuth();
+      const accountAuths = [...new Set([centralAuth, soloAuth].filter(Boolean))];
+      await Promise.all(accountAuths.map(auth => auth.signOut()));
       try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {}
       try { sessionStorage.removeItem(GUEST_NAME_SESSION_KEY); } catch (_) {}
       try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
