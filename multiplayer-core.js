@@ -8082,7 +8082,8 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         if(guestRanked){
             const opponentUid=myOpponentUid(m);
             const opponent=m.players&&opponentUid?m.players[opponentUid]:null;
-            const opponentElo=Math.max(0,Number.isFinite(Number(opponent&&opponent.elo))?Number(opponent.elo):previousGuestElo);
+            const rawOpponentElo=opponent&&opponent.elo;
+            const opponentElo=rawOpponentElo!==null&&rawOpponentElo!==undefined&&Number.isFinite(Number(rawOpponentElo))?Math.max(0,Number(rawOpponentElo)):previousGuestElo;
             const expected=1/(1+Math.pow(10,(opponentElo-previousGuestElo)/400));
             const actual=isDraw?0.5:(won?1:0);
             guestEloDelta=Math.round(32*(actual-expected));
