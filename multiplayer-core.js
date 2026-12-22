@@ -2700,12 +2700,10 @@ global.ESITopics = {
         }catch(e){}
         return merged;
     }
-    async function qbSaveQuestions(subject, subMode, diff, questions){
+    function qbSaveVerifiedQuestions(subject, subMode, diff, questions){
         if(!questions || !questions.length) return;
-        if(!window.ESIQuestionGate) return console.warn('[QuestionGate] Multiplayer bank save blocked: validator unavailable.');
-        let audit=await ESIQuestionGate.validateBatch(questions,'Multiplayer shared question bank: '+subject);
-        questions=audit.valid;
-        if(!questions.length) return;
+        // The match publication gate has already independently verified these.
+        // Never start a second concurrent AI audit while Quick Match is publishing.
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let updates = {};
         questions.forEach(q=>{
@@ -2713,7 +2711,7 @@ global.ESITopics = {
             updates[hashQ(q.q)] = {subject:subject, topic:q.topic||'', q:q.q, options:q.options, answer:q.answer, explanation:q.explanation};
         });
         if(!Object.keys(updates).length) return;
-        qbDb.ref(path).update(updates).catch(e=>console.warn('[QuestionBank] save failed for "'+path+'":', e && e.message));
+        qbDb.ref(path).update(updates).catch(e=>console.warn('[QuestionBank] verified save failed for "'+path+'":', e && e.message));
         questions.forEach(q=>{
             if(!q || !q.q || !q.topic || !window.ESITopics) return;
             let tPath = `elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(q.topic)}/question_bank`;
@@ -4632,21 +4630,6 @@ async function fetchViaPuterMP(subject, subMode, diff, count, excludeHashSet, on
 // ONLY for the shortfall, exactly mirroring the single-player gen() flow. Returns questions
 // WITHOUT the answer field ever attached — callers must pull `answer` separately via the
 // parallel array this function also returns (answers[i] matches questions[i]).
-// Multiplayer uses the same independent publication gate as Single Player, but every
-// gate pass must have a deadline so a stalled reviewer cannot leave a match loading forever.
-function mpValidateQuestionsWithTimeout(questions, context){
-    const timeoutMs=60000;
-    let timer;
-    return Promise.race([
-        ESIQuestionGate.validateBatch(questions,context),
-        new Promise((_,reject)=>{timer=setTimeout(()=>{
-            const error=new Error('Question verification took too long. Please retry the match.');
-            error.code='ESI_QUESTION_GATE_TIMEOUT';
-            reject(error);
-        },timeoutMs);})
-    ]).finally(()=>clearTimeout(timer));
-}
-
 async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeHashes){
     if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
         throw new Error('Google account question history is unavailable; no match questions were loaded.');
@@ -4668,6 +4651,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     // publication would incorrectly classify every selected question as a repeat.
     const previouslyTakenHashes=new Set([...accountAnsweredHashes, ...(Array.isArray(additionalExcludeHashes)?additionalExcludeHashes:[]), ...mpSessionSeen]);
     const accountAndMatchTaken=new Set(previouslyTakenHashes);
+    const generatedQuestionHashes=new Set();
 
     for(let si=0; si<subs.length; si++){
         let subject=subs[si];
@@ -4705,8 +4689,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
             if(onStatus) onStatus(`Generating ${shortfall} new ${subject} questions…`);
             let fresh=await fetchViaPuterMP(subject, subMode, diff, shortfall, localTaken, onStatus, settings.topics);
             perSubjectQuestions[subject]=perSubjectQuestions[subject].concat(fresh);
-            fresh.forEach(q=>{if(q&&q.q)localTaken.add(hashQ(q.q));});
-            qbSaveQuestions(subject, subMode, diff, fresh);
+            fresh.forEach(q=>{if(q&&q.q){localTaken.add(hashQ(q.q));generatedQuestionHashes.add(hashQ(q.q));}});
         }
     }
 
@@ -4724,7 +4707,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
         let subjForFill=subs[fillAttempts%subs.length]||subs[0];
         if(onStatus) onStatus(`Topping up ${stillNeeded} more unique question(s)…`);
         let extra=await fetchViaPuterMP(subjForFill, subMode, diff, stillNeeded, already, onStatus, settings.topics);
-        if(extra && extra.length){Q=Q.concat(extra);qbSaveQuestions(subjForFill, subMode, diff, extra);}else break;
+        if(extra && extra.length){Q=Q.concat(extra);extra.forEach(q=>{if(q&&q.q)generatedQuestionHashes.add(hashQ(q.q));});}else break;
     }
     if(Q.length<totalRequested){
         const shortageError=new Error('The full requested match question set was not available. Rebuilding the complete set before publication.');
@@ -4734,7 +4717,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     Q=Q.slice(0,totalRequested);
     if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; match generation stopped.');
     if(onStatus) onStatus('Loading verified match questions…');
-    const publicationAudit=await mpValidateQuestionsWithTimeout(Q,'Multiplayer final match publication gate');
+    const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
     Q=publicationAudit.valid.slice();
     let rejectedItems=publicationAudit.rejected.slice();
 
@@ -4756,14 +4739,12 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
                 const hash=hashQ(q.q);
                 replacementExclusions.add(hash);
                 accountAndMatchTaken.add(hash);
+                generatedQuestionHashes.add(hash);
             });
-            if(fresh.length){
-                replacements=replacements.concat(fresh);
-                qbSaveQuestions(subject,subMode,diff,fresh);
-            }
+            if(fresh.length) replacements=replacements.concat(fresh);
         }
         if(!replacements.length)break;
-        const replacementAudit=await mpValidateQuestionsWithTimeout(replacements,'Multiplayer replacement question publication gate');
+        const replacementAudit=await ESIQuestionGate.validateBatch(replacements,'Multiplayer replacement question publication gate');
         Q=Q.concat(replacementAudit.valid);
         rejectedItems=rejectedItems.concat(replacementAudit.rejected||[]);
     }
@@ -4785,6 +4766,17 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
         finalUnique.add(fingerprint);
     }
     if(rejectedItems.length) console.warn('[QuestionGate] Rejected and replaced '+rejectedItems.length+' Multiplayer question(s).',rejectedItems);
+    const verifiedGeneratedBySubject={};
+    Q.forEach(q=>{
+        const hash=hashQ(q.q);
+        if(!generatedQuestionHashes.has(hash))return;
+        const subject=q.subject||subs[0];
+        if(!verifiedGeneratedBySubject[subject])verifiedGeneratedBySubject[subject]=[];
+        verifiedGeneratedBySubject[subject].push(q);
+    });
+    Object.entries(verifiedGeneratedBySubject).forEach(([subject,questions])=>
+        qbSaveVerifiedQuestions(subject,subMode,diff,questions)
+    );
     Q.forEach(shuffleOptionsFisherYates);
     Q.forEach(normalizeExplanationCasing);
     Q.forEach(q=>mpSessionSeen.add(hashQ(q.q)));
