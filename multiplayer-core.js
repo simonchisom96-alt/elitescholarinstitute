@@ -3254,9 +3254,11 @@ async function initAfterAuth(uid){
         setupPresence(uid);
         // Publish only the live Scholar card so friends can identify this temporary
         // player. Match history, rewards and rating remain visit-scoped in memory.
-        mdb.ref('mp_users/'+uid).update({
-            username:guestName,usernameLower:guestName.toLowerCase(),elo:0,coins:0,
-            avatarEmoji:'🎓',isTemporary:true,lastTemporaryVisit:firebase.database.ServerValue.TIMESTAMP
+        mdb.ref('mp_users/'+uid).set({
+            username:guestName,usernameLower:guestName.toLowerCase(),elo:0,
+            wins:0,losses:0,draws:0,totalMatches:0,bestStreak:0,xp:0,level:1,coins:0,
+            avatarEmoji:'🎓',achievements:{},favoriteSubject:null,isTemporary:true,
+            lastTemporaryVisit:firebase.database.ServerValue.TIMESTAMP
         }).catch(error=>console.warn('[Multiplayer] temporary Scholar card could not be published:',error));
         onProfileReady();
         return;
@@ -8059,7 +8061,7 @@ function roundRectPath(ctx,x,y,w,h,r){
 async function applyMyResultToProfile(matchId, m, iWon, isDraw){
     // Guest progress is temporary for this page visit only. Keep match history
     // and performance in memory so the guest can review/redo it until refresh,
-    // without writing any account, leaderboard, or match-history data to Firebase.
+    // without writing permanent account, leaderboard, or match-history data to Firebase.
     if(!mauth.currentUser || mauth.currentUser.isAnonymous){
         if(!ME) return;
         const qids=Object.keys(m.answerKey||{});
