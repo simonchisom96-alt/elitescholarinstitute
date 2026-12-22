@@ -12,17 +12,17 @@ test('Single Player keeps all three live quiz metrics visible', () => {
   assert.match(html, /Confidence Index/);
   assert.doesNotMatch(html, /#quiz\s+#?liveMetricsDeck\s*\{\s*display\s*:\s*none/i);
 });
-test('redo and free practice omit History & Performance controls', () => {
+test('redo and free practice keep History & Performance out of the active quiz/result flow', () => {
   const sp = read('singleplay.js');
   assert.match(sp, /historySetup\.style\.display=m==='free'\?'none':''/);
-  assert.match(sp, /if\(IS_REDO \|\| mode==='free'\)\{const historyButton=\$\('historyToggleResult'\);if\(historyButton\)historyButton\.remove\(\);\}/);
+  assert.match(sp, /function replayQuiz\(modeName,id\)[\s\S]*?\['historyToggleSetup','historyToggleResult'\]\.forEach\(buttonId=>\{const button=document\.getElementById\(buttonId\);if\(button\)\{button\.hidden=true;/);
   assert.match(sp, /if\(!IS_REDO && mode!=='free'\)renderHistory\(\)/);
 });
 test('quiz results do not wait for leaderboard or cloud-history writes', () => {
   const sp = read('singleplay.js');
   assert.doesNotMatch(sp, /await updateGlobalLB\(perc,avgSec,totalOps\)/);
   assert.doesNotMatch(sp, /await window\.ESIAccount\.syncSinglePlayerData\(\)\.catch/);
-  assert.match(sp, /completed quiz history\/performance cloud sync deferred/);
+  assert.match(sp, /cloud history backup deferred; local history is safe/);
 });
 test('Quick Match is global and has no region preference or region filtering', () => {
   const html = read('quiz.html');
