@@ -60,7 +60,8 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(home, /class="esi-signout-yes"[^>]*>Yes, Sign Out/);
   assert.match(home, /class="esi-signout-no"[^>]*>No, Stay/);
   assert.ok(home.indexOf('class="esi-signout-yes"') < home.indexOf('class="esi-signout-no"'));
-  assert.match(home, /<h2 id="esiSignOutTitle">ARE YOU SURE YOU WANT TO SIGN OUT<\\/h2>/);\n  assert.doesNotMatch(home, /esiSignOutDescription|Your permanent account and saved records will remain safe/);
+  assert.ok(home.includes('<h2 id="esiSignOutTitle">ARE YOU SURE YOU WANT TO SIGN OUT?</h2>'));
+  assert.doesNotMatch(home, /esiSignOutDescription|Your permanent account and saved records will remain safe/);
   assert.match(home, /\.esi-signout-yes\{background:linear-gradient\(135deg,#ff626b,#e52f3d\)/);
   assert.match(home, /\.esi-signout-no\{background:linear-gradient\(135deg,#2875ed,#1752bd\)/);
   assert.match(account, /async function continueAsGuest\(\)/);
