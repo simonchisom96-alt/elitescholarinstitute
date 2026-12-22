@@ -2236,15 +2236,20 @@
     const mode = ['spak', 'speed', 'free'].includes(String(modeName)) ? String(modeName) : '';
     if (!mode) throw new Error('Invalid Single Player history mode.');
     const centralAuth = getCentralAuth();
-    if (!centralAuth) return false;
-    const user = await waitForAuthReady(centralAuth);
-    if (!user) return false;
+    const user = centralAuth ? await waitForAuthReady(centralAuth) : null;
     const updates = {
       ['elite_qs_history_v55_' + mode]: JSON.stringify(Array.isArray(historyRows) ? historyRows : [])
     };
     if (performanceStore && typeof performanceStore === 'object' && !Array.isArray(performanceStore)) {
       updates.elite_store_v55 = JSON.stringify(performanceStore);
     }
+    // Guest history and performance live only in this browser visit. Never write
+    // anonymous progress to Firebase or to a persistent guest snapshot.
+    if (user && user.isAnonymous || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+      Object.entries(updates).forEach(([key,value]) => localStorage.setItem(key, value));
+      return true;
+    }
+    if (!user || !centralAuth) return false;
     const root = centralAuth.app.database().ref('esi_account_data/' + user.uid + '/singlePlayer');
     // Await both the detailed record list and its matching performance summary.
     await Promise.all(Object.entries(updates).map(([key,value])=>root.child(key).set(value)));
@@ -2261,10 +2266,7 @@
 
   async function clearSinglePlayerHistory() {
     const centralAuth = getCentralAuth();
-    if (!centralAuth) return false;
-    const user = await waitForAuthReady(centralAuth);
-    if (!user) return false;
-
+    const user = centralAuth ? await waitForAuthReady(centralAuth) : null;
     const historyKeys = [
       'elite_store_v55',
       'elite_flagged_v55',
@@ -2273,6 +2275,12 @@
       'elite_qs_history_v55_speed',
       'elite_qs_history_v55_free'
     ];
+    if (user && user.isAnonymous || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+      historyKeys.forEach(key => localStorage.removeItem(key));
+      window.dispatchEvent(new CustomEvent('esi:singleplayer-history-cleared', { detail: { uid: user && user.uid || OFFLINE_GUEST_LOCAL_UID } }));
+      return true;
+    }
+    if (!centralAuth || !user) return false;
     const accountRoot = centralAuth.app.database().ref('esi_account_data/' + user.uid);
     const singlePlayerRef = accountRoot.child('singlePlayer');
     // Remove history and performance at the source, not just from the visible device.
