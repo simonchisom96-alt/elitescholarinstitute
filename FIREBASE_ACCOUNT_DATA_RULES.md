@@ -26,9 +26,9 @@ The client code deliberately does not fall back to a public path if this rule is
 Enable the Google provider in Authentication → Sign-in method for **both** `project-76067` and `leadersboard-7dacc`, with a support email selected. Keep `elitescholarinstitute.pages.dev` authorized in both projects. The Android shell starts at `https://appassets.androidplatform.net`. In Firebase Authentication → Settings → Authorized domains, add `appassets.androidplatform.net` to **both** `project-76067` and `leadersboard-7dacc`, in addition to the existing Pages domain. Keep the existing authorized domains; do not remove them.
 
 
-## Enforce Google-only, one-owner username reservations
+## Enforce one-owner username reservations for verified ESI accounts
 
-The client now uses Firebase transactions for both username registries. For the transaction to be a real global lock, the Realtime Database rules must also prevent a different UID from overwriting an existing reservation. Merge these children into the existing root `rules` object in the **correct Firebase project**:
+The client now uses Multiplayer Firebase as the permanent username authority and mirrors the same unique name into Single Player Firebase. Both registries use Firebase transactions. The rules below permit verified Google and email/password ESI accounts, prevent another UID from taking a reservation, and allow the current owner to release an old name after a successful rename. Merge these children into the existing root `rules` object in the **correct Firebase project**:
 
 ### In `leadersboard-7dacc` (Single Player)
 
@@ -36,7 +36,7 @@ The client now uses Firebase transactions for both username registries. For the 
 "leaderboard_names": {
   "$name": {
     ".read": "auth != null",
-    ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email_verified === true && (!data.exists() || data.child('uid').val() === auth.uid) && newData.child('uid').val() === auth.uid",
+    ".write": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password') && auth.token.email_verified === true && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
     ".validate": "newData.hasChildren(['uid', 'name'])"
   }
 }
@@ -48,14 +48,14 @@ The client now uses Firebase transactions for both username registries. For the 
 "mp_usernames": {
   "$name": {
     ".read": "auth != null",
-    ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email_verified === true && (!data.exists() || data.val() === auth.uid) && newData.val() === auth.uid"
+    ".write": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password') && auth.token.email_verified === true && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
   }
 }
 ```
 
 **Important:** these are child-path examples, not complete database rules. Merge them with the existing rules and preserve all other app permissions. Firebase rules grants are additive: a broad `.write` grant on an ancestor can override the protection intended here. Remove or narrow any ancestor write grant that lets arbitrary signed-in users overwrite these registries. Validate and publish the complete rules separately in each Firebase project.
 
-Google Authentication itself gives a Google provider identity one UID per Gmail **within each Firebase project**. ESI links the same Google credential to both projects because Single Player and Multiplayer currently use separate Firebase projects, so their UIDs are project-specific. The central ESI UID is the shared account anchor; the solo project's Google UID owns its Solo leaderboard row.
+The two Firebase projects intentionally remain separate. ESI links the same verified email identity into both projects, so each project has its own UID. The Multiplayer UID owns the permanent username; the linked Single Player UID owns its separate leaderboard reservation and score rows. A username change reserves the new name in both databases, updates the existing Single Player rows without changing their UIDs or statistics, then releases the old reservations.
 
 ## Existing duplicate leaderboard rows
 
