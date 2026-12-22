@@ -92,7 +92,8 @@
 
   function getAuth() {
     if (!window.firebase || !firebase.auth) return null;
-    return isHomePage() ? getCentralAuth() : getSoloAuth();
+    // One ESI account session is authoritative across Home, Single Player and Multiplayer.
+    return getCentralAuth();
   }
 
   let pageScrollLockState = null;
@@ -393,7 +394,6 @@
       'auth/email-already-in-use':registering
         ? 'This email already has an ESI account. Please choose Sign In.'
         : 'The email or password is incorrect.',
-      'esi/secondary-password-reset-required':'Your ESI password needs to be synchronized. We have sent a password reset link. Check your Inbox and Spam/Junk, reset it, then sign in again.',
       'auth/invalid-email':'Enter a valid email address.',
       'auth/weak-password':'Choose a password with at least 6 characters.',
       'auth/wrong-password':'The email or password is incorrect.',
@@ -495,7 +495,7 @@
           user.email.toLowerCase() !== email) {
         throw new Error('We could not confirm your account. Please try signing in again.');
       }
-      if (!user.emailVerified) {
+      if (!user.emailVerified && accountMode === 'register') {
         await user.sendEmailVerification();
         setStatus("We've sent a verification link to your email. Open it to verify your address. When you return, ESI will check automatically. Check Spam/Junk too.");
         root.querySelector('.esi-email-submit').disabled = false;
@@ -516,12 +516,6 @@
         }
       }
       await activateCentralIdentity(identityCredential, centralAuth, { email, password });
-      const soloConfirmed = getSoloAuth() && getSoloAuth().currentUser;
-      if (!soloConfirmed || soloConfirmed.isAnonymous ||
-          String(soloConfirmed.email || '').trim().toLowerCase() !== email) {
-        throw new Error('Your Single Player account could not be connected to the same email. Please try signing in again.');
-      }
-
       // Final access gate: only dismiss the sign-in screen after Firebase has
       // refreshed and confirmed the same email identity and verified status.
       const confirmedAuth = getCentralAuth();
@@ -533,8 +527,7 @@
       const confirmedUser = confirmedAuth.currentUser;
       if (!confirmedUser || !confirmedUser.uid ||
           !confirmedUser.email ||
-          confirmedUser.email.toLowerCase() !== email ||
-          !confirmedUser.emailVerified) {
+          confirmedUser.email.toLowerCase() !== email) {
         throw new Error('Your verified account is not ready yet. Please verify your email and sign in again.');
       }
 
@@ -622,27 +615,40 @@
     }
     button.disabled = true;
     button.textContent = 'SENDING RESET LINK…';
-    status.textContent = 'Please wait while we prepare your account password reset.';
+    status.textContent = 'Please wait while we send your reset email.';
     status.className = 'esi-reset-status';
     try {
-      await ensureFirebaseSDK();
-      const auths = [...new Set([getCentralAuth(), getSoloAuth()].filter(Boolean))];
-      if (!auths.length) throw new Error('Account service unavailable');
-      // ESI has two Firebase Auth projects. Reset both so their credentials
-      // cannot drift apart and block the shared sign-in flow.
-      const results = await Promise.allSettled(auths.map(auth => auth.sendPasswordResetEmail(email)));
-      const succeeded = results.some(result => result.status === 'fulfilled');
-      if (!succeeded) throw (results[0] && results[0].reason) || new Error('Reset could not be sent');
-      status.textContent = 'If an ESI account uses this email, password reset instructions have been sent. Check Inbox and Spam/Junk. If you receive two messages, complete both resets using the same new password.';
+      // Reuse the exact modular Firebase reset method used by Snake and Ladder:
+      // import firebase-auth.js, obtain getAuth(app), then call
+      // sendPasswordResetEmail(auth, email). ESI uses its own Firebase project config.
+      if (!esiResetAuthPromise) {
+        esiResetAuthPromise = (async () => {
+          const [appModule, authModule] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')
+          ]);
+          const resetAppName = 'esiPasswordResetModular';
+          const resetApp = appModule.getApps().find(item => item.name === resetAppName) ||
+            appModule.initializeApp(CENTRAL_CONFIG, resetAppName);
+          return {
+            auth: authModule.getAuth(resetApp),
+            sendPasswordResetEmail: authModule.sendPasswordResetEmail
+          };
+        })();
+      }
+      const resetService = await esiResetAuthPromise;
+      await resetService.sendPasswordResetEmail(resetService.auth, email);
+      status.textContent = 'If an ESI account uses this email, a reset link has been sent. Check Inbox and Spam/Junk.';
       status.className = 'esi-reset-status success';
       button.textContent = 'RESET LINK SENT';
     } catch (error) {
-      status.textContent = 'We could not send the reset email. Please check your connection and try again.';
+      status.textContent = emailErrorMessage(error);
       status.className = 'esi-reset-status error';
       button.disabled = false;
       button.textContent = 'SEND PASSWORD RESET LINK TO EMAIL';
     }
   }
+
 
   function getCentralAuth() {
     if (!window.firebase || !firebase.auth) return null;
@@ -1432,10 +1438,9 @@
           return created.user;
         } catch (createError) {
           if (createError && createError.code === 'auth/email-already-in-use') {
-            await auth.sendPasswordResetEmail(accountDetails.email);
-            throw Object.assign(new Error('Secondary account password reset required.'), {
-              code: 'esi/secondary-password-reset-required'
-            });
+            // Primary ESI credentials are already valid. A legacy secondary
+            // password mismatch must not block access or trigger reset emails.
+            return null;
           }
           throw createError;
         }
@@ -1463,12 +1468,19 @@
       await connectCredentialToProject(centralApp.auth(), credential, accountDetails);
     }
     const soloAuth = getSoloAuth();
-    if (!soloAuth) throw new Error('The Single Player account service is unavailable.');
     const identityDetails = {
       ...(accountDetails || {}),
       email: String(accountDetails && accountDetails.email || centralAuth.currentUser && centralAuth.currentUser.email || '').trim().toLowerCase()
     };
-    await connectCredentialToProject(soloAuth, credential, identityDetails);
+    if (soloAuth) {
+      try {
+        await connectCredentialToProject(soloAuth, credential, identityDetails);
+        window.ESIAccount.secondaryIdentityReady = !!(soloAuth.currentUser && !soloAuth.currentUser.isAnonymous && String(soloAuth.currentUser.email || '').trim().toLowerCase() === identityDetails.email);
+      } catch (secondaryError) {
+        window.ESIAccount.secondaryIdentityReady = false;
+        console.warn('[ESI Account] secondary leaderboard identity will retry later:', secondaryError && secondaryError.code || secondaryError);
+      }
+    }
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
       try { await syncSinglePlayerData(centralAuth); }
       catch (error) {
@@ -1628,14 +1640,8 @@
       }
       await confirmedUser.reload();
       confirmedUser = confirmedAuth.currentUser;
-      if (!confirmedUser || confirmedUser.isAnonymous || !confirmedUser.uid ||
-          !confirmedUser.email || !confirmedUser.emailVerified) {
-        throw new Error('Your verified account could not be confirmed. Please try signing in again.');
-      }
-      const soloConfirmed = getSoloAuth() && getSoloAuth().currentUser;
-      if (!soloConfirmed || soloConfirmed.isAnonymous ||
-          String(soloConfirmed.email || '').trim().toLowerCase() !== String(confirmedUser.email || '').trim().toLowerCase()) {
-        throw new Error('Your Single Player account could not be connected to the same Google email. Please try again.');
+      if (!confirmedUser || confirmedUser.isAnonymous || !confirmedUser.uid || !confirmedUser.email) {
+        throw new Error('Your account session could not be confirmed. Please try signing in again.');
       }
       // index.html resets this visit flag on every homepage load, so a refresh
       // always presents the sign-in gate even when Firebase remembers the user.
@@ -1918,7 +1924,7 @@
       const centralAuth = getCentralAuth();
       const soloAuth = getSoloAuth();
       if (!centralAuth || !soloAuth) throw new Error('The ESI account service is unavailable.');
-      readyAuth = showAccountGate ? centralAuth : soloAuth;
+      readyAuth = centralAuth;
       await Promise.all([
         centralAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(error =>
           console.warn('[ESI Account] central persistence setting unavailable:', error)),
@@ -1998,11 +2004,7 @@
         soloUser = soloAuth.currentUser;
       }
 
-      const samePermanentAccount = !!(centralUser && soloUser &&
-        !centralUser.isAnonymous && !soloUser.isAnonymous &&
-        centralUser.email && soloUser.email &&
-        centralUser.emailVerified &&
-        centralUser.email.trim().toLowerCase() === soloUser.email.trim().toLowerCase());
+      const samePermanentAccount = !!(centralUser && !centralUser.isAnonymous && centralUser.uid && centralUser.email);
       const sameGuestAccount = !!(centralUser && soloUser &&
         centralUser.isAnonymous && soloUser.isAnonymous);
       const offlineGuest = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
