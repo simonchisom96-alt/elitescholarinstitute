@@ -2659,13 +2659,13 @@ const auth = soloApp.auth();
 // firebase-rules-leaderboard.json can actually verify "you may only touch your own
 // entry." Anonymous sign-in is invisible to the player — no login screen, same as before.
 let myUid = null;
+let soloIdentityWaitStarted=false;
 auth.onAuthStateChanged(user=>{
     if(user){
         myUid = user.uid;
         updateSoloHistoryAccess();
-        // HaniLearn-style identity recovery: the authenticated UID is the
-        // durable profile key. A fresh browser/WebView may have no localStorage,
-        // so recover the existing leaderboard name from the UID-owned row.
+        // The authenticated UID is the durable profile key. Restore the
+        // permanent username only after the central Home-page decision.
         if (!user.isAnonymous) {
             restoreLeaderboardIdentity(user).then(()=>{
                 if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
@@ -2676,12 +2676,24 @@ auth.onAuthStateChanged(user=>{
         return;
     }
     myUid = null;
-    auth.signInAnonymously().catch(e=>{
-        let code = e && e.code ? e.code : 'unknown';
-        let msg = 'Sign-in failed: ' + code + (e && e.message ? (' — ' + e.message) : '');
-        console.error('[Auth]', msg);
-        try{ if(typeof toast==='function') toast(msg); }catch(_){}
-    });
+    // Authentication is selected once on Home. Single Player only waits for
+    // the account manager's restored session; it never creates another guest.
+    if(!soloIdentityWaitStarted && window.ESIAccount &&
+       typeof window.ESIAccount.whenIdentityReady==='function'){
+        soloIdentityWaitStarted=true;
+        window.ESIAccount.whenIdentityReady().then(()=>{
+            const activeUser=auth.currentUser;
+            if(activeUser){
+                myUid=activeUser.uid;
+                updateSoloHistoryAccess();
+                if(!activeUser.isAnonymous){
+                    restoreLeaderboardIdentity(activeUser).then(()=>{
+                        if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
+                    }).catch(error=>console.warn('[Leaderboard] profile restore unavailable:',error&&error.message));
+                }
+            }
+        }).catch(error=>console.warn('[Auth] identity restoration failed:',error));
+    }
 });
 const FB_CACHE='elite_fb_cache_v1_';
 let fbHealthy=true;
