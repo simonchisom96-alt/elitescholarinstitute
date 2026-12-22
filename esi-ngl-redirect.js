@@ -1,47 +1,40 @@
-/* ESI suggestion entry points now open the official NGL question page. */
+/* ESI suggestions use the official WhatsApp contact, not NGL. */
 (() => {
   'use strict';
-  const NGL_URL = 'https://ngl.link/simon14919';
-  function signature(el) {
-    return [el.textContent || '', el.id || '', typeof el.className === 'string' ? el.className : '',
-      el.getAttribute('onclick') || '', el.getAttribute('href') || ''].join(' ');
-  }
-  function isNglTrigger(el) {
-    return /openSuggestionBtn|suggest-btn|website\s*suggestion|make\s+suggestions|suggestion\s+box|ask\s+anonymously/i.test(signature(el));
-  }
-  function openNgl() {
-    const popup = window.open(NGL_URL, '_blank');
+  const WA_NUMBER = '2348108391083';
+  const WA_BASE = 'https://wa.me/' + WA_NUMBER;
+  function openWhatsApp(message) {
+    const url = WA_BASE + (message ? '?text=' + encodeURIComponent(message) : '');
+    const popup = window.open(url, '_blank');
     if (popup) { try { popup.opener = null; } catch (_) {} }
-    else window.location.assign(NGL_URL);
+    else window.location.assign(url);
+  }
+  function isSuggestionTrigger(el) {
+    const signature = [el.textContent || '', el.id || '',
+      typeof el.className === 'string' ? el.className : '',
+      el.getAttribute('onclick') || '', el.getAttribute('href') || ''].join(' ');
+    return /openSuggestionBtn|suggest-btn|website\s*suggestion|make\s+suggestions|suggestion\s+box|ask\s+anonymously/i.test(signature);
   }
   document.addEventListener('click', event => {
-    const target = event.target;
-    const el = target && target.closest ? target.closest('button,a,[role="button"]') : null;
-    if (!el || !isNglTrigger(el)) return;
+    const el = event.target && event.target.closest
+      ? event.target.closest('button,a,[role="button"]') : null;
+    if (!el || !isSuggestionTrigger(el) || document.getElementById('suggestionForm')) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-    openNgl();
+    openWhatsApp('Good day Elite Scholar Institute, I would like to make a suggestion.');
   }, true);
   document.addEventListener('submit', event => {
     const form = event.target;
-    if (!form || form.tagName !== 'FORM') return;
-    const sig = [form.id || '', typeof form.className === 'string' ? form.className : '', form.textContent || ''].join(' ');
-    if (!/suggestion/i.test(sig)) return;
+    if (!form || form.tagName !== 'FORM' || document.getElementById('suggestionForm') ||
+      !/suggestion/i.test([form.id || '', typeof form.className === 'string' ? form.className : '', form.textContent || ''].join(' '))) return;
+    const category = form.querySelector('[name="category"],#category');
+    const message = form.querySelector('[name="message"],#message,textarea');
+    const body = '*Make Suggestions*\n\n*Category:* ' + (category && category.value || 'Other') +
+      '\n*Message:* ' + (message && message.value || '');
     event.preventDefault();
     event.stopPropagation();
     if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-    openNgl();
+    openWhatsApp(body);
   }, true);
-  function updateLabels() {
-    document.querySelectorAll('#openSuggestionBtn,.suggest-btn,button,a').forEach(el => {
-      if (!isNglTrigger(el)) return;
-      if (el.tagName === 'A') { el.href = NGL_URL; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
-      if (el.tagName === 'BUTTON') el.type = 'button';
-      el.textContent = 'Make Suggestions';
-      el.setAttribute('aria-label', 'Make Suggestions');
-    });
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', updateLabels, { once: true });
-  else updateLabels();
 })();
