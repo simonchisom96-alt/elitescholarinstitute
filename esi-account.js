@@ -40,6 +40,7 @@
   const GUEST_NAME_SESSION_KEY = 'esi_guest_display_name_v1';
   let dismissedThisPage = false;
   let accountTransitionBusy = false;
+  let fallbackGuestName = null;
   let identityReadyResolve;
   let identityReadyResult = null;
   const identityReadyPromise = new Promise(resolve => { identityReadyResolve = resolve; });
@@ -1740,9 +1741,11 @@
       window.ESIGuestName = name;
       return name;
     } catch (_) {
-      const name = 'Scholar' + String(1000 + Math.floor(Math.random() * 9000));
-      window.ESIGuestName = name;
-      return name;
+      if (!/^Scholar\d{4}$/.test(fallbackGuestName || '')) {
+        fallbackGuestName = 'Scholar' + String(1000 + Math.floor(Math.random() * 9000));
+      }
+      window.ESIGuestName = fallbackGuestName;
+      return fallbackGuestName;
     }
   }
 
