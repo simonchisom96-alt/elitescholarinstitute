@@ -2772,7 +2772,6 @@ function updateUI(){
     const multiArrow = document.getElementById('multiArrow');
     const unlockCard = document.getElementById('unlockCard');
     const statusPill = document.getElementById('statusPill');
-    const faq = document.getElementById('faqSection');
 
     if(isUnlocked()){
         multiBtn.className = 'mode-btn multi';
@@ -2783,7 +2782,6 @@ function updateUI(){
         unlockCard.style.display = 'none';
         statusPill.className = 'status-pill unlocked';
         statusPill.textContent = '👥 Multiplayer Unlocked';
-        faq.style.display = 'none';
     } else {
         multiBtn.className = 'mode-btn unlock';
         multiIcon.textContent = '👥';
@@ -2793,7 +2791,6 @@ function updateUI(){
         unlockCard.style.display = 'block';
         statusPill.className = 'status-pill locked';
         statusPill.textContent = '🔒 Multiplayer Locked';
-        faq.style.display = 'block';
     }
 }
 
@@ -9939,6 +9936,29 @@ function renderRRTable(t){
 // which is invisible to a normal user unless they deliberately open devtools.
 let mpAuthInitUid=null;
 let mpIdentityWaitStarted=false;
+function initOfflineGuestIdentity(){
+    if(ME&&ME.isOfflineGuest)return;
+    mpAuthInitUid='offline-guest';
+    const guestName=window.ESIAccount&&typeof window.ESIAccount.getGuestUsername==='function'
+        ? window.ESIAccount.getGuestUsername()
+        : (window.ESIGuestName||('Scholar'+String(1000+Math.floor(Math.random()*9000))));
+    ME={uid:'offline-guest',username:guestName,isAnonymous:true,isOfflineGuest:true,
+        elo:1000,wins:0,losses:0,draws:0,totalMatches:0,bestStreak:0,xp:0,level:1,
+        coins:0,avatarEmoji:'🎓',achievements:{},favoriteSubject:null};
+    const nameModal=$('nameModal');
+    if(nameModal)nameModal.classList.remove('active');
+    const splash=$('loadingSplash');
+    if(splash)splash.style.display='none';
+    const dot=$('net');
+    if(dot){dot.style.background='var(--error)';dot.title='Offline — live matches need an internet connection';}
+    renderHubProfileHeader();
+    renderProfileScreen();
+    friendsCache={};friendReqIncoming={};friendReqSent={};
+    const friends=$('friendsListWrap');
+    if(friends)friends.innerHTML='<div class="empty-hint">You are offline. Your temporary Scholar name is active for this visit; live matches and permanent Friends need an internet connection.</div>';
+    renderMPHistory();
+}
+
 function handleMultiplayerAuthState(user){
     if(user){
         if(mpAuthInitUid===user.uid)return;
@@ -9958,8 +9978,9 @@ function handleMultiplayerAuthState(user){
     if(!mpIdentityWaitStarted && window.ESIAccount &&
        typeof window.ESIAccount.whenIdentityReady==='function'){
         mpIdentityWaitStarted=true;
-        window.ESIAccount.whenIdentityReady().then(()=>{
+        window.ESIAccount.whenIdentityReady().then(identity=>{
             if(mauth.currentUser) handleMultiplayerAuthState(mauth.currentUser);
+            else if(identity&&identity.offline&&identity.anonymous) initOfflineGuestIdentity();
             else showLoadingRetry();
         }).catch(error=>{
             console.error('[Auth] ESI identity restoration failed:',error);
@@ -9983,7 +10004,7 @@ function showLoadingRetry(){
 (function bootWatchdog(){
     let elapsed=0;
     let iv=setInterval(()=>{
-        if(MY_UID){ clearInterval(iv); return; }
+        if(MY_UID || (ME&&ME.isOfflineGuest)){ clearInterval(iv); return; }
         elapsed+=1000;
         if(elapsed===10000){
             let txt=$('loadingSplashText');
