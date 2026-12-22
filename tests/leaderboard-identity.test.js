@@ -14,13 +14,15 @@ test('Single Player withholds results until a signed-in user has a permanent use
   assert.match(solo, /if\(pendingSoloResultReveal\)[\s\S]*?\$\('res'\)\.style\.display='block'/);
 });
 
-test('Anonymous Single Player sees the result but cannot save history, performance, or leaderboard rows', () => {
+test('Anonymous Single Player keeps History and Performance for the current visit without leaderboard writes', () => {
   const solo = read('singleplay.js');
-  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);[\s\S]*?if\(signedInSoloAttempt\)\{/);
-  assert.match(solo, /if\(signedInSoloAttempt\)[\s\S]*?persistSinglePlayerHistory/);
-  assert.match(solo, /else\{\s*lastSoloLeaderboardPayload=null;\s*pendingSoloLeaderboardResult=null;/);
-  assert.match(solo, /if\(!isSoloSignedIn\(\)\)\{toast\('Sign in to save and view History & Performance\.'/);
-  assert.match(solo, /if\(!u \|\| !myUid \|\| !auth\.currentUser \|\| auth\.currentUser\.isAnonymous\)return false/);
+  const account = read('esi-account.js');
+  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);\s*const historyAvailable=signedInSoloAttempt\|\|isSoloTemporaryGuest\(\);/);
+  assert.match(solo, /if\(historyAvailable\)[\s\S]*?persistSinglePlayerHistory/);
+  assert.match(solo, /if\(!signedInSoloAttempt\)\{\s*lastSoloLeaderboardPayload=null;\s*pendingSoloLeaderboardResult=null;/);
+  assert.match(solo, /function canUseSoloHistory\(\)\{return isSoloSignedIn\(\)\|\|isSoloTemporaryGuest\(\);\}/);
+  assert.match(account, /user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'/);
+  assert.match(account, /temporary guest history and performance/);
 });
 
 test('Single Player and Multiplayer use the same central permanent username', () => {
@@ -34,7 +36,7 @@ test('Single Player and Multiplayer use the same central permanent username', ()
   assert.match(account, /mp_users\/\' \+ user\.uid/);
   assert.match(account, /mp_usernames\/' \+ lower/);
   assert.match(account, /pageUsesCentralIdentity\(user\)/);
-  assert.match(multiplayer, /ME=\{uid,username:'Anonymous',isAnonymous:true/);
+  assert.match(multiplayer, /ME=\{uid,username:'----',isAnonymous:true/);
   assert.match(multiplayer, /ME\.isAnonymous\|\|!MY_UID\|\|!mauth\.currentUser/);
   assert.match(multiplayer, /fromName:ME\.username/);
   assert.match(soloHtml, /maxlength="20"/);
@@ -60,8 +62,8 @@ test('Multiplayer saves its first username through the shared permanent username
   const fn = multiplayer.slice(start, end);
   assert.match(fn, /ESIAccount\.setPermanentUsername\(cleaned\)/);
   assert.doesNotMatch(fn, /mdb\.ref\('mp_usernames/);
-  assert.match(multiplayer, /ME=\{uid,username:'Anonymous',isAnonymous:true/);
-  assert.match(multiplayer, /Guest match — this result was not saved to an account/);
+  assert.match(multiplayer, /ME=\{uid,username:'----',isAnonymous:true/);
+  assert.match(multiplayer, /Temporary guest result — history and performance clear when you refresh./);
   assert.match(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)/);
 });
 
