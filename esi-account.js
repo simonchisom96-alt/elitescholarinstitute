@@ -401,8 +401,8 @@
       'auth/user-disabled':'This account is unavailable. Please contact ESI support.',
       'auth/too-many-requests':'Too many attempts. Please wait a while and try again.',
       'auth/network-request-failed':'Network error. Check your internet connection and try again.',
-      'auth/operation-not-allowed':'Email and password sign-in is not enabled for this ESI Firebase project. Please contact ESI support.',
-      'auth/invalid-api-key':'ESI sign-in configuration needs attention. Please contact ESI support.'
+      'auth/operation-not-allowed':'We could not complete sign-in. Please check your details and try again.',
+      'auth/invalid-api-key':'Sign-in is temporarily unavailable. Please try again later.'
     };
     return messages[code] || "We couldn't complete that request. Please check your details and try again.";
   }
@@ -490,7 +490,7 @@
       user = centralAuth.currentUser || user;
       if (!user || !user.uid || !user.email ||
           user.email.toLowerCase() !== email) {
-        throw new Error('Firebase could not confirm this account. Please try signing in again.');
+        throw new Error('We could not confirm your account. Please try signing in again.');
       }
       if (!user.emailVerified) {
         await user.sendEmailVerification();
@@ -524,7 +524,7 @@
       const confirmedAuth = getCentralAuth();
       const activeUser = confirmedAuth && confirmedAuth.currentUser;
       if (!activeUser) {
-        throw new Error('Firebase signed you in, but your session could not be confirmed. Please try again.');
+        throw new Error('Your sign-in could not be confirmed. Please try again.');
       }
       await activeUser.reload();
       const confirmedUser = confirmedAuth.currentUser;
@@ -532,7 +532,7 @@
           !confirmedUser.email ||
           confirmedUser.email.toLowerCase() !== email ||
           !confirmedUser.emailVerified) {
-        throw new Error('Firebase has not yet confirmed this verified ESI account. Please verify your email and sign in again.');
+        throw new Error('Your verified account is not ready yet. Please verify your email and sign in again.');
       }
 
       dismissedThisPage = true;
@@ -541,7 +541,7 @@
       refreshUI(confirmedUser);
       lockPageScroll(false);
       await offerGooglePasswordManagerSave(email, password);
-      setStatus('Firebase confirmed your ESI account. You are now signed in.');
+      setStatus('Your ESI account is now signed in.');
     } catch (error) {
       const code = error && error.code || 'unknown';
       const projectId = centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.projectId || CENTRAL_CONFIG.projectId;
@@ -1625,13 +1625,13 @@
       const confirmedAuth = getCentralAuth();
       let confirmedUser = confirmedAuth && confirmedAuth.currentUser;
       if (!confirmedUser || confirmedUser.isAnonymous) {
-        throw new Error('Firebase could not confirm your ESI account session. Please try again.');
+        throw new Error('Your account session could not be confirmed. Please try again.');
       }
       await confirmedUser.reload();
       confirmedUser = confirmedAuth.currentUser;
       if (!confirmedUser || confirmedUser.isAnonymous || !confirmedUser.uid ||
           !confirmedUser.email || !confirmedUser.emailVerified) {
-        throw new Error('Firebase has not confirmed a verified ESI account. Please try signing in again.');
+        throw new Error('Your verified account could not be confirmed. Please try signing in again.');
       }
       const soloConfirmed = getSoloAuth() && getSoloAuth().currentUser;
       if (!soloConfirmed || soloConfirmed.isAnonymous ||
@@ -1659,17 +1659,13 @@
       });
       const code = error && error.code || '';
       const friendly = code === 'auth/unauthorized-domain'
-        ? 'This website address is not authorized for Google sign-in in Firebase Authentication. Add elitescholarinstitute.pages.dev to Authorized domains in the Firebase project shown in the diagnostic.'
-        : code === 'auth/operation-not-allowed'
-          ? 'Google sign-in is not enabled for this Firebase project. Enable Google under Authentication → Sign-in method.'
-          : code === 'auth/invalid-api-key'
-            ? 'The Firebase web API key is invalid for this project. Check the ESI Firebase web app configuration.'
-            : code === 'auth/invalid-oauth-client-id' || code === 'auth/unauthorized-continue-uri'
-              ? 'The Google OAuth client or redirect domain is not configured correctly. Check the Firebase Google provider and its OAuth redirect URI.'
-              : code === 'auth/popup-closed-by-user'
-                ? 'The Google sign-in window was closed before authentication finished.'
-                : (error && error.message) || 'Google sign-in could not be completed. Please try again.';
-      setStatus((code ? code + ': ' : '') + friendly);
+        ? 'This website address is not authorized for sign-in. Please contact ESI support.'
+        : code === 'auth/popup-closed-by-user'
+          ? 'The sign-in window was closed before authentication finished.'
+          : code === 'auth/operation-not-allowed' || code === 'auth/invalid-api-key'
+            ? 'Sign-in is temporarily unavailable. Please try again later.'
+            : 'Google sign-in could not be completed. Please try again.';
+      setStatus(friendly);
       button.disabled = false;
       setGoogleButtonLabel(button, 'Continue with Google');
     } finally {
@@ -1880,7 +1876,7 @@
       }
       if (root) root.hidden = false;
       lockPageScroll(true);
-      setStatus((error && error.message) || 'Could not start your temporary visit. Please check your connection and try again.');
+      setStatus('Could not start your visit. Please check your connection and try again.');
       return false;
     } finally {
       accountTransitionBusy = false;
@@ -1940,7 +1936,7 @@
             projectId: centralAuth.app && centralAuth.app.options && centralAuth.app.options.projectId
           });
           const code = error && error.code || '';
-          setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Google sign-in did not finish. Check Firebase provider and authorized-domain settings.'));
+          setStatus(code === 'auth/unauthorized-domain' ? 'This website address is not authorized for sign-in. Please contact ESI support.' : 'Google sign-in did not finish. Please try again.');
           return null;
         });
         if (result && result.user) {
@@ -2085,7 +2081,7 @@
         const entryRoot = document.getElementById('esiGoogleAccount');
         if (entryRoot) entryRoot.hidden = false;
         lockPageScroll(true);
-        setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Account service is loading. Please try again.'));
+        setStatus('Your account could not be loaded. Please refresh the page and try again.');
       } else {
         finishIdentityReady({ ready: false, needsSignIn: true });
         location.replace('/');
