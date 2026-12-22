@@ -104,7 +104,7 @@
     "esi-calm-motion.css": "cc8e4a684778a98c605876ff1982f4cd3ad25dd2"
   },
   "fileHashes": {
-    "index.html": "7552da651cfe2e4a3a11ed989f54b5aa875031e9",
+    "index.html": "ddc1970204744d93ab0a083c05c4f80580dd255b",
     "logo.jpg": "e86832c71320cdd975b97900615f90be0bf88d9f",
     "advert.png": "bfb5b98eaf5d49217b76d621efbe7de3faf6033f",
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
@@ -184,11 +184,11 @@
     "password.js": "f0133cd90402dd69ffafde849db2793e4d35360b",
     "credit.html": "8a689cf123f7bb4f2b05857ac839478aa6cbc1ef",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "3fb68348a28fa8027f09303275cd2e340df6f23d",
-    "quiz.html": "27364325e897c4e55fbf1e4eb6cdd06c5c2766f6",
+    "quiz1.html": "b112f2af7230d1f95adc242859f588f67d6b59dc",
+    "quiz.html": "94fb379e762bc3c7263602a01c22b3dd89490ef8",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
-    "multiplayer.js": "fddb94d8b062da11168a7bf0d52084f3556a99e7",
+    "multiplayer.js": "a8a5825914457419c94c079e6a31900371a698c8",
     "multiplayer-core.js": "f22362b8d0f1c084f84dc711fd6b2c3c5aa310c2",
     "singleplay.js": "2104a2808cb51a328fb5ffaf128017edabf4bcfc",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
