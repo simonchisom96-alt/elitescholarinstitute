@@ -1515,7 +1515,7 @@
     } else if (user && user.isAnonymous) {
       root.hidden = false;
       lockPageScroll(true);
-      setStatus('Your anonymous ESI identity is active. Single Player history is saved under this identity and restored on refresh.');
+      setStatus('');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else {
@@ -1817,7 +1817,7 @@
     accountTransitionBusy = true;
     establishGuestFirebaseSessions().then(() => {
       localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
-      setStatus('Connected as an anonymous ESI identity. New Single Player history will be saved under this UID; earlier offline-only progress remains temporary.')
+      setStatus('')
     }).catch(error => {
       console.warn('[ESI Account] offline guest sync will retry:', error);
     }).finally(() => { accountTransitionBusy = false; });
@@ -1858,7 +1858,7 @@
       dismissedThisPage = true;
       if (root) root.hidden = true;
       lockPageScroll(false);
-      setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved under this UID and restored on refresh.')
+      setStatus('')
       finishIdentityReady({ ready: true, anonymous: true });
       return true;
     } catch (error) {
@@ -2010,7 +2010,7 @@
       const sameGuestAccount = !!(centralUser && soloUser &&
         centralUser.isAnonymous && soloUser.isAnonymous);
       const offlineGuest = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
-      const identityReady = samePermanentAccount || ((sameGuestAccount || offlineGuest) && guestVisitActive);
+      const identityReady = samePermanentAccount || (!showAccountGate && (sameGuestAccount || offlineGuest) && guestVisitActive);
 
       if (identityReady) {
         if (sameGuestAccount || offlineGuest) guestDisplayName();
