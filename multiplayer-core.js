@@ -9870,7 +9870,7 @@ function renderRRTable(t){
 // Anything a developer needs to actually debug a connection problem goes to console.error only,
 // which is invisible to a normal user unless they deliberately open devtools.
 let mpAuthInitUid=null;
-let mpAnonymousSignInPromise=null;
+let mpIdentityWaitStarted=false;
 function handleMultiplayerAuthState(user){
     if(user){
         if(mpAuthInitUid===user.uid)return;
@@ -9881,19 +9881,25 @@ function handleMultiplayerAuthState(user){
         });
         return;
     }
-    // If the SDK has already restored a user, prefer it immediately instead of
-    // waiting for the queued observer callback.
     if(mauth.currentUser){
         handleMultiplayerAuthState(mauth.currentUser);
         return;
     }
-    // Share one anonymous sign-in attempt; multiple ESI startup paths can observe
-    // the same fresh auth session during page boot.
-    if(mpAnonymousSignInPromise)return;
-    mpAnonymousSignInPromise=mauth.signInAnonymously().catch(error=>{
-        console.error('[Auth] anonymous sign-in failed:',error);
+    // The Home-page account manager owns every authentication decision.
+    // Multiplayer restores its existing session and never creates a second UID.
+    if(!mpIdentityWaitStarted && window.ESIAccount &&
+       typeof window.ESIAccount.whenIdentityReady==='function'){
+        mpIdentityWaitStarted=true;
+        window.ESIAccount.whenIdentityReady().then(()=>{
+            if(mauth.currentUser) handleMultiplayerAuthState(mauth.currentUser);
+            else showLoadingRetry();
+        }).catch(error=>{
+            console.error('[Auth] ESI identity restoration failed:',error);
+            showLoadingRetry();
+        });
+    } else if(!window.ESIAccount) {
         showLoadingRetry();
-    }).finally(()=>{mpAnonymousSignInPromise=null;});
+    }
 }
 if(mauth.currentUser)handleMultiplayerAuthState(mauth.currentUser);
 mauth.onAuthStateChanged(handleMultiplayerAuthState);
