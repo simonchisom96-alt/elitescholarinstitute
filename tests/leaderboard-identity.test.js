@@ -53,11 +53,16 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /async function signOut\(\)/);
   assert.match(account, /const centralAuth = getCentralAuth\(\);\s*const soloAuth = getSoloAuth\(\);\s*const accountAuths/);
   assert.match(account, /window\.ESIAccount = \{[^}]*signOut/);
-  assert.match(account, /sessionStorage\.getItem\(GUEST_VISIT_SESSION_KEY\) === '1' && !isPageReload\(\)/);
+  assert.match(account, /const identityReady = samePermanentAccount \|\| \(!showAccountGate && \(sameGuestAccount \|\| offlineGuest\) && guestVisitActive\);/);
+  assert.doesNotMatch(account, /Your anonymous ESI identity is active\. Single Player history is saved under this identity and restored on refresh\./);
   assert.match(home, /class="esi-signout-menu-link"/);
   assert.match(home, /onclick="confirmESISignOut\(\)"/);
-  assert.match(home, /class="esi-signout-no"[^>]*>No, stay/);
   assert.match(home, /class="esi-signout-yes"[^>]*>Yes, sign out/);
+  assert.match(home, /class="esi-signout-no"[^>]*>No, stay/);
+  assert.ok(home.indexOf('class="esi-signout-yes"') < home.indexOf('class="esi-signout-no"'));
+  assert.doesNotMatch(home, /esiSignOutDescription|Your permanent account and saved records will remain safe/);
+  assert.match(home, /\.esi-signout-yes\{background:linear-gradient\(135deg,#ff626b,#e52f3d\)/);
+  assert.match(home, /\.esi-signout-no\{background:linear-gradient\(135deg,#2875ed,#1752bd\)/);
   assert.match(account, /async function continueAsGuest\(\)/);
   assert.match(account, /auth\.signOut\(\)/);
   assert.match(account, /auth\.signInAnonymously\(\)/);
