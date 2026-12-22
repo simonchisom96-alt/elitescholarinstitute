@@ -101,14 +101,17 @@ test('Guest sessions are replaced, never linked or migrated into permanent sign-
   assert.match(account, /OFFLINE_GUEST_LOCAL_UID/);
 });
 
-test('Temporary Multiplayer guests use visit-scoped Scholar names and stay out of friends and leaderboards', () => {
+test('Temporary Multiplayer guests have visit-scoped stats, friends, tiers and no permanent leaderboard row', () => {
   const multiplayer = read('multiplayer-core.js');
   assert.match(multiplayer, /getGuestUsername\(\)/);
   assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
   assert.match(multiplayer, /Guest names last for this visit only/);
-  assert.match(multiplayer, /add permanent friends/);
-  assert.match(multiplayer, /challenge friends/);
+  assert.match(multiplayer, /attachFriendsListener\(\);/);
+  assert.match(multiplayer, /async function sendFriendRequest\(\)/);
+  assert.doesNotMatch(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)\{\s*toast\('Sign in to an ESI account to add permanent friends/);
   assert.match(multiplayer, /Anonymous sessions are temporary display identities and never enter rankings/);
+  assert.match(multiplayer, /elo:0,wins:0,losses:0,draws:0/);
+  assert.match(multiplayer, /Guest progress resets on refresh/);
   assert.match(multiplayer, /legacy anonymous placeholder rows/);
   assert.match(multiplayer, /if\(!ME\.isAnonymous\)mdb\.ref\('mp_users\/'\+MY_UID\+'\/quickMatchSearching'\)/);
 });
