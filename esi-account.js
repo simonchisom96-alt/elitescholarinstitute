@@ -36,6 +36,8 @@
   // opened synchronously from the user's tap, before any awaited Firebase work.
   let readyAuth = null;
   const PROMPT_SESSION_KEY = 'esi_account_prompt_seen_v1';
+  const GUEST_VISIT_SESSION_KEY = 'esi_guest_visit_active_v1';
+  const GUEST_NAME_SESSION_KEY = 'esi_guest_display_name_v1';
   let dismissedThisPage = false;
   let accountTransitionBusy = false;
   let identityReadyResolve;
@@ -868,7 +870,7 @@
       const originalRemoveItem = Storage.prototype.removeItem;
       Storage.prototype.setItem = function (key, value) {
         const result = originalSetItem.call(this, key, value);
-        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser) {
+        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser && !centralAuth.currentUser.isAnonymous) {
           const activeUid = centralAuth.currentUser.uid;
           // Keep the offline account snapshot in lockstep with edits, so a deleted
           // quiz cannot return when the user switches accounts and comes back.
@@ -887,7 +889,7 @@
       };
       Storage.prototype.removeItem = function (key) {
         const result = originalRemoveItem.call(this, key);
-        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser) {
+        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser && !centralAuth.currentUser.isAnonymous) {
           const activeUid = centralAuth.currentUser.uid;
           // A removal is a tombstone in the local snapshot too; never merge the
           // deleted value back from an older device snapshot.
@@ -1447,6 +1449,8 @@
     const centralApps = firebase.apps.filter(item =>
       item.options && item.options.projectId === CENTRAL_CONFIG.projectId
     );
+    const previousGuest = centralAuth.currentUser && centralAuth.currentUser.isAnonymous ? centralAuth.currentUser.uid : null;
+    if (previousGuest) clearGuestLocalData(previousGuest);
     if (!centralApps.includes(centralAuth.app)) centralApps.push(centralAuth.app);
     if (sourceAuth && sourceAuth.app && sourceAuth.app.options &&
         sourceAuth.app.options.projectId === CENTRAL_CONFIG.projectId &&
@@ -1723,6 +1727,52 @@
     }
   }
 
+  function guestDisplayName() {
+    try {
+      let name = sessionStorage.getItem(GUEST_NAME_SESSION_KEY) || '';
+      if (!/^Scholar\d{4}$/.test(name)) {
+        name = 'Scholar' + String(1000 + Math.floor(Math.random() * 9000));
+        sessionStorage.setItem(GUEST_NAME_SESSION_KEY, name);
+      }
+      window.ESIGuestName = name;
+      return name;
+    } catch (_) {
+      const name = 'Scholar' + String(1000 + Math.floor(Math.random() * 9000));
+      window.ESIGuestName = name;
+      return name;
+    }
+  }
+
+  function isPageReload() {
+    try {
+      const entry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      if (entry && entry.type) return entry.type === 'reload';
+      return !!(performance.navigation && performance.navigation.type === 1);
+    } catch (_) { return false; }
+  }
+
+  function clearGuestLocalData(...uids) {
+    const ids = new Set(uids.filter(Boolean));
+    try {
+      const activeUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY);
+      const guestScope = !activeUid || activeUid === OFFLINE_GUEST_LOCAL_UID || ids.has(activeUid);
+      if (guestScope) {
+        if (activeUid) ids.add(activeUid);
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && accountScopedLocalKey(key)) localStorage.removeItem(key);
+        }
+        localStorage.removeItem(LOCAL_ACCOUNT_UID_KEY);
+      }
+      ids.forEach(uid => localStorage.removeItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid));
+      localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
+    } catch (error) {
+      console.warn('[ESI Account] temporary guest data cleanup was incomplete:', error);
+    }
+    try { sessionStorage.removeItem(GUEST_NAME_SESSION_KEY); } catch (_) {}
+    try { delete window.ESIGuestName; } catch (_) {}
+  }
+
   async function establishGuestFirebaseSessions() {
     await ensureFirebaseSDK();
     const centralAuth = getCentralAuth();
@@ -1735,16 +1785,24 @@
     for (const auth of [...new Set([...allAuths, centralAuth, soloAuth])]) {
       if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
     }
+    const displayName = guestDisplayName();
     for (const auth of [centralAuth, soloAuth]) {
       if (!auth.currentUser) await auth.signInAnonymously();
       if (!auth.currentUser || !auth.currentUser.isAnonymous) {
-        throw new Error('Could not establish the separate Anonymous ESI session.');
+        throw new Error('Could not establish the temporary ESI guest session.');
+      }
+      if (auth.currentUser.displayName !== displayName) {
+        await auth.currentUser.updateProfile({ displayName }).catch(error =>
+          console.warn('[ESI Account] temporary display name could not be set:', error));
       }
     }
-    migrateOfflineGuestQuestionIds(centralAuth.currentUser.uid);
-    const sourceLocalUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY) === OFFLINE_GUEST_LOCAL_UID
-      ? OFFLINE_GUEST_LOCAL_UID : undefined;
-    await syncSinglePlayerData(centralAuth, sourceLocalUid ? { sourceLocalUid } : {});
+    // Temporary guest data stays within this visit; it is never backed up or
+    // merged into a permanent ESI account.
+    if (localStorage.getItem(LOCAL_ACCOUNT_UID_KEY) === OFFLINE_GUEST_LOCAL_UID) {
+      localStorage.setItem(LOCAL_ACCOUNT_UID_KEY, centralAuth.currentUser.uid);
+    } else {
+      switchLocalAccountScope(centralAuth.currentUser.uid);
+    }
     return true;
   }
 
@@ -1753,7 +1811,7 @@
     accountTransitionBusy = true;
     establishGuestFirebaseSessions().then(() => {
       localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
-      setStatus('Anonymous session connected. Your guest progress can now sync.');
+      setStatus('Temporary visit connected as ' + guestDisplayName() + '. Your progress will not be saved to an account.')
     }).catch(error => {
       console.warn('[ESI Account] offline guest sync will retry:', error);
     }).finally(() => { accountTransitionBusy = false; });
@@ -1773,24 +1831,32 @@
         .filter(app => app.options && projectIds.has(app.options.projectId))
         .map(app => app.auth());
       for (const auth of [...new Set([...allAuths, centralAuth, soloAuth].filter(Boolean))]) {
-        if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
+        if (auth.currentUser && auth.currentUser.isAnonymous) {
+          clearGuestLocalData(auth.currentUser.uid);
+          await auth.signOut();
+        } else if (auth.currentUser && !auth.currentUser.isAnonymous) {
+          await auth.signOut();
+        }
       }
       if (!navigator.onLine) {
         switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID);
         localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1');
+        sessionStorage.setItem(GUEST_VISIT_SESSION_KEY, '1');
+        guestDisplayName();
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('Offline guest session started. Your progress is saved separately on this device and will sync to Anonymous when you are online.');
+        setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.')
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
       await establishGuestFirebaseSessions();
       localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
+      sessionStorage.setItem(GUEST_VISIT_SESSION_KEY, '1');
       dismissedThisPage = true;
       if (root) root.hidden = true;
       lockPageScroll(false);
-      setStatus('You are continuing as Anonymous. Your guest records remain separate from permanent accounts.');
+      setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.')
       finishIdentityReady({ ready: true, anonymous: true });
       return true;
     } catch (error) {
@@ -1801,6 +1867,7 @@
       if (networkFailure) {
         try { switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID); } catch (_) {}
         try { localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1'); } catch (_) {}
+        try { sessionStorage.setItem(GUEST_VISIT_SESSION_KEY, '1'); guestDisplayName(); } catch (_) {}
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
@@ -1876,6 +1943,34 @@
 
       let centralUser = await waitForAuthReady(centralAuth);
       let soloUser = await waitForAuthReady(soloAuth);
+      const guestVisitActive = sessionStorage.getItem(GUEST_VISIT_SESSION_KEY) === '1';
+      const hasGuestAuth = !!((centralUser && centralUser.isAnonymous) || (soloUser && soloUser.isAnonymous) ||
+        localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1');
+      const refreshGuestVisit = guestVisitActive && isPageReload();
+      const abandonedGuestVisit = hasGuestAuth && !guestVisitActive;
+      if (refreshGuestVisit || abandonedGuestVisit) {
+        clearGuestLocalData(centralUser && centralUser.isAnonymous ? centralUser.uid : null,
+          soloUser && soloUser.isAnonymous ? soloUser.uid : null);
+        for (const auth of [centralAuth, soloAuth]) {
+          if (auth.currentUser && auth.currentUser.isAnonymous) await auth.signOut();
+        }
+        centralUser = centralAuth.currentUser;
+        soloUser = soloAuth.currentUser;
+        if (refreshGuestVisit) {
+          if (navigator.onLine) {
+            await establishGuestFirebaseSessions();
+            localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
+          } else {
+            switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID);
+            localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1');
+            guestDisplayName();
+          }
+          centralUser = await waitForAuthReady(centralAuth);
+          soloUser = await waitForAuthReady(soloAuth);
+        } else {
+          try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {}
+        }
+      }
       if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1' && navigator.onLine) {
         accountTransitionBusy = true;
         try {
@@ -2066,7 +2161,7 @@
     const storageUid = getQuestionStorageUid(user);
     const localIds = readLocalAnsweredIds(storageUid);
     const ids = new Set(localIds);
-    if (!user) return [...ids];
+    if (!user || user.isAnonymous) return [...ids];
     try {
       const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
       const snap = await ref.get();
@@ -2109,7 +2204,7 @@
     const local = new Set(readLocalAnsweredIds(storageUid));
     ids.forEach(id => local.add(id));
     try { localStorage.setItem(scopedKey, JSON.stringify([...local])); } catch (_) {}
-    if (!auth || !user) return true; // graceful device-local fallback for anonymous/offline use
+    if (!auth || !user || user.isAnonymous) return true; // temporary guest history exists only until this visit ends
     try {
       const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
       const transaction = await ref.transaction(current => {
@@ -2248,7 +2343,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getGuestUsername: guestDisplayName, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
