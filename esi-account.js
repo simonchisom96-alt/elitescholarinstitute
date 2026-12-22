@@ -1515,7 +1515,7 @@
     } else if (user && user.isAnonymous) {
       root.hidden = false;
       lockPageScroll(true);
-      setStatus('You are continuing as ' + guestDisplayName() + '. This visit is temporary and will not be saved to an account.');
+      setStatus('Your anonymous ESI identity is active. Single Player history is saved under this identity and restored on refresh.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else {
@@ -1802,8 +1802,8 @@
           console.warn('[ESI Account] temporary display name could not be set:', error));
       }
     }
-    // Temporary guest data stays within this visit; it is never backed up or
-    // merged into a permanent ESI account.
+    // Anonymous data stays under this Firebase UID; it is not automatically
+    // merged into a permanent Google account.
     if (localStorage.getItem(LOCAL_ACCOUNT_UID_KEY) === OFFLINE_GUEST_LOCAL_UID) {
       localStorage.setItem(LOCAL_ACCOUNT_UID_KEY, centralAuth.currentUser.uid);
     } else {
@@ -1817,7 +1817,7 @@
     accountTransitionBusy = true;
     establishGuestFirebaseSessions().then(() => {
       localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
-      setStatus('Temporary visit connected as ' + guestDisplayName() + '. Your progress will not be saved to an account.')
+      setStatus('Connected as an anonymous ESI identity. New Single Player history will be saved under this UID; earlier offline-only progress remains temporary.')
     }).catch(error => {
       console.warn('[ESI Account] offline guest sync will retry:', error);
     }).finally(() => { accountTransitionBusy = false; });
@@ -1848,7 +1848,7 @@
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved to this identity on this device.');
+        setStatus('You are continuing in a temporary offline visit. This visit is not saved to an account.');
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
@@ -1858,7 +1858,7 @@
       dismissedThisPage = true;
       if (root) root.hidden = true;
       lockPageScroll(false);
-      setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved to this identity on this device.')
+      setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved under this UID and restored on refresh.')
       finishIdentityReady({ ready: true, anonymous: true });
       return true;
     } catch (error) {
@@ -1873,7 +1873,7 @@
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved to this identity on this device.');
+        setStatus('You are continuing in a temporary offline visit. This visit is not saved to an account.');
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
