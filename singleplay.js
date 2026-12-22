@@ -2683,9 +2683,9 @@ auth.onAuthStateChanged(user=>{
         soloIdentityWaitStarted=true;
         window.ESIAccount.whenIdentityReady().then(()=>{
             const activeUser=auth.currentUser;
+            updateSoloHistoryAccess();
             if(activeUser){
                 myUid=activeUser.uid;
-                updateSoloHistoryAccess();
                 if(!activeUser.isAnonymous){
                     restoreLeaderboardIdentity(activeUser).then(()=>{
                         if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
@@ -3053,8 +3053,10 @@ function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
 // A single authoritative gate keeps History & Performance outside every live
 // examination and read-only review state, including resumed and retake sessions.
 function isSoloSignedIn(){return !!(auth.currentUser&&!auth.currentUser.isAnonymous);}
+function isSoloTemporaryGuest(){return !!((auth.currentUser&&auth.currentUser.isAnonymous)||localStorage.getItem('esi_offline_guest_mode_v1')==='1');}
+function canUseSoloHistory(){return isSoloSignedIn()||isSoloTemporaryGuest();}
 function updateSoloHistoryAccess(){
-    const allowed=isSoloSignedIn();
+    const allowed=canUseSoloHistory();
     const panel=document.getElementById('historyWrap');
     ['historyToggleSetup','historyToggleResult'].forEach(id=>{
         const button=document.getElementById(id);
@@ -3089,7 +3091,7 @@ function isSoloQuizActive(){
 }
 // History and performance are a separate review area, never part of the live CBT screen.
 function toggleHistoryPanel(){
-    if(!isSoloSignedIn()){toast('Sign in to save and view History & Performance.');return;}
+    if(!canUseSoloHistory()){toast('Continue as a guest or sign in to view History & Performance.');return;}
     if(isSoloQuizActive()){
       toast('History is available after you leave the examination screen.');
       return;
@@ -3669,12 +3671,13 @@ async function end(){
     let totalOps=total; // total questions in this session
     let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
 
-    // Anonymous practice shows the result only. It must not create local or
-    // cloud History & Performance records. Signed-in accounts keep the full history.
+    // Permanent accounts keep cloud-backed history. Temporary guests keep the
+    // same History & Performance locally for this visit only; refresh clears it.
     const signedInSoloAttempt=isSoloSignedIn();
+    const historyAvailable=signedInSoloAttempt||isSoloTemporaryGuest();
     let completedHistory=[];
     let completedStore=getStore();
-    if(signedInSoloAttempt){
+    if(historyAvailable){
         try{
             if(!completedStore[mode])completedStore[mode]=[];
             const completedAt=Date.now();
@@ -3787,11 +3790,12 @@ async function end(){
 <button class="btn btn-g" style="flex:1" onclick="location.reload()">New quiz</button>
 </div>
 <button class="btn btn-p" style="width:100%;margin-top:9px" id="soloShareResultBtn" type="button">📤 Share Result</button>
-${signedInSoloAttempt?'<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>':''}`
+${historyAvailable?'<button class="btn btn-g" id="historyToggleResult" type="button" style="width:100%;margin-top:9px" onclick="toggleHistoryPanel()">📊 VIEW HISTORY &amp; PERFORMANCE</button>':''}`
     document.getElementById('soloShareResultBtn')?.addEventListener('click',openSoloResultShareV2);
-    if(signedInSoloAttempt){
+    if(historyAvailable){
         try{renderHistory();}catch(historyRenderError){console.warn('[Single Player] result history refresh deferred:',historyRenderError);}
-    }else{
+    }
+    if(!signedInSoloAttempt){
         lastSoloLeaderboardPayload=null;
         pendingSoloLeaderboardResult=null;
     }
