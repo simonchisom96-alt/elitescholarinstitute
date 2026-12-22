@@ -92,8 +92,12 @@
 
   function getAuth() {
     if (!window.firebase || !firebase.auth) return null;
-    // One ESI account session is authoritative across Home, Single Player and Multiplayer.
-    return getCentralAuth();
+    const central = getCentralAuth();
+    if (isHomePage()) return central;
+    // A permanent ESI account uses the central identity on every page.
+    // Anonymous/guest play retains its existing leaderboard-project session.
+    return central && central.currentUser && !central.currentUser.isAnonymous
+      ? central : getSoloAuth();
   }
 
   let pageScrollLockState = null;
@@ -1952,6 +1956,7 @@
 
       let centralUser = await waitForAuthReady(centralAuth);
       let soloUser = await waitForAuthReady(soloAuth);
+      readyAuth = centralUser && !centralUser.isAnonymous ? centralAuth : (showAccountGate ? centralAuth : soloAuth);
       const guestVisitActive = sessionStorage.getItem(GUEST_VISIT_SESSION_KEY) === '1' && !isPageReload();
       if (isPageReload()) { try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {} }
       // Online Firebase anonymous identities survive refreshes; only offline-only
