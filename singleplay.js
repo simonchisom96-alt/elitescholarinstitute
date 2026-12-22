@@ -2780,12 +2780,10 @@ let fbHealthy=true;
     // by hash (never a plain array) so two people saving at the same moment can never
     // clobber each other's questions. Deliberately fire-and-forget: a failed save must
     // never stop the person currently playing from getting their quiz.
-    async function qbSaveQuestions(subject, subMode, diff, questions){
+    function qbSaveVerifiedQuestions(subject, subMode, diff, questions){
         if(!questions || !questions.length) return;
-        if(!window.ESIQuestionGate) return console.warn('[QuestionGate] Bank save blocked: validator unavailable.');
-        let audit=await ESIQuestionGate.validateBatch(questions,'Single Player shared question bank: '+subject);
-        questions=audit.valid;
-        if(!questions.length) return;
+        // The final quiz publication gate already audited these exact items.
+        // Saving them must not launch a second AI audit in parallel with quiz generation.
         let path = `elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
         let updates = {};
         questions.forEach(q=>{
@@ -2793,7 +2791,7 @@ let fbHealthy=true;
             updates[hashQ(q.q)] = {subject:subject, topic:q.topic||'', q:q.q, options:q.options, answer:q.answer, explanation:q.explanation};
         });
         if(!Object.keys(updates).length) return;
-        qbDb.ref(path).update(updates).catch(e=>console.warn('[QuestionBank] save failed for "'+path+'":', e && e.message));
+        qbDb.ref(path).update(updates).catch(e=>console.warn('[QuestionBank] verified save failed for "'+path+'":', e && e.message));
         questions.forEach(q=>{
             if(!q || !q.q || !q.topic || !window.ESITopics) return;
             let tPath = `elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(q.topic)}/question_bank`;
@@ -3342,6 +3340,7 @@ async function gen(autoRetryAttempt=0){
 
     let perSubjectQuestions = {}; // subject -> array of question objects, built in subs order
     const sessionTakenHashes = new Set();
+    const generatedQuestionHashes = new Set();
 
     try {
         for(let si=0; si<subs.length; si++){
@@ -3387,10 +3386,7 @@ async function gen(autoRetryAttempt=0){
                 $('stat').textContent = `[Processing batch... generating ${shortfall} new ${subject} questions]`;
                 let freshlyGenerated = await fetchViaPuter(subject, subMode, diff, shortfall, localTakenHashes);
                 perSubjectQuestions[subject] = perSubjectQuestions[subject].concat(freshlyGenerated);
-                freshlyGenerated.forEach(q=>{if(q&&q.q)localTakenHashes.add(hashQ(q.q));});
-                // Save the newly-generated ones back to the shared bank so the pool
-                // grows for everyone. Fire-and-forget — never blocks this quiz.
-                qbSaveQuestions(subject, subMode, diff, freshlyGenerated);
+                freshlyGenerated.forEach(q=>{if(q&&q.q){localTakenHashes.add(hashQ(q.q));generatedQuestionHashes.add(hashQ(q.q));}});
             }
             localTakenHashes.forEach(h=>sessionTakenHashes.add(h));
         }
@@ -3424,7 +3420,7 @@ async function gen(autoRetryAttempt=0){
             let extra = await fetchViaPuter(subjectForFill, subMode, diff, stillNeeded, alreadyTakenHashes);
             if(extra && extra.length){
                 Q = Q.concat(extra);
-                qbSaveQuestions(subjectForFill, subMode, diff, extra);
+                extra.forEach(q=>{if(q&&q.q)generatedQuestionHashes.add(hashQ(q.q));});
             } else {
                 break;
             }
@@ -3451,6 +3447,17 @@ async function gen(autoRetryAttempt=0){
             finalUniqueHashes.add(fingerprint);
         }
         if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Single Player question(s).',publicationAudit.rejected);
+        const verifiedGeneratedBySubject={};
+        Q.forEach(q=>{
+            const hash=hashQ(q.q);
+            if(!generatedQuestionHashes.has(hash))return;
+            const subject=q.subject||subs[0];
+            if(!verifiedGeneratedBySubject[subject])verifiedGeneratedBySubject[subject]=[];
+            verifiedGeneratedBySubject[subject].push(q);
+        });
+        Object.entries(verifiedGeneratedBySubject).forEach(([subject,questions])=>
+            qbSaveVerifiedQuestions(subject,subMode,diff,questions)
+        );
 
         Q.forEach(shuffleOptionsFisherYates);
         Q.forEach(normalizeExplanationCasing);
