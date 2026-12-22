@@ -1,7 +1,7 @@
 /* Elite Scholar Institute — unified account layer.
-   The Google identity is linked to each Firebase app's existing anonymous user
-   whenever possible, preserving that app's UID and all UID-keyed records.
-   This file never copies or deletes user data.
+   One Home-page decision coordinates permanent ESI and guest sessions.
+   Permanent credentials are restored across the central and Single Player projects.
+   Guest identities remain separate and are never linked or migrated into permanent accounts.
 */
 (function () {
   'use strict';
