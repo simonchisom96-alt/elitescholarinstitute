@@ -390,7 +390,10 @@
     const code = error && error.code || '';
     const registering = mode === 'register';
     const messages = {
-      'auth/email-already-in-use':'This email already has an ESI account. Please choose Sign In.',
+      'auth/email-already-in-use':registering
+        ? 'This email already has an ESI account. Please choose Sign In.'
+        : 'The email or password is incorrect.',
+      'esi/secondary-password-reset-required':'Your ESI password needs to be synchronized. We have sent a password reset link. Check your Inbox and Spam/Junk, reset it, then sign in again.',
       'auth/invalid-email':'Enter a valid email address.',
       'auth/weak-password':'Choose a password with at least 6 characters.',
       'auth/wrong-password':'The email or password is incorrect.',
@@ -604,8 +607,6 @@
     if (panel) panel.hidden = true;
   }
 
-  let esiResetAuthPromise = null;
-
   async function sendResetEmailFromPanel(event) {
     event.preventDefault();
     const panel = document.getElementById('esiResetPanel');
@@ -621,40 +622,27 @@
     }
     button.disabled = true;
     button.textContent = 'SENDING RESET LINK…';
-    status.textContent = 'Please wait while we send your reset email.';
+    status.textContent = 'Please wait while we prepare your account password reset.';
     status.className = 'esi-reset-status';
     try {
-      // Reuse the exact modular Firebase reset method used by Snake and Ladder:
-      // import firebase-auth.js, obtain getAuth(app), then call
-      // sendPasswordResetEmail(auth, email). ESI uses its own Firebase project config.
-      if (!esiResetAuthPromise) {
-        esiResetAuthPromise = (async () => {
-          const [appModule, authModule] = await Promise.all([
-            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
-            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')
-          ]);
-          const resetAppName = 'esiPasswordResetModular';
-          const resetApp = appModule.getApps().find(item => item.name === resetAppName) ||
-            appModule.initializeApp(CENTRAL_CONFIG, resetAppName);
-          return {
-            auth: authModule.getAuth(resetApp),
-            sendPasswordResetEmail: authModule.sendPasswordResetEmail
-          };
-        })();
-      }
-      const resetService = await esiResetAuthPromise;
-      await resetService.sendPasswordResetEmail(resetService.auth, email);
-      status.textContent = 'If an ESI account uses this email, a reset link has been sent. Check Inbox and Spam/Junk.';
+      await ensureFirebaseSDK();
+      const auths = [...new Set([getCentralAuth(), getSoloAuth()].filter(Boolean))];
+      if (!auths.length) throw new Error('Account service unavailable');
+      // ESI has two Firebase Auth projects. Reset both so their credentials
+      // cannot drift apart and block the shared sign-in flow.
+      const results = await Promise.allSettled(auths.map(auth => auth.sendPasswordResetEmail(email)));
+      const succeeded = results.some(result => result.status === 'fulfilled');
+      if (!succeeded) throw (results[0] && results[0].reason) || new Error('Reset could not be sent');
+      status.textContent = 'If an ESI account uses this email, password reset instructions have been sent. Check Inbox and Spam/Junk. If you receive two messages, complete both resets using the same new password.';
       status.className = 'esi-reset-status success';
       button.textContent = 'RESET LINK SENT';
     } catch (error) {
-      status.textContent = emailErrorMessage(error);
+      status.textContent = 'We could not send the reset email. Please check your connection and try again.';
       status.className = 'esi-reset-status error';
       button.disabled = false;
       button.textContent = 'SEND PASSWORD RESET LINK TO EMAIL';
     }
   }
-
 
   function getCentralAuth() {
     if (!window.firebase || !firebase.auth) return null;
@@ -1433,13 +1421,24 @@
       const signed = await auth.signInWithCredential(credential);
       return signed.user;
     } catch (error) {
-      // Email/password is validated against the central ESI account first. If
-      // the matching secondary-project user does not exist yet, create that
-      // same permanent identity there using the already-validated credentials.
+      // The central ESI project has already validated this email/password.
+      // Provision a missing secondary identity; if it already exists with an
+      // older password, request a reset from that project instead of failing
+      // the otherwise-valid primary sign-in with a misleading duplicate error.
       if (accountDetails && credential.providerId === 'password' &&
           (error && (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential'))) {
-        const created = await auth.createUserWithEmailAndPassword(accountDetails.email, accountDetails.password);
-        return created.user;
+        try {
+          const created = await auth.createUserWithEmailAndPassword(accountDetails.email, accountDetails.password);
+          return created.user;
+        } catch (createError) {
+          if (createError && createError.code === 'auth/email-already-in-use') {
+            await auth.sendPasswordResetEmail(accountDetails.email);
+            throw Object.assign(new Error('Secondary account password reset required.'), {
+              code: 'esi/secondary-password-reset-required'
+            });
+          }
+          throw createError;
+        }
       }
       throw error;
     }
