@@ -71,10 +71,14 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /projectId: ["']leadersboard-7dacc["']/);
   assert.match(account, /This email already has an ESI account\. Please choose Sign In\./);
   assert.match(account, /This email does not have an ESI account\. Please choose Create Account\./);
-  assert.match(account, /esi\/secondary-password-reset-required/);
-  assert.match(account, /auth\.sendPasswordResetEmail\(email\)/);
-  assert.match(account, /getCentralAuth\(\), getSoloAuth\(\)/);
-  assert.match(account, /complete both resets using the same new password/);
+  assert.match(account, /return getCentralAuth\(\)/);
+  assert.match(account, /readyAuth = centralAuth/);
+  assert.match(account, /samePermanentAccount = !!\(centralUser && !centralUser\.isAnonymous/);
+  assert.match(account, /connectCredentialToProject\(soloAuth, credential, identityDetails\)/);
+  assert.doesNotMatch(account, /secondary-password-reset-required|complete both resets using the same new password/);
+  assert.match(account, /Please wait while we send your reset email/);
+  assert.doesNotMatch(account, /If you receive two messages/);
+  assert.match(account, /!user\.emailVerified && accountMode === 'register'/);
   assert.match(account, /This email already has an ESI account\. Please choose Sign In\./);
   assert.match(account, /The email or password is incorrect\./);
   assert.match(account, /We could not complete sign-in\. Please check your details and try again\./);
