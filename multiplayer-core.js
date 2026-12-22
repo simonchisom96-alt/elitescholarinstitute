@@ -3481,9 +3481,11 @@ function renderHubProfileHeader(){
     cacheMPProfile();
     $('myAvatar').textContent=ME.avatarEmoji||'🎓';
     $('myNameDisp').textContent=ME.username;
-    $('myEloDisp').textContent=`ELO ${ME.elo} • ${ME.wins||0}W / ${ME.losses||0}L`;
-    let t=tierFor(ME.elo);
-    let tEl=$('myTierDisp');tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];
+    const guest=!!ME.isAnonymous || !!(mauth.currentUser&&mauth.currentUser.isAnonymous);
+    $('myEloDisp').textContent=guest?'— —':`ELO ${ME.elo} • ${ME.wins||0}W / ${ME.losses||0}L`;
+    let tEl=$('myTierDisp');
+    if(guest){tEl.textContent='— —';tEl.style.background='transparent';tEl.style.color='var(--muted)';tEl.style.border='1px solid var(--border)';}
+    else{let t=tierFor(ME.elo);tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];}
 }
 
 function renderProfileScreen(){
@@ -3491,15 +3493,17 @@ function renderProfileScreen(){
     $('profAvatar').textContent=ME.avatarEmoji||'🎓';
     $('profName').textContent=ME.username;
     $('profName').style.cssText=nameColorStyle(ME);
-    let t=tierFor(ME.elo);
-    let tEl=$('profTier');tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];
+    const guest=!!ME.isAnonymous || !!(mauth.currentUser&&mauth.currentUser.isAnonymous);
+    let tEl=$('profTier');
+    if(guest){tEl.textContent='— —';tEl.style.background='transparent';tEl.style.color='var(--muted)';tEl.style.border='1px solid var(--border)';}
+    else{let t=tierFor(ME.elo);tEl.textContent=t[3]+' '+t[1];tEl.style.background=t[2]+'33';tEl.style.color=t[2];tEl.style.border='1px solid '+t[2];}
     let titleEl=$('profTitleBadge');
     if(titleEl){
         let titleObj=SHOP_TITLES.find(x=>x.id===ME.equippedTitle);
         titleEl.style.display=titleObj?'inline':'none';
         titleEl.textContent=titleObj?('🏷️ '+titleObj.label):'';
     }
-    $('profElo').textContent=ME.elo;
+    $('profElo').textContent=guest?'—':ME.elo;
     $('profWins').textContent=ME.wins||0;
     $('profLosses').textContent=ME.losses||0;
     let tot=(ME.wins||0)+(ME.losses||0)+(ME.draws||0);
@@ -4628,6 +4632,21 @@ async function fetchViaPuterMP(subject, subMode, diff, count, excludeHashSet, on
 // ONLY for the shortfall, exactly mirroring the single-player gen() flow. Returns questions
 // WITHOUT the answer field ever attached — callers must pull `answer` separately via the
 // parallel array this function also returns (answers[i] matches questions[i]).
+// Multiplayer uses the same independent publication gate as Single Player, but every
+// gate pass must have a deadline so a stalled reviewer cannot leave a match loading forever.
+function mpValidateQuestionsWithTimeout(questions, context){
+    const timeoutMs=60000;
+    let timer;
+    return Promise.race([
+        ESIQuestionGate.validateBatch(questions,context),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{
+            const error=new Error('Question verification took too long. Please retry the match.');
+            error.code='ESI_QUESTION_GATE_TIMEOUT';
+            reject(error);
+        },timeoutMs);})
+    ]).finally(()=>clearTimeout(timer));
+}
+
 async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeHashes){
     if(!window.ESIAccount || typeof window.ESIAccount.getAnsweredQuestionIds!=='function'){
         throw new Error('Google account question history is unavailable; no match questions were loaded.');
@@ -4715,7 +4734,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     Q=Q.slice(0,totalRequested);
     if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; match generation stopped.');
     if(onStatus) onStatus('Loading verified match questions…');
-    const publicationAudit=await ESIQuestionGate.validateBatch(Q,'Multiplayer final match publication gate');
+    const publicationAudit=await mpValidateQuestionsWithTimeout(Q,'Multiplayer final match publication gate');
     Q=publicationAudit.valid.slice();
     let rejectedItems=publicationAudit.rejected.slice();
 
@@ -4744,7 +4763,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
             }
         }
         if(!replacements.length)break;
-        const replacementAudit=await ESIQuestionGate.validateBatch(replacements,'Multiplayer replacement question publication gate');
+        const replacementAudit=await mpValidateQuestionsWithTimeout(replacements,'Multiplayer replacement question publication gate');
         Q=Q.concat(replacementAudit.valid);
         rejectedItems=rejectedItems.concat(replacementAudit.rejected||[]);
     }
@@ -8072,6 +8091,11 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         ME.losses=(ME.losses||0)+((!won&&!isDraw)?1:0);
         ME.draws=(ME.draws||0)+(isDraw?1:0);
         ME.bestStreak=Math.max(ME.bestStreak||0,m.streaks&&m.streaks[MY_UID]||0);
+        // Guest rewards are visit-scoped only: they accumulate while this page
+        // remains open and disappear with the in-memory guest profile on refresh.
+        ME.coins=(ME.coins||0)+(won?7:isDraw?3:2);
+        ME.xp=(ME.xp||0)+30+(won?50:isDraw?20:10)+myCorrect*3;
+        ME.level=Math.max(1,Math.floor(ME.xp/500)+1);
         renderHubProfileHeader();
         renderProfileScreen();
         renderMPHistory();
