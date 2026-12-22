@@ -1404,11 +1404,6 @@
   async function connectCredentialToProject(auth, credential) {
     if (!auth || !credential) return null;
     const current = auth.currentUser;
-    if (current && !current.isAnonymous) {
-      const hasPasswordProvider = Array.isArray(current.providerData) &&
-        current.providerData.some(item => item && item.providerId === 'password');
-      if (credential.providerId === 'password' && hasPasswordProvider) return current;
-    }
     // A guest is a separate identity. Replace its session; never link or migrate it.
     if (current && current.isAnonymous) await auth.signOut();
     const signed = await auth.signInWithCredential(credential);
@@ -1840,6 +1835,19 @@
 
       let centralUser = await waitForAuthReady(centralAuth);
       let soloUser = await waitForAuthReady(soloAuth);
+      if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1' && navigator.onLine) {
+        accountTransitionBusy = true;
+        try {
+          await establishGuestFirebaseSessions();
+          localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
+        } catch (error) {
+          console.warn('[ESI Account] reconnecting offline guest session will retry:', error);
+        } finally {
+          accountTransitionBusy = false;
+        }
+        centralUser = await waitForAuthReady(centralAuth);
+        soloUser = await waitForAuthReady(soloAuth);
+      }
       if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
         if (centralUser && !centralUser.isAnonymous) await centralAuth.signOut();
         if (soloUser && !soloUser.isAnonymous) await soloAuth.signOut();
