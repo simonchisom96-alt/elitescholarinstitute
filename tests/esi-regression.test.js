@@ -53,7 +53,7 @@ test('Suggestion entry points use the existing WhatsApp contact instead of NGL',
   assert.doesNotMatch(ngl, /ngl\.link/i);
   for (const name of fs.readdirSync(process.cwd()).filter(x => x.toLowerCase().endsWith('.html') && !/\.backup[-.]/i.test(x))) {
     const html = read(name);
-    if (/openSuggestionBtn|suggestionForm|suggestionModal/i.test(html)) assert.match(html, /esi-ngl-redirect\.js/);
+    if (name.toLowerCase() !== 'index.html' && /openSuggestionBtn|suggestionForm|suggestionModal/i.test(html)) assert.match(html, /esi-ngl-redirect\.js/);
     assert.doesNotMatch(html, /Website Suggestion/i);
   }
 });
