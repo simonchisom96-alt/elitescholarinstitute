@@ -690,56 +690,145 @@
 
   async function setPermanentUsername(value) {
     const cleaned = String(value || '').trim();
-    if (!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)) {
-      throw new Error('Use 3–20 letters, numbers or underscores for your permanent username.');
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)) throw new Error('Use 3–20 letters, numbers or underscores for your permanent username.');
+    const centralAuth = getCentralAuth();
+    if (!centralAuth) throw new Error('The ESI account service is unavailable.');
+    const centralUser = await waitForAuthReady(centralAuth);
+    if (!centralUser || centralUser.isAnonymous) throw new Error('Sign in to your ESI account first.');
+    if (!await pageUsesCentralIdentity(centralUser)) throw new Error('The current page is not linked to your signed-in ESI account.');
+
+    // Multiplayer Firebase owns the permanent username. Single Player keeps
+    // its own database, UID reservations and score rows, with the same name.
+    const soloAuth = getSoloAuth();
+    const soloUser = soloAuth ? await waitForAuthReady(soloAuth) : null;
+    const centralEmail = String(centralUser.email || '').trim().toLowerCase();
+    const soloEmail = String(soloUser && soloUser.email || '').trim().toLowerCase();
+    if (!soloUser || soloUser.isAnonymous || !centralEmail || soloEmail !== centralEmail) {
+      throw new Error('The Single Player Firebase account link is not ready for this ESI Gmail. Sign in again and retry.');
     }
-    const auth = getCentralAuth();
-    if (!auth) throw new Error('The ESI account service is unavailable.');
-    const user = await waitForAuthReady(auth);
-    if (!user || user.isAnonymous) throw new Error('Sign in to your ESI Google account first.');
-    if (!await pageUsesCentralIdentity(user)) {
-      throw new Error('Single Player and Multiplayer must use the same signed-in ESI Gmail before sharing a username.');
-    }
-    const uid = user.uid;
+
+    const centralUid = centralUser.uid;
+    const soloUid = soloUser.uid;
     const lower = cleaned.toLowerCase();
-    const db = auth.app.database();
-    const profileRef = db.ref('mp_users/' + uid);
+    const centralDb = centralAuth.app.database();
+    const soloDb = soloAuth.app.database();
+    const profileRef = centralDb.ref('mp_users/' + centralUid);
     const before = await profileRef.get();
     const existing = before.val() || {};
-    const existingName = String(existing.username || '').trim();
-    if (existingName && existingName.toLowerCase() !== lower) {
-      throw new Error('Your permanent ESI username is already ' + existingName + '. Use that same username in Single Player.');
-    }
+    const previousCentralName = String(existing.username || '').trim();
+    const centralNameRef = centralDb.ref('mp_usernames/' + lower);
+    const soloNameRef = soloDb.ref('leaderboard_names/' + lower);
+    let newCentralReservation = false;
+    let newSoloReservation = false;
 
-    const nameRef = db.ref('mp_usernames/' + lower);
-    let newlyReserved = false;
-    const reservation = await nameRef.transaction(current => {
-      if (current && current !== uid) return;
-      if (!current) newlyReserved = true;
-      return uid;
+    const centralReservation = await centralNameRef.transaction(current => {
+      if (current && current !== centralUid) return;
+      if (!current) newCentralReservation = true;
+      return centralUid;
     }, undefined, false);
-    if (!reservation.committed) throw new Error('That permanent username is already taken.');
+    if (!centralReservation.committed) throw new Error('That username is already taken in Multiplayer.');
 
     try {
-      const profile = await profileRef.transaction(current => {
-        const next = current || {};
-        const saved = String(next.username || '').trim();
-        if (saved && saved.toLowerCase() !== lower) return;
-        return {
-          elo: 0, wins: 0, losses: 0, draws: 0, totalMatches: 0,
-          bestStreak: 0, xp: 0, level: 1, coins: 0, avatarEmoji: '🎓',
-          achievements: {}, favoriteSubject: null, createdAt: Date.now(),
-          ...next, uid, username: cleaned, usernameLower: lower
-        };
+      const soloReservation = await soloNameRef.transaction(current => {
+        const owner = current && typeof current === 'object' ? current.uid : current;
+        if (owner && owner !== soloUid) return;
+        if (!current) newSoloReservation = true;
+        return { uid: soloUid, name: cleaned };
       }, undefined, false);
-      if (!profile.committed) throw new Error('Your ESI username changed on another device. Refresh and use the saved username.');
+      if (!soloReservation.committed) throw new Error('That username is already taken in Single Player.');
+
+      // Preserve every leaderboard row and its UID/statistics; mirror only
+      // the display name for the most recent 24 monthly leaderboard periods.
+      const monthKeys = [];
+      const monthCursor = new Date();
+      monthCursor.setUTCDate(1);
+      for (let i = 0; i < 24; i++) {
+        monthKeys.push(monthCursor.toISOString().slice(0, 7));
+        monthCursor.setUTCMonth(monthCursor.getUTCMonth() - 1);
+      }
+      const rowSnapshots = await Promise.all(monthKeys.map(month =>
+        soloDb.ref('leaderboard/' + month + '/' + soloUid).get()
+      ));
+      const rowsToRename = [];
+      let previousSoloName = '';
+      rowSnapshots.forEach((snapshot, index) => {
+        if (!snapshot.exists()) return;
+        const row = snapshot.val() || {};
+        const rowName = String(row.name || '').trim();
+        if (!previousSoloName && rowName) previousSoloName = rowName;
+        if (rowName !== cleaned) {
+          rowsToRename.push({ ref: soloDb.ref('leaderboard/' + monthKeys[index] + '/' + soloUid), previousName: rowName });
+        }
+      });
+
+      let renamedRows = 0;
+      try {
+        for (const row of rowsToRename) {
+          await row.ref.update({ name: cleaned });
+          renamedRows++;
+        }
+        const profile = await profileRef.transaction(current => {
+          const next = current || {};
+          return {
+            elo: 0, wins: 0, losses: 0, draws: 0, totalMatches: 0,
+            bestStreak: 0, xp: 0, level: 1, coins: 0, avatarEmoji: '🎓',
+            achievements: {}, favoriteSubject: null, createdAt: Date.now(),
+            ...next, uid: centralUid, username: cleaned, usernameLower: lower
+          };
+        }, undefined, false);
+        if (!profile.committed) throw new Error('Your Multiplayer profile changed on another device. Refresh and retry.');
+      } catch (writeError) {
+        for (let i = renamedRows - 1; i >= 0; i--) {
+          const row = rowsToRename[i];
+          await row.ref.update({ name: row.previousName }).catch(() => {});
+        }
+        throw writeError;
+      }
+
+      const oldSoloName = previousCentralName || previousSoloName ||
+        (() => {
+          try {
+            const saved = JSON.parse(localStorage.getItem('elite_lb_user_v55') || 'null');
+            return saved && saved.uid === soloUid ? String(saved.name || '').trim() : '';
+          } catch (_) { return ''; }
+        })();
+
+      // Keep old aliases locked if current Firebase rules reject deletes;
+      // never risk freeing a name owned by another student.
+      if (previousCentralName && previousCentralName.toLowerCase() !== lower) {
+        await centralDb.ref('mp_usernames/' + previousCentralName.toLowerCase())
+          .transaction(current => current === centralUid ? null : undefined, undefined, false)
+          .catch(error => console.warn('[ESI Account] old Multiplayer username reservation cleanup failed:', error && error.message));
+      }
+      if (oldSoloName && oldSoloName.toLowerCase() !== lower) {
+        await soloDb.ref('leaderboard_names/' + oldSoloName.toLowerCase())
+          .transaction(current => {
+            const owner = current && typeof current === 'object' ? current.uid : current;
+            return owner === soloUid ? null : undefined;
+          }, undefined, false)
+          .catch(error => console.warn('[ESI Account] old Single Player username reservation cleanup failed:', error && error.message));
+      }
+
+      try {
+        localStorage.setItem('esi_shared_username_v1',
+          JSON.stringify({ uid: centralUid, username: cleaned, updatedAt: Date.now() }));
+      } catch (_) {}
+      window.dispatchEvent(new CustomEvent('esi:permanent-username-changed', {
+        detail: { uid: centralUid, soloUid, username: cleaned, previousUsername: previousCentralName }
+      }));
+      return cleaned;
     } catch (error) {
-      if (newlyReserved) {
-        await nameRef.transaction(current => current === uid ? null : undefined, undefined, false).catch(() => {});
+      if (newSoloReservation) {
+        await soloNameRef.transaction(current => {
+          const owner = current && typeof current === 'object' ? current.uid : current;
+          return owner === soloUid ? null : undefined;
+        }, undefined, false).catch(() => {});
+      }
+      if (newCentralReservation) {
+        await centralNameRef.transaction(current => current === centralUid ? null : undefined, undefined, false).catch(() => {});
       }
       throw error;
     }
-    return cleaned;
   }
 
   function mergeSavedValue(localValue, cloudValue) {

@@ -3955,6 +3955,17 @@ async function restoreLeaderboardIdentity(user){
     }
 }
 
+// Keep this tab's local identity aligned when Multiplayer changes the
+// authoritative username in another tab. Single Player records remain here.
+async function refreshSharedSoloUsername(){
+    const user=auth.currentUser;
+    if(!user||user.isAnonymous)return;
+    try{ await restoreLeaderboardIdentity(user); }
+    catch(error){ console.warn('[Leaderboard] shared username refresh deferred:',error&&error.message); }
+}
+window.addEventListener('storage',event=>{
+    if(event.key==='esi_shared_username_v1'&&event.newValue)refreshSharedSoloUsername();
+});
 async function ensureSoloLeaderboardIdentity(payload){
     if(!auth.currentUser||auth.currentUser.isAnonymous)return false;
     if(soloLeaderboardTask)return soloLeaderboardTask;

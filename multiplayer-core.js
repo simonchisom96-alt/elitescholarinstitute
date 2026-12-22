@@ -3437,36 +3437,32 @@ async function confirmMPName(){
 async function changeUsername(){
     let raw=$('profNewName').value.trim();
     let cleaned=raw.replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
-    if(cleaned.length<3){toast('Username must be at least 3 characters.');return;}
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)){toast('Username must be 3–20 letters, numbers or underscores.');return;}
     if(!mauth.currentUser || mauth.currentUser.isAnonymous){
         toast('Sign in with Google before changing your permanent username.');
         if(window.ESIAccount && typeof window.ESIAccount.signIn==='function') window.ESIAccount.signIn();
         return;
     }
-    let lower=cleaned.toLowerCase();
     try{
-        const reservation=await mdb.ref('mp_usernames/'+lower).transaction(current=>{
-            if(current && current!==MY_UID) return;
-            return MY_UID;
-        }, undefined, false);
-        if(!reservation.committed){toast('That username is taken.');return;}
-        let updates={};
-        updates['mp_users/'+MY_UID+'/username']=cleaned;
-        updates['mp_users/'+MY_UID+'/usernameLower']=lower;
-        try{
-            await mdb.ref().update(updates);
-        }catch(writeError){
-            await mdb.ref('mp_usernames/'+lower).transaction(current=>current===MY_UID?null:undefined, undefined, false).catch(()=>{});
-            throw writeError;
+        if(!window.ESIAccount || typeof window.ESIAccount.setPermanentUsername!=='function'){
+            throw new Error('The shared ESI username service is still loading. Please try again.');
         }
-        if(ME.usernameLower && ME.usernameLower!==lower){
-            await mdb.ref('mp_usernames/'+ME.usernameLower).transaction(current=>current===MY_UID?null:undefined, undefined, false);
+        // Multiplayer is the authority and mirrors this name into Single Player.
+        await window.ESIAccount.setPermanentUsername(cleaned);
+        const profileSnap=await mdb.ref('mp_users/'+MY_UID).get();
+        const saved=profileSnap.val()||{};
+        if(String(saved.username||'').toLowerCase()!==cleaned.toLowerCase()){
+            throw new Error('The Multiplayer username could not be confirmed. Refresh and try again.');
         }
-        ME.username=cleaned;ME.usernameLower=lower;
+        ME={...ME,...saved,username:saved.username,usernameLower:saved.usernameLower};
+        cacheMPProfile();
         $('profNewName').value='';
-        toast('Username updated to '+cleaned);
+        toast('Username updated in Multiplayer and Single Player.');
         onProfileReady();
-    }catch(e){toast('Could not update username right now.');}
+    }catch(e){
+        toast(e&&e.message?e.message:'Could not update your shared username right now.');
+        console.warn('[Multiplayer username]',e);
+    }
 }
 
 let tournamentLifecycleInterval=null;

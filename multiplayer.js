@@ -6,7 +6,7 @@
 (function(){
   const core = document.createElement('script');
   // Versioned URL forces clients with a stale cached loader/service-worker response to fetch the latest Arena startup fixes.
-  core.src = './multiplayer-core.js?v=20261222-guest-progress-friends-2';
+  core.src = './multiplayer-core.js?v=20261222-shared-username-link-1';
   core.onload = function(){
     window.isUnlocked = function(){ return true; };
 
