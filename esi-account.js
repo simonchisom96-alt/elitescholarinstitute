@@ -16,6 +16,15 @@
     messagingSenderId: "625734125340",
     appId: "1:625734125340:web:66f843e0b1e41f7baa5cd9"
   };
+  const SOLO_CONFIG = {
+    apiKey: "AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0",
+    authDomain: "leadersboard-7dacc.firebaseapp.com",
+    databaseURL: "https://leadersboard-7dacc-default-rtdb.firebaseio.com",
+    projectId: "leadersboard-7dacc",
+    storageBucket: "leadersboard-7dacc.firebasestorage.app",
+    messagingSenderId: "855741214857",
+    appId: "1:855741214857:web:d943c7c24d78ec581d5658"
+  };
 
   function isHomePage() {
     const p = location.pathname;
@@ -26,9 +35,17 @@
   // Cached before the sign-in button becomes active. The Google popup must be
   // opened synchronously from the user's tap, before any awaited Firebase work.
   let readyAuth = null;
-  // One account prompt per website visit (tab session), shared by home, solo and multiplayer pages.
   const PROMPT_SESSION_KEY = 'esi_account_prompt_seen_v1';
   let dismissedThisPage = false;
+  let accountTransitionBusy = false;
+  let identityReadyResolve;
+  let identityReadyResult = null;
+  const identityReadyPromise = new Promise(resolve => { identityReadyResolve = resolve; });
+  function finishIdentityReady(result) {
+    if (identityReadyResult) return;
+    identityReadyResult = result;
+    identityReadyResolve(result);
+  }
   function ensureFirebaseSDK() {
     if (window.firebase && firebase.auth && firebase.database) return Promise.resolve();
     if (firebaseSDKPromise) return firebaseSDKPromise;
@@ -72,27 +89,7 @@
 
   function getAuth() {
     if (!window.firebase || !firebase.auth) return null;
-    if (isHomePage()) return getCentralAuth();
-    // Single-player uses its own Firebase project, but the same Google credential
-    // is linked into this project and the central multiplayer project at sign-in.
-    const soloApps = firebase.apps.filter(item =>
-      item.options && item.options.projectId === 'leadersboard-7dacc'
-    );
-    // If older builds created two app instances for this project, prefer the
-    // one already signed into the Google account instead of an empty duplicate.
-    // singleplay.js writes leaderboard rows through this exact named app.
-    // It must be the canonical auth instance even if an older [DEFAULT]
-    // Firebase app is still present from a previous build.
-    const leaderboardApp = soloApps.find(item => item.name === 'esiLeaderboardAccount');
-    if (leaderboardApp) return leaderboardApp.auth();
-    const signedInSoloApp = soloApps.find(item => {
-      const user = item.auth().currentUser;
-      return user && !user.isAnonymous;
-    });
-    if (signedInSoloApp) return signedInSoloApp.auth();
-    const defaultSoloApp = soloApps.find(item => item.name === '[DEFAULT]');
-    if (defaultSoloApp) return defaultSoloApp.auth();
-    return getCentralAuth();
+    return isHomePage() ? getCentralAuth() : getSoloAuth();
   }
 
   let pageScrollLockState = null;
@@ -442,6 +439,8 @@
     if (accountMode === 'register' && password !== confirm) return setStatus('The two passwords do not match.');
     if (accountMode === 'register' && password === email) return setStatus('Choose a password that is different from your email.');
     submit.disabled = true;
+    accountTransitionBusy = true;
+    try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
     submit.textContent = accountMode === 'login' ? 'SIGNING IN…' : 'CREATING ACCOUNT…';
     let centralAuth = null;
     try {
@@ -467,13 +466,8 @@
           // Add an email/password login to the existing Google UID; never create a second account.
           user = (await current.linkWithCredential(credential)).user;
         } else if (current && current.isAnonymous) {
-          try { user = (await current.linkWithCredential(credential)).user; }
-          catch (error) {
-            if (error.code !== 'auth/credential-already-in-use') throw error;
-            const legacy = await captureLegacyProfile(centralAuth);
-            user = (await centralAuth.signInWithCredential(credential)).user;
-            if (legacy) await restoreLegacyProfile(centralAuth, legacy);
-          }
+          await centralAuth.signOut();
+          user = (await centralAuth.createUserWithEmailAndPassword(email, password)).user;
         } else {
           user = (await centralAuth.createUserWithEmailAndPassword(email, password)).user;
         }
@@ -481,20 +475,8 @@
         // Use Firebase's dedicated password sign-in operation for login.
         // This avoids routing a password login through the generic credential
         // bridge, while keeping registration/linking behavior unchanged.
-        const current = centralAuth.currentUser;
-        let legacy = null;
-        if (current && current.isAnonymous) {
-          legacy = await captureLegacyProfile(centralAuth);
-        }
         const signedIn = await centralAuth.signInWithEmailAndPassword(email, password);
         user = signedIn.user;
-        if (legacy) {
-          try { await restoreLegacyProfile(centralAuth, legacy); }
-          catch (migrationError) {
-            console.warn('[ESI Account] anonymous profile restore after email sign-in failed:', migrationError);
-            window.ESIAccount.legacyMigrationWarning = true;
-          }
-        }
       }
       // Confirm the authenticated session with Firebase before opening the site.
       await user.reload();
@@ -542,6 +524,7 @@
       }
 
       dismissedThisPage = true;
+      try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
       try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
       refreshUI(confirmedUser);
       lockPageScroll(false);
@@ -561,6 +544,7 @@
         : emailErrorMessage(error) + ' (Error: ' + code + '; project: ' + projectId + ')';
       setStatus(detail);
     } finally {
+      accountTransitionBusy = false;
       submit.disabled = false;
       if (!submit.onclick) submit.textContent = accountMode === 'login' ? 'SIGN IN TO ESI' : 'CREATE MY ESI ACCOUNT';
     }
@@ -665,11 +649,15 @@
 
   function getCentralAuth() {
     if (!window.firebase || !firebase.auth) return null;
-    // Use one stable named Firebase app for the shared ESI identity on every page.
-    // The multiplayer page may also have a default app for legacy anonymous sessions;
-    // sign-in credentials are bridged into this stable app by activateCentralIdentity().
     let app = firebase.apps.find(item => item.name === 'esiCentralAccount');
     if (!app) app = firebase.initializeApp(CENTRAL_CONFIG, 'esiCentralAccount');
+    return app.auth();
+  }
+
+  function getSoloAuth() {
+    if (!window.firebase || !firebase.auth) return null;
+    let app = firebase.apps.find(item => item.name === 'esiLeaderboardAccount');
+    if (!app) app = firebase.initializeApp(SOLO_CONFIG, 'esiLeaderboardAccount');
     return app.auth();
   }
 
@@ -772,7 +760,7 @@
   const LOCAL_ACCOUNT_UID_KEY = 'esi_local_account_uid_v1';
   const LOCAL_ACCOUNT_SNAPSHOT_PREFIX = 'esi_local_snapshot_v1_';
 
-  async function syncSinglePlayerData(centralAuth) {
+  async function syncSinglePlayerData(centralAuth, options = {}) {
     // Use the same Firebase app instance that singleplay.js uses for
     // leaderboard reads/writes. Older duplicate app instances are not canonical.
     let soloApp = firebase.apps.find(item => item.name === 'esiLeaderboardAccount') ||
@@ -821,7 +809,8 @@
         console.warn('[ESI Account] previous account local snapshot could not be saved', error);
       }
       try {
-        const saved = JSON.parse(localStorage.getItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid) || '{}');
+        const sourceUid = options.sourceLocalUid || uid;
+        const saved = JSON.parse(localStorage.getItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + sourceUid) || '{}');
         local = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
       } catch (_) {
         local = {};
@@ -1416,47 +1405,19 @@
     if (!auth || !credential) return null;
     const current = auth.currentUser;
     if (current && !current.isAnonymous) {
-      // A direct email/password sign-in has already established this session.
-      // Avoid repeating signInWithCredential against the same app.
       const hasPasswordProvider = Array.isArray(current.providerData) &&
         current.providerData.some(item => item && item.providerId === 'password');
       if (credential.providerId === 'password' && hasPasswordProvider) return current;
-      const signed = await auth.signInWithCredential(credential);
-      return signed.user;
     }
-    let legacy = null;
-    if (current && current.isAnonymous) {
-      try {
-        const linked = await current.linkWithCredential(credential);
-        return linked.user;
-      } catch (error) {
-        if (!error || error.code !== 'auth/credential-already-in-use') throw error;
-        // Preserve the anonymous user's recoverable profile data before the
-        // credential sign-in replaces auth.currentUser with the Google UID.
-        legacy = await captureLegacyProfile(auth);
-        if (legacy.captureWarnings && legacy.captureWarnings.length) {
-          window.ESIAccount.legacyMigrationWarning = true;
-        }
-      }
-    }
+    // A guest is a separate identity. Replace its session; never link or migrate it.
+    if (current && current.isAnonymous) await auth.signOut();
     const signed = await auth.signInWithCredential(credential);
-    if (legacy) {
-      try { await restoreLegacyProfile(auth, legacy); }
-      catch (error) {
-        console.warn('[ESI Account] legacy profile restore needs rule support:', error);
-        window.ESIAccount.legacyMigrationWarning = true;
-      }
-    }
     return signed.user;
   }
 
   async function activateCentralIdentity(credential, sourceAuth) {
     const centralAuth = getCentralAuth();
     if (!centralAuth || !credential) return;
-    // The multiplayer app and this account layer share project-76067. Authenticate
-    // EVERY instance of that project with the selected Google credential; otherwise
-    // multiplayer-core can keep using an anonymous UID and create a second player.
-    const previousCentralUser = centralAuth.currentUser;
     const centralApps = firebase.apps.filter(item =>
       item.options && item.options.projectId === CENTRAL_CONFIG.projectId
     );
@@ -1467,56 +1428,12 @@
     for (const centralApp of centralApps) {
       await connectCredentialToProject(centralApp.auth(), credential);
     }
-    // If this Google account already existed on another device, Firebase may
-    // replace the anonymous UID instead of linking it. Preserve its local history.
-    if (previousCentralUser && previousCentralUser.isAnonymous && centralAuth.currentUser &&
-        previousCentralUser.uid !== centralAuth.currentUser.uid) {
-      try { await migrateAnsweredQuestionIdentity(previousCentralUser.uid, centralAuth.currentUser.uid); }
-      catch (error) {
-        console.warn('[ESI Account] anonymous question history migration needs database permission:', error);
-      }
-    }
-
-    // Keep the Single Player Firebase project on the same Google identity too.
-    let soloApps = firebase.apps.filter(item =>
-      item.options && item.options.projectId === 'leadersboard-7dacc'
-    );
-    if (!soloApps.length) {
-      const soloApp = firebase.initializeApp({
-        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
-        authDomain: 'leadersboard-7dacc.firebaseapp.com',
-        databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
-        projectId: 'leadersboard-7dacc',
-        storageBucket: 'leadersboard-7dacc.firebasestorage.app',
-        messagingSenderId: '855741214857',
-        appId: '1:855741214857:web:d943c7c24d78ec581d5658'
-      }, 'esiLeaderboardAccount');
-      soloApps = [soloApp];
-    }
-    for (const soloApp of soloApps) {
-      try {
-        await connectCredentialToProject(soloApp.auth(), credential);
-      } catch (error) {
-        // The central ESI account is authoritative. A legacy single-player
-        // Firebase project may not have the same provider enabled; do not let
-        // that secondary bridge prevent a confirmed central sign-in.
-        if (credential.providerId === 'password') {
-          window.ESIAccount.syncWarning = true;
-          console.warn('[ESI Account] secondary single-player identity bridge was unavailable:', error);
-          continue;
-        }
-        throw error;
-      }
-    }
-
+    const soloAuth = getSoloAuth();
+    if (!soloAuth) throw new Error('The Single Player account service is unavailable.');
+    await connectCredentialToProject(soloAuth, credential);
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
-      try {
-        await syncSinglePlayerData(centralAuth);
-
-        // Do not auto-claim Google display names: two unrelated Google accounts
-        // can share the same display name. A leaderboard name must be reserved
-        // through singleplay.js's atomic username transaction.
-      } catch (error) {
+      try { await syncSinglePlayerData(centralAuth); }
+      catch (error) {
         console.warn('[ESI Account] solo cloud backup needs database permission', error);
         window.ESIAccount.syncWarning = true;
       }
@@ -1537,6 +1454,7 @@
     const root = document.getElementById('esiGoogleAccount');
     if (!root) return;
     if (!isHomePage()) { root.hidden = true; lockPageScroll(false); return; }
+    if (dismissedThisPage) { root.hidden = true; lockPageScroll(false); return; }
     const signInButton = root.querySelector('.esi-google-signin');
     if ((!user || user.isAnonymous) && dismissedThisPage) {
       root.hidden = true;
@@ -1619,16 +1537,18 @@
     const provider = new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     const current = auth.currentUser;
+    accountTransitionBusy = true;
     try {
-      // Start the popup operation immediately in the click handler. Awaiting
-      // auth initialization first loses the browser's user-gesture permission.
+      // Guests use normal sign-in; linking is reserved for adding Google to an
+      // already permanent password account.
+      try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
       const currentHasPassword = !!(current && Array.isArray(current.providerData) &&
         current.providerData.some(item => item && item.providerId === 'password'));
       const currentHasGoogle = !!(current && Array.isArray(current.providerData) &&
         current.providerData.some(item => item && item.providerId === 'google.com'));
       const shouldLinkGoogle = !!(current && !current.isAnonymous &&
         current.email && currentHasPassword && !currentHasGoogle);
-      const operation = current && (current.isAnonymous || shouldLinkGoogle)
+      const operation = shouldLinkGoogle
         ? current.linkWithPopup(provider)
         : auth.signInWithPopup(provider);
       let credential = null;
@@ -1639,28 +1559,12 @@
         if (error && (error.code === 'auth/popup-blocked' ||
                       error.code === 'auth/operation-not-supported-in-this-environment')) {
           // Redirect is the reliable fallback where popups are unsupported.
-          if (current && current.isAnonymous) await current.linkWithRedirect(provider);
-          else await auth.signInWithRedirect(provider);
+          await auth.signInWithRedirect(provider);
           return;
         }
         if (error && error.code === 'auth/credential-already-in-use' &&
-            current && current.isAnonymous) {
-          // Capture the anonymous profile, then sign in with the credential
-          // attached to the failed link. Do not open a second popup after await.
-          const legacySourceProfile = await captureLegacyProfile(auth);
-          if (legacySourceProfile && legacySourceProfile.captureWarnings.length) {
-            window.ESIAccount.legacyMigrationWarning = true;
-          }
-          credential = firebase.auth.GoogleAuthProvider.credentialFromError(error);
-          if (!credential) throw error;
-          await auth.signInWithCredential(credential);
-          if (legacySourceProfile) {
-            try { await restoreLegacyProfile(auth, legacySourceProfile); }
-            catch (migrationError) {
-              console.warn('[ESI Account] source profile migration failed:', migrationError);
-              window.ESIAccount.legacyMigrationWarning = true;
-            }
-          }
+            current && !current.isAnonymous) {
+          throw error;
         } else if (error && error.code === 'auth/account-exists-with-different-credential') {
           // This Gmail already belongs to an ESI password account. Verify that
           // account first, then attach Google sign-in to the same Firebase UID.
@@ -1692,6 +1596,7 @@
       // index.html resets this visit flag on every homepage load, so a refresh
       // always presents the sign-in gate even when Firebase remembers the user.
       dismissedThisPage = true;
+      try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
       try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
       refreshUI(confirmedUser);
       lockPageScroll(false);
@@ -1722,123 +1627,149 @@
       setStatus((code ? code + ': ' : '') + friendly);
       button.disabled = false;
       setGoogleButtonLabel(button, 'Continue with Google');
+    } finally {
+      accountTransitionBusy = false;
     }
   }
 
-  // Explicit guest choice must replace any remembered Google session.
-  // Merely hiding the gate would leave a previously signed-in Firebase UID active.
   const OFFLINE_GUEST_MODE_KEY = 'esi_offline_guest_mode_v1';
+  const OFFLINE_GUEST_LOCAL_UID = 'offline-guest';
+
+  function accountScopedLocalKey(key) {
+    return /^(elite_|esi_|mp_)/i.test(key) &&
+      !/^(elite_fb_cache_|elite_q_cache_)/i.test(key) &&
+      key !== LOCAL_ACCOUNT_UID_KEY &&
+      !key.startsWith(LOCAL_ACCOUNT_SNAPSHOT_PREFIX);
+  }
+
+  function switchLocalAccountScope(uid) {
+    const previousUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY);
+    if (previousUid === uid) return;
+    const collect = () => {
+      const values = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && accountScopedLocalKey(key)) values[key] = localStorage.getItem(key);
+      }
+      return values;
+    };
+    let next = collect();
+    if (previousUid) {
+      try { localStorage.setItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + previousUid, JSON.stringify(next)); } catch (_) {}
+      try {
+        const saved = JSON.parse(localStorage.getItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid) || '{}');
+        next = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      } catch (_) { next = {}; }
+    } else {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid) || '{}');
+        next = { ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}), ...next };
+      } catch (_) {}
+    }
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && accountScopedLocalKey(key)) localStorage.removeItem(key);
+    }
+    Object.entries(next).forEach(([key, value]) => localStorage.setItem(key, value));
+    localStorage.setItem(LOCAL_ACCOUNT_UID_KEY, uid);
+    try { localStorage.setItem(LOCAL_ACCOUNT_SNAPSHOT_PREFIX + uid, JSON.stringify(next)); } catch (_) {}
+  }
+
+  function migrateOfflineGuestQuestionIds(uid) {
+    if (!uid) return;
+    try {
+      const guest = readLocalAnsweredIds(OFFLINE_GUEST_LOCAL_UID);
+      const target = new Set(readLocalAnsweredIds(uid));
+      guest.forEach(id => target.add(id));
+      localStorage.setItem(localAnsweredKey(uid), JSON.stringify([...target]));
+    } catch (error) {
+      console.warn('[ESI Account] offline guest question history remains local:', error);
+    }
+  }
 
   async function establishGuestFirebaseSessions() {
     await ensureFirebaseSDK();
-    const soloConfig = {
-      apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
-      authDomain: 'leadersboard-7dacc.firebaseapp.com',
-      databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
-      projectId: 'leadersboard-7dacc',
-      storageBucket: 'leadersboard-7dacc.firebasestorage.app',
-      messagingSenderId: '855741214857',
-      appId: '1:855741214857:web:d943c7c24d78ec581d5658'
-    };
-    let soloApp = firebase.apps.find(app => app.name === 'esiLeaderboardAccount');
-    if (!soloApp) soloApp = firebase.initializeApp(soloConfig, 'esiLeaderboardAccount');
-    const projectIds = new Set([CENTRAL_CONFIG.projectId, 'leadersboard-7dacc']);
-    const apps = firebase.apps.filter(app => app.options && projectIds.has(app.options.projectId));
-    if (!apps.some(app => app.name === soloApp.name)) apps.push(soloApp);
     const centralAuth = getCentralAuth();
-    if (centralAuth && !apps.some(app => app.name === centralAuth.app.name)) apps.push(centralAuth.app);
-    const auths = [...new Set(apps.map(app => app.auth()))];
-    for (const auth of auths) {
-      if (!auth.currentUser) await auth.signInAnonymously();
+    const soloAuth = getSoloAuth();
+    if (!centralAuth || !soloAuth) throw new Error('The ESI guest account service is unavailable.');
+    const projectIds = new Set([CENTRAL_CONFIG.projectId, SOLO_CONFIG.projectId]);
+    const allAuths = firebase.apps
+      .filter(app => app.options && projectIds.has(app.options.projectId))
+      .map(app => app.auth());
+    for (const auth of [...new Set([...allAuths, centralAuth, soloAuth])]) {
+      if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
     }
-    const confirmedCentral = getCentralAuth();
-    if (!confirmedCentral.currentUser) await confirmedCentral.signInAnonymously();
-    if (!confirmedCentral.currentUser || !confirmedCentral.currentUser.isAnonymous ||
-        !soloApp.auth().currentUser || !soloApp.auth().currentUser.isAnonymous) return false;
-    // Upload the device's queued study data under this anonymous UID only.
-    // The existing account-switch snapshot logic keeps it separate from Google accounts.
-    await syncSinglePlayerData(confirmedCentral);
+    for (const auth of [centralAuth, soloAuth]) {
+      if (!auth.currentUser) await auth.signInAnonymously();
+      if (!auth.currentUser || !auth.currentUser.isAnonymous) {
+        throw new Error('Could not establish the separate Anonymous ESI session.');
+      }
+    }
+    migrateOfflineGuestQuestionIds(centralAuth.currentUser.uid);
+    const sourceLocalUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY) === OFFLINE_GUEST_LOCAL_UID
+      ? OFFLINE_GUEST_LOCAL_UID : undefined;
+    await syncSinglePlayerData(centralAuth, sourceLocalUid ? { sourceLocalUid } : {});
     return true;
   }
 
-  // Retry only the anonymous session when connectivity returns. Never link it
-  // to a Google identity or run the permanent-account data merge for a guest.
   window.addEventListener('online', () => {
-    if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) !== '1') return;
-    establishGuestFirebaseSessions().then(ok => {
-      if (ok) {
-        localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
-        setStatus('Anonymous session connected. Your guest progress can now sync.');
-      }
-    }).catch(error => console.warn('[ESI Account] offline guest sync will retry:', error));
+    if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) !== '1' || accountTransitionBusy) return;
+    accountTransitionBusy = true;
+    establishGuestFirebaseSessions().then(() => {
+      localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
+      setStatus('Anonymous session connected. Your guest progress can now sync.');
+    }).catch(error => {
+      console.warn('[ESI Account] offline guest sync will retry:', error);
+    }).finally(() => { accountTransitionBusy = false; });
   });
 
   async function continueAsGuest() {
     const root = document.getElementById('esiGoogleAccount');
     const button = root && root.querySelector('.esi-continue');
     if (button) { button.disabled = true; button.textContent = 'Starting anonymous session…'; }
+    accountTransitionBusy = true;
     try {
+      await ensureFirebaseSDK();
+      const centralAuth = getCentralAuth();
+      const soloAuth = getSoloAuth();
+      const projectIds = new Set([CENTRAL_CONFIG.projectId, SOLO_CONFIG.projectId]);
+      const allAuths = firebase.apps
+        .filter(app => app.options && projectIds.has(app.options.projectId))
+        .map(app => app.auth());
+      for (const auth of [...new Set([...allAuths, centralAuth, soloAuth].filter(Boolean))]) {
+        if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
+      }
       if (!navigator.onLine) {
-        try { localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1'); } catch (_) {}
+        switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID);
+        localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1');
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('Offline guest session started. Your progress is saved on this device and will sync to Anonymous when you are online.');
+        setStatus('Offline guest session started. Your progress is saved separately on this device and will sync to Anonymous when you are online.');
+        finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
-      await ensureFirebaseSDK();
-      const soloConfig = {
-        apiKey: 'AIzaSyD4JwzZUn5RFMWaj1IP5r2cNWFupaeYWV0',
-        authDomain: 'leadersboard-7dacc.firebaseapp.com',
-        databaseURL: 'https://leadersboard-7dacc-default-rtdb.firebaseio.com',
-        projectId: 'leadersboard-7dacc',
-        storageBucket: 'leadersboard-7dacc.firebasestorage.app',
-        messagingSenderId: '855741214857',
-        appId: '1:855741214857:web:d943c7c24d78ec581d5658'
-      };
-      let soloApp = firebase.apps.find(app => app.name === 'esiLeaderboardAccount');
-      if (!soloApp) soloApp = firebase.initializeApp(soloConfig, 'esiLeaderboardAccount');
-      const projectIds = new Set([CENTRAL_CONFIG.projectId, 'leadersboard-7dacc']);
-      const apps = firebase.apps.filter(app => app.options && projectIds.has(app.options.projectId));
-      if (!apps.some(app => app.name === soloApp.name)) apps.push(soloApp);
-      const centralAuth = getCentralAuth();
-      if (centralAuth && !apps.some(app => app.name === centralAuth.app.name)) apps.push(centralAuth.app);
-      const auths = [...new Set(apps.map(app => app.auth()))];
-      for (const auth of auths) {
-        if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
-      }
-      for (const auth of auths) {
-        if (!auth.currentUser) await auth.signInAnonymously();
-        if (auth.currentUser && !auth.currentUser.isAnonymous) {
-          throw new Error('The previous signed-in session is still active. Please try again.');
-        }
-      }
-      const confirmedCentral = getCentralAuth();
-      if (!confirmedCentral.currentUser) await confirmedCentral.signInAnonymously();
-      if (!confirmedCentral.currentUser || !confirmedCentral.currentUser.isAnonymous ||
-          !soloApp.auth().currentUser || !soloApp.auth().currentUser.isAnonymous) {
-        throw new Error('Could not establish anonymous ESI sessions.');
-      }
-      try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
+      await establishGuestFirebaseSessions();
+      localStorage.removeItem(OFFLINE_GUEST_MODE_KEY);
       dismissedThisPage = true;
       if (root) root.hidden = true;
       lockPageScroll(false);
-      setStatus('You are continuing as Anonymous. No permanent username, leaderboard entry, or account history will be created.');
+      setStatus('You are continuing as Anonymous. Your guest records remain separate from permanent accounts.');
+      finishIdentityReady({ ready: true, anonymous: true });
       return true;
     } catch (error) {
       console.error('[ESI Account] anonymous continuation failed:', error);
-      // Some Android WebViews report navigator.onLine=true without usable data.
-      // Treat a Firebase network failure as offline entry instead of leaving the
-      // visitor stuck or triggering a navigation/reload.
       const message = String(error && (error.code || error.message) || '').toLowerCase();
       const networkFailure = !navigator.onLine ||
         /network-request-failed|network error|offline|timeout|unavailable|failed to fetch|internet/.test(message);
       if (networkFailure) {
+        try { switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID); } catch (_) {}
         try { localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1'); } catch (_) {}
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('Offline guest session started. Your progress is saved on this device and will sync to Anonymous when you are online.');
+        setStatus('Offline guest session started. Your progress is saved separately on this device and will sync to Anonymous when you are online.');
+        finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
       if (root) root.hidden = false;
@@ -1846,6 +1777,7 @@
       setStatus((error && error.message) || 'Could not start anonymous mode. Please check your connection and try again.');
       return false;
     } finally {
+      accountTransitionBusy = false;
       if (button) { button.disabled = false; button.textContent = 'Continue without signing in'; }
     }
   }
@@ -1868,85 +1800,122 @@
   }
 
   async function init() {
-    // The sign-in gate belongs on the Home page only. Other pages initialize
-    // account services silently so quiz history and cloud deletion work without
-    // interrupting the user's current task or locking page scrolling.
     const showAccountGate = isHomePage();
-    dismissedThisPage = !showAccountGate;
     if (showAccountGate) {
       ensureUI();
       const entryRoot = document.getElementById('esiGoogleAccount');
-      if (entryRoot) entryRoot.hidden = false;
-      lockPageScroll(true);
-    } else {
-      lockPageScroll(false);
+      if (entryRoot) entryRoot.hidden = true;
     }
+    lockPageScroll(false);
     try {
-      const auth = await waitForAuth();
-      readyAuth = auth;
-      const result = await auth.getRedirectResult().catch(error => {
-        console.error('[ESI Account] redirect result failed', {
-          code: error && error.code || 'unknown',
-          message: error && error.message || String(error),
-          authDomain: auth && auth.app && auth.app.options && auth.app.options.authDomain,
-          projectId: auth && auth.app && auth.app.options && auth.app.options.projectId
+      await ensureFirebaseSDK();
+      const centralAuth = getCentralAuth();
+      const soloAuth = getSoloAuth();
+      if (!centralAuth || !soloAuth) throw new Error('The ESI account service is unavailable.');
+      readyAuth = showAccountGate ? centralAuth : soloAuth;
+      await Promise.all([
+        centralAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(error =>
+          console.warn('[ESI Account] central persistence setting unavailable:', error)),
+        soloAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(error =>
+          console.warn('[ESI Account] Single Player persistence setting unavailable:', error))
+      ]);
+
+      if (showAccountGate) {
+        const result = await centralAuth.getRedirectResult().catch(error => {
+          console.error('[ESI Account] redirect result failed', {
+            code: error && error.code || 'unknown',
+            message: error && error.message || String(error),
+            authDomain: centralAuth.app && centralAuth.app.options && centralAuth.app.options.authDomain,
+            projectId: centralAuth.app && centralAuth.app.options && centralAuth.app.options.projectId
+          });
+          const code = error && error.code || '';
+          setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Google sign-in did not finish. Check Firebase provider and authorized-domain settings.'));
+          return null;
         });
-        const code = error && error.code || '';
-        setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Google sign-in did not finish. Check Firebase Google provider and authorized-domain settings.'));
-        return null;
-      });
-      if (result && result.user) {
-        const redirectCredential = firebase.auth.GoogleAuthProvider.credentialFromResult(result);
-        if (redirectCredential) await activateCentralIdentity(redirectCredential, auth);
+        if (result && result.user) {
+          const redirectCredential = firebase.auth.GoogleAuthProvider.credentialFromResult(result);
+          if (redirectCredential) await activateCentralIdentity(redirectCredential, centralAuth);
+        }
+      }
+
+      let centralUser = await waitForAuthReady(centralAuth);
+      let soloUser = await waitForAuthReady(soloAuth);
+      if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+        if (centralUser && !centralUser.isAnonymous) await centralAuth.signOut();
+        if (soloUser && !soloUser.isAnonymous) await soloAuth.signOut();
+        centralUser = centralAuth.currentUser;
+        soloUser = soloAuth.currentUser;
+      }
+
+      const samePermanentAccount = !!(centralUser && soloUser &&
+        !centralUser.isAnonymous && !soloUser.isAnonymous &&
+        centralUser.email && soloUser.email &&
+        centralUser.emailVerified && soloUser.emailVerified &&
+        centralUser.email.trim().toLowerCase() === soloUser.email.trim().toLowerCase());
+      const sameGuestAccount = !!(centralUser && soloUser &&
+        centralUser.isAnonymous && soloUser.isAnonymous);
+      const offlineGuest = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
+      const identityReady = samePermanentAccount || sameGuestAccount || offlineGuest;
+
+      if (identityReady) {
         dismissedThisPage = true;
-        try { sessionStorage.setItem(PROMPT_SESSION_KEY, '1'); } catch (_) {}
-        setStatus('Your ESI account is connected.');
-      } else if (auth.currentUser && !auth.currentUser.isAnonymous) {
-        const centralAuth = getCentralAuth();
-        if (centralAuth && centralAuth.currentUser && centralAuth.currentUser.email === auth.currentUser.email) {
+        if (showAccountGate) {
+          const entryRoot = document.getElementById('esiGoogleAccount');
+          if (entryRoot) entryRoot.hidden = true;
+        }
+        lockPageScroll(false);
+        if (centralUser) {
           await syncSinglePlayerData(centralAuth).catch(error => {
-            console.warn('[ESI Account] solo sync unavailable', error);
+            console.warn('[ESI Account] account data restore deferred:', error);
             window.ESIAccount.syncWarning = true;
           });
         }
-      }
-      const centralAuth = getCentralAuth();
-      // Give every visitor an anonymous Firebase identity when possible. This
-      // makes question history persistent across Solo/Multiplayer on this install
-      // without forcing Google sign-in just to start a quiz.
-      const centralUser = centralAuth ? await ensureCentralQuestionIdentity(centralAuth) : null;
-      const authProjectId = auth.app && auth.app.options && auth.app.options.projectId;
-      const isSeparateSoloProject = authProjectId === 'leadersboard-7dacc';
-      const soloIdentityMatches = !isSeparateSoloProject ||
-        (!!auth.currentUser && !auth.currentUser.isAnonymous &&
-          !!centralUser && !!centralUser.email &&
-          auth.currentUser.email === centralUser.email);
-      if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && soloIdentityMatches) {
-        refreshUI(centralUser);
-      } else if (centralUser && !centralUser.isAnonymous && centralUser.emailVerified && isSeparateSoloProject) {
-        // The site-wide Google identity may already exist while this browser's
-        // Single Player Firebase project is still anonymous or signed into another
-        // Gmail. Keep the section gate visible until this project uses that same Gmail.
-        dismissedThisPage = false;
-        refreshUI(auth.currentUser);
-        setStatus(auth.currentUser && !auth.currentUser.isAnonymous
-          ? 'Single Player is signed into a different Google account. Continue with the same ESI Gmail to unify your progress.'
-          : 'Your ESI Google account is already connected. Continue with that same Gmail to connect Single Player too.');
+        finishIdentityReady({
+          ready: true,
+          anonymous: !!(sameGuestAccount || offlineGuest),
+          offline: offlineGuest,
+          user: centralUser || null
+        });
       } else {
-        refreshUI(auth.currentUser);
+        dismissedThisPage = false;
+        if (showAccountGate) {
+          const entryRoot = document.getElementById('esiGoogleAccount');
+          if (entryRoot) entryRoot.hidden = false;
+          lockPageScroll(true);
+          refreshUI(centralUser);
+          if (centralUser && !centralUser.isAnonymous && centralUser.email) {
+            setStatus('Your ESI account is remembered, but Single Player is not connected to the same Gmail on this device. Sign in once to finish restoring your account.');
+          } else {
+            setStatus('Create an ESI account, sign in with Google or email and password, or continue without signing in.');
+          }
+        } else {
+          finishIdentityReady({ ready: false, needsSignIn: true });
+          location.replace('/');
+          return;
+        }
+        finishIdentityReady({ ready: false, needsSignIn: true });
       }
+      if (showAccountGate) centralAuth.onAuthStateChanged(refreshUI);
       if (window.ESIAccount.syncWarning) {
-        setStatus('Your ESI account is connected, but single-player cloud backup needs the private database rule from FIREBASE_ACCOUNT_DATA_RULES.md.');
+        setStatus('Your ESI account is connected, but some Single Player cloud backup could not be restored. Your local records have not been deleted.');
       }
-      auth.onAuthStateChanged(refreshUI);
     } catch (error) {
       const code = error && error.code || '';
       console.warn('[ESI Account] initialization failed', {
         code: code || 'unknown',
-        message: error && error.message || String(error),
-        authDomain: readyAuth && readyAuth.app && readyAuth.app.options && readyAuth.app.options.authDomain
+        message: error && error.message || String(error)
       });
-      setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Account service is loading. Open this panel again in a moment.'));
+      if (showAccountGate) {
+        const entryRoot = document.getElementById('esiGoogleAccount');
+        if (entryRoot) entryRoot.hidden = false;
+        lockPageScroll(true);
+        setStatus((code ? code + ': ' : '') + ((error && error.message) || 'Account service is loading. Please try again.'));
+      } else {
+        finishIdentityReady({ ready: false, needsSignIn: true });
+        location.replace('/');
+        return;
+      }
+      finishIdentityReady({ ready: false, error });
     }
   }
 
@@ -2017,29 +1986,26 @@
       } catch (_) {}
     }
   }
+  function getQuestionStorageUid(user) {
+    if (user && user.uid) return user.uid;
+    return localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1' ? OFFLINE_GUEST_LOCAL_UID : null;
+  }
   function getAnsweredQuestionStorageKey() {
     const auth = getCentralAuth();
     const user = auth && auth.currentUser;
-    return localAnsweredKey(user && user.uid);
+    return localAnsweredKey(getQuestionStorageUid(user));
   }
   async function ensureCentralQuestionIdentity(auth) {
     if (!auth) return null;
-    let user = await waitForAuthReady(auth);
-    if (!user) {
-      try {
-        const result = await auth.signInAnonymously();
-        user = result && result.user || auth.currentUser || null;
-      } catch (error) {
-        console.warn('[ESI Account] anonymous question identity unavailable; using device-local history:', error);
-      }
-    }
-    return user || auth.currentUser || null;
+    // The Home-page account choice owns identity creation. Game pages only restore.
+    return await waitForAuthReady(auth) || auth.currentUser || null;
   }
   async function getAnsweredQuestionIds(options = {}) {
     const auth = getCentralAuth();
     if (!auth) return readLocalAnsweredIds(null);
     const user = await ensureCentralQuestionIdentity(auth);
-    const localIds = readLocalAnsweredIds(user && user.uid);
+    const storageUid = getQuestionStorageUid(user);
+    const localIds = readLocalAnsweredIds(storageUid);
     const ids = new Set(localIds);
     if (!user) return [...ids];
     try {
@@ -2079,8 +2045,9 @@
     if (!ids.length) return true;
     const auth = getCentralAuth();
     const user = auth ? await ensureCentralQuestionIdentity(auth) : null;
-    const scopedKey = localAnsweredKey(user && user.uid);
-    const local = new Set(readLocalAnsweredIds(user && user.uid));
+    const storageUid = getQuestionStorageUid(user);
+    const scopedKey = localAnsweredKey(storageUid);
+    const local = new Set(readLocalAnsweredIds(storageUid));
     ids.forEach(id => local.add(id));
     try { localStorage.setItem(scopedKey, JSON.stringify([...local])); } catch (_) {}
     if (!auth || !user) return true; // graceful device-local fallback for anonymous/offline use
@@ -2222,7 +2189,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, continueAsGuest, getAuth: () => readyAuth, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
