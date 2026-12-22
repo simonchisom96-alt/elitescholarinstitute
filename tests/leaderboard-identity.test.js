@@ -108,3 +108,23 @@ test('Temporary Multiplayer guests use visit-scoped Scholar names and stay out o
   assert.match(multiplayer, /legacy anonymous placeholder rows/);
   assert.match(multiplayer, /if\(!ME\.isAnonymous\)mdb\.ref\('mp_users\/'\+MY_UID\+'\/quickMatchSearching'\)/);
 });
+
+
+test('Offline Multiplayer creates a temporary Scholar identity without cloud presence or profile persistence', () => {
+  const account = read('esi-account.js');
+  const multiplayer = read('multiplayer-core.js');
+  assert.ok(account.includes('let fallbackGuestName = null'));
+  assert.ok(account.includes('window.ESIGuestName = fallbackGuestName'));
+  assert.ok(multiplayer.includes('function initOfflineGuestIdentity()'));
+  assert.ok(multiplayer.includes('identity&&identity.offline&&identity.anonymous'));
+  assert.ok(multiplayer.includes('isOfflineGuest:true'));
+  assert.ok(multiplayer.includes('if(MY_UID || (ME&&ME.isOfflineGuest))'));
+});
+
+test('The quiz mode chooser contains only the two mode buttons and no FAQ section', () => {
+  const html = read('quiz.html');
+  assert.ok(html.includes('SINGLE PLAYER'));
+  assert.ok(html.includes('MULTIPLAYER'));
+  assert.ok(!html.includes('faqSection'));
+  assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
+});
