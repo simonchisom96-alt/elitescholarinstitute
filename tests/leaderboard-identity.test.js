@@ -115,6 +115,8 @@ test('Offline Multiplayer creates a temporary Scholar identity without cloud pre
   const multiplayer = read('multiplayer-core.js');
   assert.ok(account.includes('let fallbackGuestName = null'));
   assert.ok(account.includes('window.ESIGuestName = fallbackGuestName'));
+  assert.ok(account.includes('clearGuestLocalData(OFFLINE_GUEST_LOCAL_UID)'));
+  assert.ok(account.includes('guestDisplayName();\n        dismissedThisPage = true;'));
   assert.ok(multiplayer.includes('function initOfflineGuestIdentity()'));
   assert.ok(multiplayer.includes('identity&&identity.offline&&identity.anonymous'));
   assert.ok(multiplayer.includes('isOfflineGuest:true'));
