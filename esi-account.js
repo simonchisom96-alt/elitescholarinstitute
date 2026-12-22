@@ -2061,6 +2061,15 @@
       // An explicit offline guest choice remains valid even when the Firebase
       // SDK itself cannot be fetched. Single Player can continue from local data.
       if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+        // The Firebase SDK itself may be unavailable offline. Still treat an
+        // explicitly chosen guest visit as a fresh incognito visit on reload:
+        // clear only the offline-guest scope, rotate its Scholar label, and
+        // never touch a permanent account's local snapshot.
+        clearGuestLocalData(OFFLINE_GUEST_LOCAL_UID);
+        switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID);
+        localStorage.setItem(OFFLINE_GUEST_MODE_KEY, '1');
+        try { sessionStorage.setItem(GUEST_VISIT_SESSION_KEY, '1'); } catch (_) {}
+        guestDisplayName();
         dismissedThisPage = true;
         const entryRoot = showAccountGate && document.getElementById('esiGoogleAccount');
         if (entryRoot) entryRoot.hidden = true;
