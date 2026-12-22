@@ -1451,7 +1451,11 @@
     }
     const soloAuth = getSoloAuth();
     if (!soloAuth) throw new Error('The Single Player account service is unavailable.');
-    await connectCredentialToProject(soloAuth, credential, accountDetails);
+    const identityDetails = {
+      ...(accountDetails || {}),
+      email: String(accountDetails && accountDetails.email || centralAuth.currentUser && centralAuth.currentUser.email || '').trim().toLowerCase()
+    };
+    await connectCredentialToProject(soloAuth, credential, identityDetails);
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
       try { await syncSinglePlayerData(centralAuth); }
       catch (error) {
