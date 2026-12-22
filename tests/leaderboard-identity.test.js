@@ -69,7 +69,12 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /auth\.signInAnonymously\(\)/);
   assert.match(account, /window\.ESIAccount = \{[^}]*continueAsGuest/);
   assert.match(account, /projectId: ["']leadersboard-7dacc["']/);
-  assert.match(account, /Email and password sign-in is currently unavailable/);
+  assert.match(account, /This email already has an ESI account\. Please choose Sign In\./);
+  assert.match(account, /This email does not have an ESI account\. Please choose Create Account\./);
+  assert.match(account, /The email or password is incorrect\./);
+  assert.match(account, /auth\/invalid-credential/);
+  assert.match(account, /auth\/user-not-found/);
+  assert.match(account, /setStatus\(emailErrorMessage\(error, accountMode\)\)/);
   assert.doesNotMatch(account, /Firebase rejected this sign-in method for project/);
   assert.match(account, /root\.querySelector\('\.esi-continue'\)\.addEventListener\('click', event => \{/);
 });
