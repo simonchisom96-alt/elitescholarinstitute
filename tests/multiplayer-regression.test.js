@@ -78,7 +78,7 @@ test('Quick Match does not run a duplicate AI audit while saving generated quest
   assert.doesNotMatch(core, /mpValidateQuestionsWithTimeout|timeoutMs=60000/);
 });
 
-test('Temporary Multiplayer guests receive session-only ELO without profile or leaderboard writes', () => {
+test('Temporary Multiplayer guests receive visit-only ELO without permanent history or leaderboard writes', () => {
   const core = read('multiplayer-core.js');
   const start = core.indexOf('async function applyMyResultToProfile(');
   const end = core.indexOf("    let ranked = m.settings.mode!=='free'", start);
@@ -88,5 +88,7 @@ test('Temporary Multiplayer guests receive session-only ELO without profile or l
   assert.match(guestBranch, /guestEloDelta=Math\.round\(32\*\(actual-expected\)\)/);
   assert.match(guestBranch, /ME\.elo=Math\.max\(0,previousGuestElo\+guestEloDelta\)/);
   assert.match(guestBranch, /Temporary ELO/);
-  assert.doesNotMatch(guestBranch, /mdb\.ref\('mp_users\//);
+  assert.match(guestBranch, /mdb\.ref\('mp_users\/'\+MY_UID\)\.update/);
+  assert.match(guestBranch, /isTemporary:true/);
+  assert.doesNotMatch(guestBranch, /mp_match_history|MP_LB_PREFIX|updateMPLeaderboard/);
 });
