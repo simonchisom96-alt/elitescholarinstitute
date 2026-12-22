@@ -5093,7 +5093,7 @@ function drawWatermark(imgElement, callback){
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="./esi-account.js?v=20261222-signout-guest-gate-4"></script>
+<script src="./esi-account.js?v=20261222-signout-dialog-guest-gate-5"></script>
 <script src="/app.js?v=36.2528-home-mount-shake"></script>
 
 <style id="esi-last-float-timetable-fix">
@@ -5576,19 +5576,18 @@ html:not(.esi-motion-reduced) .float-quiz:active,html:not(.esi-motion-reduced) .
 .esi-signout-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:23px}
 .esi-signout-actions button{min-height:46px;border-radius:13px;border:1px solid transparent;font:700 14px Poppins,sans-serif;cursor:pointer;transition:transform .18s ease,filter .18s ease}
 .esi-signout-actions button:active{transform:scale(.96)}
-.esi-signout-no{background:rgba(255,82,82,.12);border-color:rgba(255,104,104,.48)!important;color:#ff9292}
-.esi-signout-yes{background:linear-gradient(135deg,#ffd95a,#f3b92f);color:#172235;box-shadow:0 7px 18px rgba(243,185,47,.2)}
+.esi-signout-yes{background:linear-gradient(135deg,#ff626b,#e52f3d);border-color:rgba(255,116,124,.65)!important;color:#fff;box-shadow:0 7px 18px rgba(229,47,61,.24)}
+.esi-signout-no{background:linear-gradient(135deg,#2875ed,#1752bd);border-color:rgba(92,157,255,.55)!important;color:#fff;box-shadow:0 7px 18px rgba(23,82,189,.22)}
 .esi-signout-actions button:disabled{opacity:.55;cursor:wait}
 @media(prefers-reduced-motion:reduce){.esi-signout-overlay,.esi-signout-card,.esi-signout-actions button{transition:none!important}}
 </style>
-<div id="esiSignOutDialog" class="esi-signout-overlay" role="dialog" aria-modal="true" aria-labelledby="esiSignOutTitle" aria-describedby="esiSignOutDescription" hidden>
+<div id="esiSignOutDialog" class="esi-signout-overlay" role="dialog" aria-modal="true" aria-labelledby="esiSignOutTitle" hidden>
   <div class="esi-signout-card">
     <div class="esi-signout-mark" aria-hidden="true">↪</div>
     <h2 id="esiSignOutTitle">Are you sure you want to sign out?</h2>
-    <p id="esiSignOutDescription">You’ll return to the ESI sign-in screen. Your permanent account and saved records will remain safe.</p>
     <div class="esi-signout-actions">
-      <button type="button" class="esi-signout-no" id="esiSignOutNo" onclick="closeESISignOutDialog()">No, stay</button>
       <button type="button" class="esi-signout-yes" id="esiSignOutYes" onclick="confirmESISignOut()">Yes, sign out</button>
+      <button type="button" class="esi-signout-no" id="esiSignOutNo" onclick="closeESISignOutDialog()">No, stay</button>
     </div>
   </div>
 </div>
