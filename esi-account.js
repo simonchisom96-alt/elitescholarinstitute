@@ -1888,19 +1888,25 @@
   }
 
   async function signOut() {
+    if (accountTransitionBusy) return false;
+    accountTransitionBusy = true;
     try {
-      await waitForAuth();
+      await ensureFirebaseSDK();
+      const projectIds = new Set([CENTRAL_CONFIG.projectId, SOLO_CONFIG.projectId]);
       const accountApps = firebase.apps.filter(app =>
-        app.options && (
-          app.options.projectId === CENTRAL_CONFIG.projectId ||
-          app.options.projectId === 'leadersboard-7dacc'
-        )
+        app.options && projectIds.has(app.options.projectId)
       );
       await Promise.all(accountApps.map(app => app.auth().signOut()));
-      setStatus('Signed out of your ESI Google account on this page. Your cloud records have not been deleted.');
+      try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {}
+      try { sessionStorage.removeItem(GUEST_NAME_SESSION_KEY); } catch (_) {}
+      try { localStorage.removeItem(OFFLINE_GUEST_MODE_KEY); } catch (_) {}
+      return true;
     } catch (error) {
       console.error('[ESI Account] sign-out failed', error);
       setStatus('Could not sign out. Please try again.');
+      return false;
+    } finally {
+      accountTransitionBusy = false;
     }
   }
 
@@ -1945,7 +1951,8 @@
 
       let centralUser = await waitForAuthReady(centralAuth);
       let soloUser = await waitForAuthReady(soloAuth);
-      const guestVisitActive = sessionStorage.getItem(GUEST_VISIT_SESSION_KEY) === '1';
+      const guestVisitActive = sessionStorage.getItem(GUEST_VISIT_SESSION_KEY) === '1' && !isPageReload();
+      if (isPageReload()) { try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {} }
       // Online Firebase anonymous identities survive refreshes; only offline-only
       // guest data is deliberately reset when its visit ends.
       const offlineGuestMode = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
@@ -2004,7 +2011,7 @@
       const sameGuestAccount = !!(centralUser && soloUser &&
         centralUser.isAnonymous && soloUser.isAnonymous);
       const offlineGuest = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
-      const identityReady = samePermanentAccount || sameGuestAccount || offlineGuest;
+      const identityReady = samePermanentAccount || ((sameGuestAccount || offlineGuest) && guestVisitActive);
 
       if (identityReady) {
         if (sameGuestAccount || offlineGuest) guestDisplayName();
@@ -2368,7 +2375,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getGuestUsername: guestDisplayName, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, signOut, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getGuestUsername: guestDisplayName, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
