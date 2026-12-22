@@ -3997,7 +3997,7 @@ async function sendFriendRequest(){
     let name=$('addFriendInput').value.trim();
     if(!name){toast('Enter a username first.');return;}
     let lower=name.toLowerCase();
-    if(lower===ME.usernameLower){toast("You can't friend yourself.");return;}
+    if(lower===String(ME.username||'').trim().toLowerCase()){toast("You can't friend yourself.");return;}
     try{
         let uSnap=await mdb.ref('mp_usernames/'+lower).get();
         let targetUid=uSnap.exists()?uSnap.val():null;
@@ -8080,7 +8080,7 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         if(guestRanked){
             const opponentUid=myOpponentUid(m);
             const opponent=m.players&&opponentUid?m.players[opponentUid]:null;
-            const opponentElo=Math.max(0,Number(opponent&&opponent.elo)||previousGuestElo);
+            const opponentElo=Math.max(0,Number.isFinite(Number(opponent&&opponent.elo))?Number(opponent.elo):previousGuestElo);
             const expected=1/(1+Math.pow(10,(opponentElo-previousGuestElo)/400));
             const actual=isDraw?0.5:(won?1:0);
             guestEloDelta=Math.round(32*(actual-expected));
@@ -9986,7 +9986,7 @@ function initOfflineGuestIdentity(){
         ? window.ESIAccount.getGuestUsername()
         : (window.ESIGuestName||('Scholar'+String(1000+Math.floor(Math.random()*9000))));
     ME={uid:'offline-guest',username:guestName,isAnonymous:true,isOfflineGuest:true,
-        elo:1000,wins:0,losses:0,draws:0,totalMatches:0,bestStreak:0,xp:0,level:1,
+        elo:0,wins:0,losses:0,draws:0,totalMatches:0,bestStreak:0,xp:0,level:1,
         coins:0,avatarEmoji:'🎓',achievements:{},favoriteSubject:null};
     const nameModal=$('nameModal');
     if(nameModal)nameModal.classList.remove('active');
