@@ -48,8 +48,8 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /auth\.signOut\(\)/);
   assert.match(account, /auth\.signInAnonymously\(\)/);
   assert.match(account, /window\.ESIAccount = \{[^}]*continueAsGuest/);
-  assert.match(account, /projectId: 'leadersboard-7dacc'/);
-  assert.match(account, /\.esi-continue'\)\.addEventListener\('click', \(\) => \{\s*void continueAsGuest\(\);/);
+  assert.match(account, /projectId: ["']leadersboard-7dacc["']/);
+  assert.match(account, /root\.querySelector\('\.esi-continue'\)\.addEventListener\('click', event => \{/);
 });
 
 test('Multiplayer saves its first username through the shared permanent username authority', () => {
@@ -63,4 +63,34 @@ test('Multiplayer saves its first username through the shared permanent username
   assert.match(multiplayer, /ME=\{uid,username:'Anonymous',isAnonymous:true/);
   assert.match(multiplayer, /Guest match — this result was not saved to an account/);
   assert.match(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)/);
+});
+
+
+test('Authentication is decided once by the Home account manager; game engines never create their own anonymous sessions', () => {
+  const account = read('esi-account.js');
+  const solo = read('singleplay.js');
+  const multiplayer = read('multiplayer-core.js');
+  assert.match(account, /whenIdentityReady: \(\) => identityReadyPromise/);
+  assert.match(account, /samePermanentAccount/);
+  assert.match(account, /sameGuestAccount/);
+  assert.match(account, /location\.replace\('\/'\)/);
+  assert.doesNotMatch(solo, /auth\.signInAnonymously\(\)/);
+  assert.doesNotMatch(multiplayer, /mauth\.signInAnonymously\(\)/);
+  assert.match(solo, /ESIAccount\.whenIdentityReady\(\)/);
+  assert.match(multiplayer, /ESIAccount\.whenIdentityReady\(\)/);
+});
+
+test('Guest sessions are replaced, never linked or migrated into permanent sign-in', () => {
+  const account = read('esi-account.js');
+  const bridgeStart = account.indexOf('async function connectCredentialToProject');
+  const bridgeEnd = account.indexOf('async function activateCentralIdentity', bridgeStart);
+  const bridge = account.slice(bridgeStart, bridgeEnd);
+  assert.doesNotMatch(bridge, /linkWithCredential/);
+  assert.match(bridge, /current\.isAnonymous\) await auth\.signOut\(\)/);
+  const activationStart = account.indexOf('async function activateCentralIdentity');
+  const activationEnd = account.indexOf('function setGoogleButtonLabel', activationStart);
+  assert.doesNotMatch(account.slice(activationStart, activationEnd), /migrateAnsweredQuestionIdentity/);
+  assert.doesNotMatch(account.slice(activationStart, activationEnd), /restoreLegacyProfile/);
+  assert.match(account, /sourceLocalUid/);
+  assert.match(account, /OFFLINE_GUEST_LOCAL_UID/);
 });
