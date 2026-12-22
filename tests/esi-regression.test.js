@@ -46,9 +46,11 @@ test('theme selection is persisted and restored before page paint', () => {
   assert.match(app, /localStorage\.setItem\(ESI_THEME_KEY, value\)/);
   assert.match(html, /id="esi-theme-prepaint"/);
 });
-test('NGL replaces the suggestion entry points on all active pages', () => {
+test('Suggestion entry points use the existing WhatsApp contact instead of NGL', () => {
   const ngl = read('esi-ngl-redirect.js');
-  assert.match(ngl, /https:\/\/ngl\.link\/simon14919/);
+  assert.match(ngl, /const WA_NUMBER = '2348108391083'/);
+  assert.match(ngl, /https:\/\/wa\.me\//);
+  assert.doesNotMatch(ngl, /ngl\.link/i);
   for (const name of fs.readdirSync(process.cwd()).filter(x => x.toLowerCase().endsWith('.html') && !/\.backup[-.]/i.test(x))) {
     const html = read(name);
     if (/openSuggestionBtn|suggestionForm|suggestionModal/i.test(html)) assert.match(html, /esi-ngl-redirect\.js/);
