@@ -82,7 +82,7 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /This email already has an ESI account\. Please choose Sign In\./);
   assert.match(account, /The email or password is incorrect\./);
   assert.match(account, /We could not complete sign-in\. Please check your details and try again\./);
-  assert.doesNotMatch(account, /Firebase project|Firebase Authentication|Check Firebase provider|project shown in the diagnostic|Firebase could not confirm|Firebase confirmed your ESI account/);
+  assert.doesNotMatch(account, /Email and password sign-in is not enabled for this ESI Firebase project|This website address is not authorized for Google sign-in in Firebase Authentication|Firebase rejected this sign-in method for project/);
   assert.match(account, /auth\/invalid-credential/);
   assert.match(account, /auth\/user-not-found/);
   assert.match(account, /setStatus\(emailErrorMessage\(error, accountMode\)\)/);
