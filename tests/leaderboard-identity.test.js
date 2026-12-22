@@ -36,7 +36,7 @@ test('Single Player and Multiplayer use the same central permanent username', ()
   assert.match(account, /mp_users\/\' \+ user\.uid/);
   assert.match(account, /mp_usernames\/' \+ lower/);
   assert.match(account, /pageUsesCentralIdentity\(user\)/);
-  assert.match(multiplayer, /ME=\{uid,username:'----',isAnonymous:true/);
+  assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
   assert.match(multiplayer, /ME\.isAnonymous\|\|!MY_UID\|\|!mauth\.currentUser/);
   assert.match(multiplayer, /fromName:ME\.username/);
   assert.match(soloHtml, /maxlength="20"/);
@@ -62,7 +62,7 @@ test('Multiplayer saves its first username through the shared permanent username
   const fn = multiplayer.slice(start, end);
   assert.match(fn, /ESIAccount\.setPermanentUsername\(cleaned\)/);
   assert.doesNotMatch(fn, /mdb\.ref\('mp_usernames/);
-  assert.match(multiplayer, /ME=\{uid,username:'----',isAnonymous:true/);
+  assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
   assert.match(multiplayer, /Temporary guest result — history and performance clear when you refresh./);
   assert.match(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)/);
 });
@@ -95,4 +95,16 @@ test('Guest sessions are replaced, never linked or migrated into permanent sign-
   assert.doesNotMatch(account.slice(activationStart, activationEnd), /restoreLegacyProfile/);
   assert.match(account, /sourceLocalUid/);
   assert.match(account, /OFFLINE_GUEST_LOCAL_UID/);
+});
+
+test('Temporary Multiplayer guests use visit-scoped Scholar names and stay out of friends and leaderboards', () => {
+  const multiplayer = read('multiplayer-core.js');
+  assert.match(multiplayer, /getGuestUsername\(\)/);
+  assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
+  assert.match(multiplayer, /Guest names last for this visit only/);
+  assert.match(multiplayer, /add permanent friends/);
+  assert.match(multiplayer, /challenge friends/);
+  assert.match(multiplayer, /Anonymous sessions are temporary display identities and never enter rankings/);
+  assert.match(multiplayer, /legacy anonymous placeholder rows/);
+  assert.match(multiplayer, /if\(!ME\.isAnonymous\)mdb\.ref\('mp_users\/'\+MY_UID\+'\/quickMatchSearching'\)/);
 });
