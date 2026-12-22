@@ -3237,8 +3237,9 @@ async function initAfterAuth(uid){
     MY_UID=uid;
     const authUser=mauth.currentUser;
     if(authUser&&authUser.isAnonymous){
-        // Anonymous play uses a temporary in-memory identity only. It never
-        // loads or creates a permanent mp_users profile or username reservation.
+        // Anonymous play starts with a fresh visit-scoped identity. It never
+        // loads or creates a permanent profile or username reservation; the
+        // separate mp_users card below is explicitly temporary and reset per visit.
         // Use the account manager's visit-scoped Scholar name for every live
         // player surface. It rotates on refresh and is never a reserved username.
         const guestName=window.ESIAccount&&typeof window.ESIAccount.getGuestUsername==='function'
@@ -8074,8 +8075,9 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         const qArr=qids.map(qi=>({q:m.questions[qi].q,options:m.questions[qi].options,subject:m.questions[qi].subject}));
         const keyArr=qids.map(qi=>({answer:m.answerKey[qi].answer,explanation:m.answerKey[qi].explanation||''}));
         const won=!!iWon&&!isDraw;
-        // Temporary guests still receive a visit-only competitive rating. It is
-        // never written to mp_users or shown as a permanent tier/profile rating.
+        // Temporary guests receive a visit-only competitive rating. The small
+        // public profile card is tagged isTemporary and reset at the next visit;
+        // no match history or leaderboard entry is written for anonymous players.
         const guestRanked=!!(m.settings&&m.settings.mode!=='free'&&!m.teamMode);
         const previousGuestElo=Math.max(0,Number.isFinite(Number(ME.elo))?Number(ME.elo):0);
         let guestEloDelta=0;
