@@ -117,3 +117,20 @@ test('site motion layer adds reduced-motion-safe arena transitions without bell 
   const addedLayer = motion.slice(motion.indexOf('/* ESI peak-motion refinement'));
   assert.doesNotMatch(addedLayer, /#esi-notification-bell-v3|\.notification-item|\.notif-panel/i);
 });
+
+
+test('Single Player saves generated questions only after the final publication audit', () => {
+  const sp = read('singleplay.js');
+  const saveStart = sp.indexOf('function qbSaveVerifiedQuestions(');
+  const saveEnd = sp.indexOf('// ===== CORE HELPERS', saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart);
+  assert.doesNotMatch(sp.slice(saveStart, saveEnd), /validateBatch/);
+
+  const genStart = sp.indexOf('async function gen(');
+  const genEnd = sp.indexOf('// ===== QUIZ START =====', genStart);
+  assert.ok(genStart >= 0 && genEnd > genStart);
+  const flow = sp.slice(genStart, genEnd);
+  assert.match(flow, /publicationAudit=await withSoloTimeout\(ESIQuestionGate\.validateBatch\(Q,/);
+  assert.match(flow, /verifiedGeneratedBySubject/);
+  assert.doesNotMatch(flow, /qbSaveQuestions\(/);
+});
