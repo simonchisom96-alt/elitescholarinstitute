@@ -85,8 +85,8 @@ test('Guest sessions are replaced, never linked or migrated into permanent sign-
   const bridgeStart = account.indexOf('async function connectCredentialToProject');
   const bridgeEnd = account.indexOf('async function activateCentralIdentity', bridgeStart);
   const bridge = account.slice(bridgeStart, bridgeEnd);
-  assert.doesNotMatch(bridge, /linkWithCredential/);
-  assert.match(bridge, /current\.isAnonymous\) await auth\.signOut\(\)/);
+  assert.match(bridge, /current && current\.isAnonymous\) \{\s*await auth\.signOut\(\)/);
+  assert.match(bridge, /current && !current\.isAnonymous[\s\S]*?current\.linkWithCredential\(credential\)/);
   const activationStart = account.indexOf('async function activateCentralIdentity');
   const activationEnd = account.indexOf('function setGoogleButtonLabel', activationStart);
   assert.doesNotMatch(account.slice(activationStart, activationEnd), /migrateAnsweredQuestionIdentity/);
