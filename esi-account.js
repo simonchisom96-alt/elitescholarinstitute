@@ -386,21 +386,25 @@
     root.querySelector('#esiConfirmPassword').required = accountMode === 'register';
   }
 
-  function emailErrorMessage(error) {
+  function emailErrorMessage(error, mode = accountMode) {
     const code = error && error.code || '';
+    const registering = mode === 'register';
     const messages = {
-      'auth/email-already-in-use':'An account already exists with this email. Choose Sign In.',
+      'auth/email-already-in-use':'This email already has an ESI account. Please choose Sign In.',
       'auth/invalid-email':'Enter a valid email address.',
-      'auth/weak-password':'Choose a stronger password with at least 6 characters.',
+      'auth/weak-password':'Choose a password with at least 6 characters.',
       'auth/wrong-password':'The email or password is incorrect.',
       'auth/invalid-credential':'The email or password is incorrect.',
-      'auth/user-not-found':'The email or password is incorrect.',
-      'auth/user-disabled':'This account has been disabled. Contact ESI support.',
+      'auth/user-not-found':registering
+        ? 'We could not find an account to connect. Please check the email or choose Create Account.'
+        : 'This email does not have an ESI account. Please choose Create Account.',
+      'auth/user-disabled':'This account is unavailable. Please contact ESI support.',
       'auth/too-many-requests':'Too many attempts. Please wait a while and try again.',
       'auth/network-request-failed':'Network error. Check your internet connection and try again.',
-      'auth/operation-not-allowed':'Account sign-in is temporarily unavailable. Please try again later.'
+      'auth/operation-not-allowed':'Email and password sign-in is not enabled for this ESI Firebase project. Please contact ESI support.',
+      'auth/invalid-api-key':'ESI sign-in configuration needs attention. Please contact ESI support.'
     };
-    return messages[code] || (error && error.message) || "We couldn't complete that request. Please try again.";
+    return messages[code] || "We couldn't complete that request. Please check your details and try again.";
   }
 
   async function offerGooglePasswordManagerSave(email, password) {
@@ -547,10 +551,7 @@
         projectId,
         authDomain: centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.authDomain
       });
-      const detail = code === 'auth/operation-not-allowed'
-        ? 'Email and password sign-in is currently unavailable. Please use Continue with Google.'
-        : emailErrorMessage(error);
-      setStatus(detail);
+      setStatus(emailErrorMessage(error, accountMode));
     } finally {
       accountTransitionBusy = false;
       submit.disabled = false;
