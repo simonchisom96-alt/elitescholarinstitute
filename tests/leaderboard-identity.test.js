@@ -14,15 +14,18 @@ test('Single Player withholds results until a signed-in user has a permanent use
   assert.match(solo, /if\(pendingSoloResultReveal\)[\s\S]*?\$\('res'\)\.style\.display='block'/);
 });
 
-test('Anonymous Single Player keeps History and Performance for the current visit without leaderboard writes', () => {
+test('Firebase anonymous Single Player history persists by UID while offline-only guests remain temporary', () => {
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
-  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);\s*const historyAvailable=signedInSoloAttempt\|\|isSoloTemporaryGuest\(\);/);
+  assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
+  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);\s*const historyAvailable=signedInSoloAttempt\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);/);
   assert.match(solo, /if\(historyAvailable\)[\s\S]*?persistSinglePlayerHistory/);
-  assert.match(solo, /if\(!signedInSoloAttempt\)\{\s*lastSoloLeaderboardPayload=null;\s*pendingSoloLeaderboardResult=null;/);
-  assert.match(solo, /function canUseSoloHistory\(\)\{return isSoloSignedIn\(\)\|\|isSoloTemporaryGuest\(\);\}/);
-  assert.match(account, /user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'/);
-  assert.match(account, /Guest history and performance live only in this browser visit/);
+  assert.match(solo, /function canUseSoloHistory\(\)\{return isSoloSignedIn\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
+  assert.match(account, /if \(centralUser && !offlineGuest\) \{\s*await syncSinglePlayerData\(centralAuth\)/);
+  assert.match(account, /const root = centralAuth\.app\.database\(\)\.ref\('esi_account_data\/' \+ user\.uid \+ '\/singlePlayer'\)/);
+  assert.match(account, /if \(localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\) \{[\s\S]*?return true;\s*\}\s*if \(!user \|\| !centralAuth\) return false;/);
+  assert.match(account, /const refreshGuestVisit = offlineGuestMode && guestVisitActive && isPageReload\(\)/);
+  assert.doesNotMatch(account, /if \(user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\)/);
 });
 
 test('Single Player and Multiplayer use the same central permanent username', () => {
