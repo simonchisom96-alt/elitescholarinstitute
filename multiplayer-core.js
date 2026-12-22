@@ -3244,7 +3244,7 @@ async function initAfterAuth(uid){
     if(authUser&&authUser.isAnonymous){
         // Anonymous play uses a temporary in-memory identity only. It never
         // loads or creates a permanent mp_users profile or username reservation.
-        ME={uid,username:'Anonymous',isAnonymous:true,elo:1000,wins:0,losses:0,draws:0,
+        ME={uid,username:'----',isAnonymous:true,elo:1000,wins:0,losses:0,draws:0,
             totalMatches:0,bestStreak:0,xp:0,level:1,coins:0,avatarEmoji:'🎓',
             achievements:{},favoriteSubject:null};
         const nameModal=$('nameModal');
@@ -8025,11 +8025,40 @@ function roundRectPath(ctx,x,y,w,h,r){
 }
 
 async function applyMyResultToProfile(matchId, m, iWon, isDraw){
-    // Guest/anonymous matches still display the complete result screen, but they
-    // must not create profile stats, ELO changes, leaderboard rows, or match history.
+    // Guest progress is temporary for this page visit only. Keep match history
+    // and performance in memory so the guest can review/redo it until refresh,
+    // without writing any account, leaderboard, or match-history data to Firebase.
     if(!mauth.currentUser || mauth.currentUser.isAnonymous){
+        if(!ME) return;
+        const qids=Object.keys(m.answerKey||{});
+        let myCorrect=0,myTotal=0,myAnswers=[];
+        qids.forEach(qi=>{
+            const answer=m.answers&&m.answers[qi]&&m.answers[qi][MY_UID];
+            myAnswers[qi]=answer?answer.selected:-1;
+            if(answer){myTotal++;if(answer.selected===m.answerKey[qi].answer)myCorrect++;}
+        });
+        const qArr=qids.map(qi=>({q:m.questions[qi].q,options:m.questions[qi].options,subject:m.questions[qi].subject}));
+        const keyArr=qids.map(qi=>({answer:m.answerKey[qi].answer,explanation:m.answerKey[qi].explanation||''}));
+        const won=!!iWon&&!isDraw;
+        const historyItem={
+            id:'guest-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),
+            matchId,opponentUid:myOpponentUid(m),result:isDraw?'draw':(won?'win':'loss'),
+            score:m.scores[MY_UID]||0,subjects:m.settings.subjects,topics:m.settings.topics||{},
+            mode:m.settings.mode,teamMode:!!m.teamMode,contribPct:0,correct:myCorrect,total:myTotal,
+            questions:qArr,answerKey:keyArr,myAnswers,ts:Date.now()
+        };
+        if(!Array.isArray(mpHistoryCache))mpHistoryCache=[];
+        mpHistoryCache.push(historyItem);
+        ME.totalMatches=(ME.totalMatches||0)+1;
+        ME.wins=(ME.wins||0)+(won?1:0);
+        ME.losses=(ME.losses||0)+((!won&&!isDraw)?1:0);
+        ME.draws=(ME.draws||0)+(isDraw?1:0);
+        ME.bestStreak=Math.max(ME.bestStreak||0,m.streaks&&m.streaks[MY_UID]||0);
+        renderHubProfileHeader();
+        renderProfileScreen();
+        renderMPHistory();
         const resultNote=$('resultsEloDelta');
-        if(resultNote)resultNote.textContent='Guest match — this result was not saved to an account.';
+        if(resultNote)resultNote.textContent='Temporary guest result — history and performance clear when you refresh.';
         return;
     }
     let ranked = m.settings.mode!=='free' && !m.teamMode;
@@ -8356,7 +8385,7 @@ async function requestBotRematch(){
 let mpHistoryCache=null;
 async function openHistoryScreen(){
     if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
-        mpHistoryCache=[];
+        if(!Array.isArray(mpHistoryCache))mpHistoryCache=[];
         renderMPHistory();
         return;
     }
@@ -8463,7 +8492,13 @@ function replayMPQuizSolo(id){
 }
 async function deleteOneMPHistory(id){
     if(!MY_UID||!id){toast('Your Multiplayer account is not ready.');return;}
-    if(!confirm('Permanently remove this match from your history?'))return;
+    if(!confirm('Remove this match from your temporary history?'))return;
+    if(ME&&ME.isAnonymous){
+        mpHistoryCache=(mpHistoryCache||[]).filter(h=>h.id!==id);
+        renderMPHistory();
+        toast('Temporary match removed.');
+        return;
+    }
     try{
         await mdb.ref('mp_match_history/'+MY_UID+'/'+id).remove();
         mpHistoryCache=(mpHistoryCache||[]).filter(h=>h.id!==id);
@@ -8475,8 +8510,18 @@ async function deleteOneMPHistory(id){
     }
 }
 async function clearAllMPHistory(){
-    if(!confirm('Permanently clear ALL your Multiplayer history, performance and flagged questions? This cannot be undone.'))return;
+    if(!confirm(ME&&ME.isAnonymous?'Clear all temporary Multiplayer history and performance for this visit?':'Permanently clear ALL your Multiplayer history, performance and flagged questions? This cannot be undone.'))return;
     if(!MY_UID){toast('Your Multiplayer account is not ready. Sign in and retry.');return;}
+    if(ME&&ME.isAnonymous){
+        mpHistoryCache=[];
+        renderMPHistory();
+        ['spak','speed','free'].forEach(mode=>{
+            const canvas=$('g_mp_'+mode);
+            if(canvas){const ctx=canvas.getContext('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);}
+        });
+        toast('Temporary Multiplayer history cleared.');
+        return;
+    }
     try{
         // Await the authoritative Firebase removals before changing the visible cache.
         await Promise.all([
