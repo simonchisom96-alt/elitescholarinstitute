@@ -51,6 +51,7 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   const account = read('esi-account.js');
   const home = read('index.html');
   assert.match(account, /async function signOut\(\)/);
+  assert.match(account, /const centralAuth = getCentralAuth\(\);\s*const soloAuth = getSoloAuth\(\);\s*const accountAuths/);
   assert.match(account, /window\.ESIAccount = \{[^}]*signOut/);
   assert.match(account, /sessionStorage\.getItem\(GUEST_VISIT_SESSION_KEY\) === '1' && !isPageReload\(\)/);
   assert.match(home, /class="esi-signout-menu-link"/);
