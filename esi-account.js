@@ -871,7 +871,7 @@
       const originalRemoveItem = Storage.prototype.removeItem;
       Storage.prototype.setItem = function (key, value) {
         const result = originalSetItem.call(this, key, value);
-        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser && !centralAuth.currentUser.isAnonymous) {
+        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser && localStorage.getItem(OFFLINE_GUEST_MODE_KEY) !== '1') {
           const activeUid = centralAuth.currentUser.uid;
           // Keep the offline account snapshot in lockstep with edits, so a deleted
           // quiz cannot return when the user switches accounts and comes back.
@@ -890,7 +890,7 @@
       };
       Storage.prototype.removeItem = function (key) {
         const result = originalRemoveItem.call(this, key);
-        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser && !centralAuth.currentUser.isAnonymous) {
+        if (this === window.localStorage && allowed(String(key)) && centralAuth.currentUser && localStorage.getItem(OFFLINE_GUEST_MODE_KEY) !== '1') {
           const activeUid = centralAuth.currentUser.uid;
           // A removal is a tombstone in the local snapshot too; never merge the
           // deleted value back from an older device snapshot.
@@ -1837,12 +1837,8 @@
         .filter(app => app.options && projectIds.has(app.options.projectId))
         .map(app => app.auth());
       for (const auth of [...new Set([...allAuths, centralAuth, soloAuth].filter(Boolean))]) {
-        if (auth.currentUser && auth.currentUser.isAnonymous) {
-          clearGuestLocalData(auth.currentUser.uid);
-          await auth.signOut();
-        } else if (auth.currentUser && !auth.currentUser.isAnonymous) {
-          await auth.signOut();
-        }
+        // Reuse an existing anonymous UID so its saved Single Player history survives.
+        if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
       }
       if (!navigator.onLine) {
         switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID);
@@ -1852,7 +1848,7 @@
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.');
+        setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved to this identity on this device.');
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
@@ -1862,7 +1858,7 @@
       dismissedThisPage = true;
       if (root) root.hidden = true;
       lockPageScroll(false);
-      setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.')
+      setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved to this identity on this device.')
       finishIdentityReady({ ready: true, anonymous: true });
       return true;
     } catch (error) {
@@ -1877,7 +1873,7 @@
         dismissedThisPage = true;
         if (root) root.hidden = true;
         lockPageScroll(false);
-        setStatus('You are continuing as ' + guestDisplayName() + '. This temporary visit is not saved to an account.');
+        setStatus('You are continuing with an anonymous ESI identity. Single Player history is saved to this identity on this device.');
         finishIdentityReady({ ready: true, offline: true, anonymous: true });
         return true;
       }
@@ -1950,10 +1946,11 @@
       let centralUser = await waitForAuthReady(centralAuth);
       let soloUser = await waitForAuthReady(soloAuth);
       const guestVisitActive = sessionStorage.getItem(GUEST_VISIT_SESSION_KEY) === '1';
-      const hasGuestAuth = !!((centralUser && centralUser.isAnonymous) || (soloUser && soloUser.isAnonymous) ||
-        localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1');
-      const refreshGuestVisit = guestVisitActive && isPageReload();
-      const abandonedGuestVisit = hasGuestAuth && !guestVisitActive;
+      // Online Firebase anonymous identities survive refreshes; only offline-only
+      // guest data is deliberately reset when its visit ends.
+      const offlineGuestMode = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
+      const refreshGuestVisit = offlineGuestMode && guestVisitActive && isPageReload();
+      const abandonedGuestVisit = offlineGuestMode && !guestVisitActive;
       if (refreshGuestVisit || abandonedGuestVisit) {
         const previousGuestLocalUid = localStorage.getItem(LOCAL_ACCOUNT_UID_KEY);
         clearGuestLocalData(centralUser && centralUser.isAnonymous ? centralUser.uid : null,
@@ -2017,7 +2014,7 @@
           if (entryRoot) entryRoot.hidden = true;
         }
         lockPageScroll(false);
-        if (centralUser && !centralUser.isAnonymous) {
+        if (centralUser && !offlineGuest) {
           await syncSinglePlayerData(centralAuth).catch(error => {
             console.warn('[ESI Account] account data restore deferred:', error);
             window.ESIAccount.syncWarning = true;
@@ -2095,7 +2092,7 @@
     const centralAuth = getCentralAuth();
     if (!centralAuth) return false;
     const user = await waitForAuthReady(centralAuth);
-    if (!user || user.isAnonymous) return false;
+    if (!user || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') return false;
     return syncSinglePlayerData(centralAuth);
   }
 
@@ -2179,7 +2176,7 @@
     const storageUid = getQuestionStorageUid(user);
     const localIds = readLocalAnsweredIds(storageUid);
     const ids = new Set(localIds);
-    if (!user || user.isAnonymous) return [...ids];
+    if (!user || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') return [...ids];
     try {
       const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
       const snap = await ref.get();
@@ -2222,7 +2219,7 @@
     const local = new Set(readLocalAnsweredIds(storageUid));
     ids.forEach(id => local.add(id));
     try { localStorage.setItem(scopedKey, JSON.stringify([...local])); } catch (_) {}
-    if (!auth || !user || user.isAnonymous) return true; // temporary guest history exists only until this visit ends
+    if (!auth || !user || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') return true; // offline temporary guest history remains visit-only
     try {
       const ref = auth.app.database().ref('esi_account_data/' + user.uid + '/' + ANSWERED_QUESTION_CLOUD_PATH);
       const transaction = await ref.transaction(current => {
@@ -2257,13 +2254,15 @@
     if (performanceStore && typeof performanceStore === 'object' && !Array.isArray(performanceStore)) {
       updates.elite_store_v55 = JSON.stringify(performanceStore);
     }
-    // Guest history and performance live only in this browser visit. Never write
-    // anonymous progress to Firebase or to a persistent guest snapshot.
-    if (user && user.isAnonymous || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+    // Firebase anonymous identities persist on this installation, just like
+    // Google identities. Only the explicitly offline guest is visit-scoped.
+    if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
       Object.entries(updates).forEach(([key,value]) => localStorage.setItem(key, value));
       return true;
     }
     if (!user || !centralAuth) return false;
+    // Save locally first so an interrupted network write can be reconciled on refresh.
+    Object.entries(updates).forEach(([key,value]) => localStorage.setItem(key, value));
     const root = centralAuth.app.database().ref('esi_account_data/' + user.uid + '/singlePlayer');
     // Await both the detailed record list and its matching performance summary.
     await Promise.all(Object.entries(updates).map(([key,value])=>root.child(key).set(value)));
@@ -2289,7 +2288,7 @@
       'elite_qs_history_v55_speed',
       'elite_qs_history_v55_free'
     ];
-    if (user && user.isAnonymous || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+    if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
       historyKeys.forEach(key => localStorage.removeItem(key));
       window.dispatchEvent(new CustomEvent('esi:singleplayer-history-cleared', { detail: { uid: user && user.uid || OFFLINE_GUEST_LOCAL_UID } }));
       return true;
