@@ -8069,6 +8069,20 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         const qArr=qids.map(qi=>({q:m.questions[qi].q,options:m.questions[qi].options,subject:m.questions[qi].subject}));
         const keyArr=qids.map(qi=>({answer:m.answerKey[qi].answer,explanation:m.answerKey[qi].explanation||''}));
         const won=!!iWon&&!isDraw;
+        // Temporary guests still receive a visit-only competitive rating. It is
+        // never written to mp_users or shown as a permanent tier/profile rating.
+        const guestRanked=!!(m.settings&&m.settings.mode!=='free'&&!m.teamMode);
+        const previousGuestElo=Math.max(0,Number(ME.elo)||1000);
+        let guestEloDelta=0;
+        if(guestRanked){
+            const opponentUid=myOpponentUid(m);
+            const opponent=m.players&&opponentUid?m.players[opponentUid]:null;
+            const opponentElo=Math.max(0,Number(opponent&&opponent.elo)||previousGuestElo);
+            const expected=1/(1+Math.pow(10,(opponentElo-previousGuestElo)/400));
+            const actual=isDraw?0.5:(won?1:0);
+            guestEloDelta=Math.round(32*(actual-expected));
+            ME.elo=Math.max(0,previousGuestElo+guestEloDelta);
+        }
         const historyItem={
             id:'guest-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),
             matchId,opponentUid:myOpponentUid(m),result:isDraw?'draw':(won?'win':'loss'),
@@ -8092,7 +8106,12 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         renderProfileScreen();
         renderMPHistory();
         const resultNote=$('resultsEloDelta');
-        if(resultNote)resultNote.textContent='Temporary guest result — history and performance clear when you refresh.';
+        if(resultNote){
+            const eloNote=guestRanked
+                ? `Temporary ELO ${guestEloDelta>=0?'+':''}${guestEloDelta} • ${ME.elo} (resets on refresh)`
+                : 'No ELO change for this practice/team match';
+            resultNote.textContent=eloNote+` • +${30+(won?50:isDraw?20:10)+myCorrect*3} XP • +${won?7:isDraw?3:2} coins • Guest progress resets on refresh.`;
+        }
         return;
     }
     let ranked = m.settings.mode!=='free' && !m.teamMode;
