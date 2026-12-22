@@ -3886,6 +3886,7 @@ async function restoreLeaderboardIdentity(user){
             sharedName=await window.ESIAccount.getPermanentUsername();
         }
     }catch(error){console.warn('[Leaderboard] shared username lookup deferred:',error&&error.message);}
+    attachSharedUsernameWatch(user);
     if(sharedName){
         if(!await reserveNameForThisUid(sharedName))return false;
         if(current&&current.uid===user.uid&&current.name.toLowerCase()!==sharedName.toLowerCase()){
@@ -3955,17 +3956,46 @@ async function restoreLeaderboardIdentity(user){
     }
 }
 
-// Keep this tab's local identity aligned when Multiplayer changes the
-// authoritative username in another tab. Single Player records remain here.
+// Keep Single Player linked to Multiplayer's master username across tabs
+// and devices. The Solo database still owns its own UID reservation and scores.
 async function refreshSharedSoloUsername(){
     const user=auth.currentUser;
     if(!user||user.isAnonymous)return;
     try{ await restoreLeaderboardIdentity(user); }
     catch(error){ console.warn('[Leaderboard] shared username refresh deferred:',error&&error.message); }
 }
+let sharedUsernameWatchKey='';
+let sharedUsernameWatchRef=null;
+let sharedUsernameWatchHandler=null;
+function attachSharedUsernameWatch(soloUser){
+    try{
+        const centralApp=firebase.apps.find(app=>app.name==='esiCentralAccount');
+        const centralAuth=centralApp&&centralApp.auth();
+        const centralUser=centralAuth&&centralAuth.currentUser;
+        if(!centralUser||centralUser.isAnonymous||!soloUser||soloUser.isAnonymous||
+           !centralUser.email||String(centralUser.email).trim().toLowerCase()!==String(soloUser.email||'').trim().toLowerCase())return;
+        if(sharedUsernameWatchKey===centralUser.uid)return;
+        if(sharedUsernameWatchRef&&sharedUsernameWatchHandler){
+            sharedUsernameWatchRef.off('value',sharedUsernameWatchHandler);
+        }
+        sharedUsernameWatchKey=centralUser.uid;
+        sharedUsernameWatchRef=centralApp.database().ref('mp_users/'+centralUser.uid+'/username');
+        sharedUsernameWatchHandler=snapshot=>{
+            const latest=String(snapshot.val()||'').trim();
+            const cached=getLBUser();
+            if(latest&&(!cached||String(cached.name||'').toLowerCase()!==latest.toLowerCase())){
+                refreshSharedSoloUsername();
+            }
+        };
+        sharedUsernameWatchRef.on('value',sharedUsernameWatchHandler,error=>
+            console.warn('[Leaderboard] master username listener failed:',error&&error.message)
+        );
+    }catch(error){console.warn('[Leaderboard] could not attach master username listener:',error&&error.message);}
+}
 window.addEventListener('storage',event=>{
     if(event.key==='esi_shared_username_v1'&&event.newValue)refreshSharedSoloUsername();
 });
+window.addEventListener('esi:permanent-username-changed',()=>refreshSharedSoloUsername());
 async function ensureSoloLeaderboardIdentity(payload){
     if(!auth.currentUser||auth.currentUser.isAnonymous)return false;
     if(soloLeaderboardTask)return soloLeaderboardTask;
@@ -3998,7 +4028,11 @@ async function confirmLBName(){
     const err=$('nameErr');
     const cleaned=raw.replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
     $('lbName').value=cleaned;
-    if(!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)){err.style.display='block';err.textContent='Use 3–20 letters, numbers or underscores.';return;}
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)){
+        err.style.display='block';
+        err.textContent='Use 3–20 letters, numbers or underscores.';
+        return;
+    }
     if(!auth.currentUser||auth.currentUser.isAnonymous){
         err.style.display='block';
         err.textContent='Sign in with your ESI Google account first to create a permanent leaderboard username.';
@@ -4006,28 +4040,26 @@ async function confirmLBName(){
         return;
     }
     myUid=auth.currentUser.uid;
-    err.style.display='block';err.textContent='Checking username availability…';
-    const normalized=cleaned.toLowerCase();
-    const nameRef=db.ref(LB_NAMES+'/'+normalized);
-    let reserved=false;
+    err.style.display='block';
+    err.textContent='Checking your shared ESI username…';
     try{
-        const reservation=await nameRef.transaction(current=>{
-            if(current&&current.uid!==myUid)return;
-            return {uid:myUid,name:cleaned};
-        },undefined,false);
-        if(!reservation.committed){err.textContent='That username is already taken. Choose another.';return;}
-        reserved=true;
         if(!window.ESIAccount||typeof window.ESIAccount.setPermanentUsername!=='function'){
             throw new Error('ESI account username service is still loading. Please try again.');
         }
+        // Multiplayer Firebase is the master. Its account service reserves the
+        // name there first, then mirrors the same unique name into this database.
         await window.ESIAccount.setPermanentUsername(cleaned);
+        const sharedName=await window.ESIAccount.getPermanentUsername();
+        if(!sharedName||sharedName.toLowerCase()!==cleaned.toLowerCase()){
+            throw new Error('The shared Multiplayer username could not be confirmed. Please refresh and try again.');
+        }
+        localStorage.setItem(LB_USER,JSON.stringify({name:sharedName,uid:myUid}));
     }catch(error){
-        if(reserved)await nameRef.transaction(current=>current&&current.uid===myUid?null:undefined,undefined,false).catch(()=>{});
         err.textContent=error&&error.message?error.message:'Could not save your permanent username. Check your connection and try again.';
         return;
     }
-    localStorage.setItem(LB_USER,JSON.stringify({name:cleaned,uid:myUid}));
-    $('nameModal').classList.remove('active');err.style.display='none';
+    $('nameModal').classList.remove('active');
+    err.style.display='none';
     toast('Your permanent ESI username is now '+cleaned+'.');
     const pending=pendingSoloLeaderboardResult;
     pendingSoloLeaderboardResult=null;
