@@ -40,6 +40,8 @@ test('Single Player and Multiplayer use the same central permanent username', ()
   assert.match(account, /mp_usernames\/' \+ lower/);
   assert.match(account, /pageUsesCentralIdentity\(user\)/);
   assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
+  assert.match(multiplayer, /getPermanentUsername\(\)/);
+  assert.match(multiplayer, /Reuse a Single Player permanent username/);
   assert.match(multiplayer, /ME\.isAnonymous\|\|!MY_UID\|\|!mauth\.currentUser/);
   assert.match(multiplayer, /fromName:ME\.username/);
   assert.match(soloHtml, /maxlength="20"/);
