@@ -104,7 +104,7 @@
     "esi-calm-motion.css": "cc8e4a684778a98c605876ff1982f4cd3ad25dd2"
   },
   "fileHashes": {
-    "index.html": "026927b1c4c5c2c5d4247d105c0605c8efa5399b",
+    "index.html": "c80d5a2d6f11d0a7c1fb01f6e7af612d16bc3053",
     "logo.jpg": "e86832c71320cdd975b97900615f90be0bf88d9f",
     "advert.png": "bfb5b98eaf5d49217b76d621efbe7de3faf6033f",
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
@@ -192,7 +192,7 @@
     "multiplayer-core.js": "9bea974de2b3c3ece35bf4cba5461206d5d52d28",
     "singleplay.js": "c9fff40f577333ea9ca8d0edb93a9daad12c816b",
     "esi-question-validator.js": "5c89482629e6796c235ee8f70bb581b39c132d16",
-    "esi-account.js": "512587966f24bb1b36f4035edeca8ed6d5e50516",
+    "esi-account.js": "08ea2c16b1e889889588d2a29a8b20c0f5bfe1ab",
     "sw.js": "7eb9f7b8b38c1043e0877ef4d3255917b4f0d36b",
     "onesignal.js": "ab55ebc1445a292c20fbde0a5c0d615c041c1b26",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da",
