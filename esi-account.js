@@ -436,7 +436,7 @@
     const submit = root.querySelector('.esi-email-submit');
     const existingAuth = getCentralAuth();
     const pendingUser = existingAuth && existingAuth.currentUser;
-    if (pendingUser && !pendingUser.isAnonymous && !pendingUser.emailVerified &&
+    if (accountMode === 'register' && pendingUser && !pendingUser.isAnonymous && !pendingUser.emailVerified &&
         pendingUser.email && pendingUser.email.toLowerCase() === email && password.length >= 6) {
       try {
         await pendingUser.sendEmailVerification();
