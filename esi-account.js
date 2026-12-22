@@ -1514,7 +1514,7 @@
     } else if (user && user.isAnonymous) {
       root.hidden = false;
       lockPageScroll(true);
-      setStatus('Your progress is currently on a temporary account. Create an ESI account or sign in to secure it.');
+      setStatus('You are continuing as ' + guestDisplayName() + '. This visit is temporary and will not be saved to an account.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else {
@@ -1823,7 +1823,7 @@
   async function continueAsGuest() {
     const root = document.getElementById('esiGoogleAccount');
     const button = root && root.querySelector('.esi-continue');
-    if (button) { button.disabled = true; button.textContent = 'Starting anonymous session…'; }
+    if (button) { button.disabled = true; button.textContent = 'Starting temporary visit…'; }
     accountTransitionBusy = true;
     try {
       await ensureFirebaseSDK();
@@ -1863,7 +1863,7 @@
       finishIdentityReady({ ready: true, anonymous: true });
       return true;
     } catch (error) {
-      console.error('[ESI Account] anonymous continuation failed:', error);
+      console.error('[ESI Account] temporary visit setup failed:', error);
       const message = String(error && (error.code || error.message) || '').toLowerCase();
       const networkFailure = !navigator.onLine ||
         /network-request-failed|network error|offline|timeout|unavailable|failed to fetch|internet/.test(message);
@@ -1880,7 +1880,7 @@
       }
       if (root) root.hidden = false;
       lockPageScroll(true);
-      setStatus((error && error.message) || 'Could not start anonymous mode. Please check your connection and try again.');
+      setStatus((error && error.message) || 'Could not start your temporary visit. Please check your connection and try again.');
       return false;
     } finally {
       accountTransitionBusy = false;
