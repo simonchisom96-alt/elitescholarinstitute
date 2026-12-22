@@ -3244,7 +3244,12 @@ async function initAfterAuth(uid){
     if(authUser&&authUser.isAnonymous){
         // Anonymous play uses a temporary in-memory identity only. It never
         // loads or creates a permanent mp_users profile or username reservation.
-        ME={uid,username:'----',isAnonymous:true,elo:1000,wins:0,losses:0,draws:0,
+        // Use the account manager's visit-scoped Scholar name for every live
+        // player surface. It rotates on refresh and is never a reserved username.
+        const guestName=window.ESIAccount&&typeof window.ESIAccount.getGuestUsername==='function'
+            ? window.ESIAccount.getGuestUsername()
+            : (window.ESIGuestName||('Scholar'+String(1000+Math.floor(Math.random()*9000))));
+        ME={uid,username:guestName,isAnonymous:true,elo:1000,wins:0,losses:0,draws:0,
             totalMatches:0,bestStreak:0,xp:0,level:1,coins:0,avatarEmoji:'🎓',
             achievements:{},favoriteSubject:null};
         const nameModal=$('nameModal');
@@ -3457,7 +3462,14 @@ function onProfileReady(){
     startTournamentLifecycleMonitor();
     renderHubProfileHeader();
     renderProfileScreen();
-    attachFriendsListener();
+    if(ME&&ME.isAnonymous){
+        // Guests have no permanent friend graph or inbox.
+        friendsCache={};friendReqIncoming={};friendReqSent={};
+        const wrap=$('friendsListWrap');
+        if(wrap)wrap.innerHTML='<div class="empty-hint">Sign in to use permanent Friends. Guest names last for this visit only.</div>';
+    }else{
+        attachFriendsListener();
+    }
     attachNotificationsListener();
     attachIncomingChallengeListener();
     attachOutgoingChallengeListener();
@@ -3983,6 +3995,9 @@ function updateFriendsOnlineHint(){
 function setFriendTab(tab){friendTab=tab;document.querySelectorAll('[data-ftab]').forEach(el=>el.classList.toggle('active',el.dataset.ftab===tab));renderFriendsList();}
 
 async function sendFriendRequest(){
+    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
+        toast('Sign in to an ESI account to add permanent friends.');return;
+    }
     let name=$('addFriendInput').value.trim();
     if(!name){toast('Enter a username first.');return;}
     let lower=name.toLowerCase();
@@ -4005,6 +4020,9 @@ async function sendFriendRequest(){
     }catch(e){toast('Could not send request right now.');console.warn(e);}
 }
 async function acceptFriendRequest(fromUid, fromUsername){
+    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
+        toast('Sign in to manage permanent friend requests.');return;
+    }
     let updates={};
     updates['mp_friends/'+MY_UID+'/'+fromUid]=true;
     updates['mp_friends/'+fromUid+'/'+MY_UID]=true;
@@ -4361,6 +4379,9 @@ function attachOutgoingChallengeListener(){
     query.on('child_changed',handleOutgoingChallengeSnapshot);
 }
 async function sendChallenge(){
+    if(!ME||ME.isAnonymous||!mauth.currentUser||mauth.currentUser.isAnonymous){
+        toast('Sign in to challenge friends.');return;
+    }
     if(!challengeTargetUid){toast('Pick a friend to challenge first.');return;}
     let settings={
         subjects:[...selSubjects.ch], topics:packTopicsForKey('ch'), difficulty:$('chDiff').value, subMode:'standard',
@@ -6117,7 +6138,7 @@ async function runQuickMatchSearch(){
             await myTicketRef.transaction(cur=>cur && cur.searchId===searchId ? null : undefined);
             return;
         }
-        mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(true).catch(()=>{});
+        if(!ME.isAnonymous)mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(true).catch(()=>{});
     }catch(error){
         qmSearching=false;cleanupQuickMatchListeners();
         console.warn('[QuickMatch] ticket creation failed',error);
@@ -6253,7 +6274,7 @@ async function runQuickMatchSearch(){
                 }
                 await myTicketRef.transaction(cur=>cur && cur.searchId===searchId ? null : undefined);
                 targetTicketRef.child('answeredQuestionIds').remove().catch(()=>{});
-                mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
+                if(!ME.isAnonymous)mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false).catch(()=>{});
                 closeModal('qmModal');enterLobby(roomId);
             }catch(error){
                 await mdb.ref('mp_rooms/'+roomId).remove().catch(()=>{});
@@ -6289,7 +6310,7 @@ async function cancelQuickMatchSearch(silent=false){
                     return cur;
                 });
             }
-            if(qmStartSequence===cancelSequence)
+            if(qmStartSequence===cancelSequence && ME && !ME.isAnonymous)
                 await mdb.ref('mp_users/'+MY_UID+'/quickMatchSearching').set(false);
         }catch(error){
             console.warn('[QuickMatch] cancel failed',error);
@@ -8575,6 +8596,8 @@ async function updateMPLeaderboard(){
 // Resolve old duplicate Arena display names using the authoritative
 // mp_usernames reservation. Keep legacy rows in storage for safe recovery.
 async function keepCanonicalMPNames(entries){
+    // Remove legacy anonymous placeholder rows created by older clients.
+    entries=entries.filter(entry=>! /^(?:----|anonymous)$/i.test(String(entry&&entry.name||'').trim()));
     const groups=new Map();
     entries.forEach(entry=>{
         const normalized=String(entry.name||'').trim().replace(/\s+/g,' ').toLowerCase();
