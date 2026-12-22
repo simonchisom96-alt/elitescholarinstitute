@@ -49,6 +49,14 @@ test('Single Player and Multiplayer use the same central permanent username', ()
 
 test('Continue without signing in switches remembered ESI accounts to anonymous sessions', () => {
   const account = read('esi-account.js');
+  const home = read('index.html');
+  assert.match(account, /async function signOut\(\)/);
+  assert.match(account, /window\.ESIAccount = \{[^}]*signOut/);
+  assert.match(account, /sessionStorage\.getItem\(GUEST_VISIT_SESSION_KEY\) === '1' && !isPageReload\(\)/);
+  assert.match(home, /class="esi-signout-menu-link"/);
+  assert.match(home, /onclick="confirmESISignOut\(\)"/);
+  assert.match(home, /class="esi-signout-no"[^>]*>No, stay/);
+  assert.match(home, /class="esi-signout-yes"[^>]*>Yes, sign out/);
   assert.match(account, /async function continueAsGuest\(\)/);
   assert.match(account, /auth\.signOut\(\)/);
   assert.match(account, /auth\.signInAnonymously\(\)/);
@@ -105,7 +113,8 @@ test('Temporary Multiplayer guests have visit-scoped stats, friends, tiers and n
   const multiplayer = read('multiplayer-core.js');
   assert.match(multiplayer, /getGuestUsername\(\)/);
   assert.match(multiplayer, /ME=\{uid,username:guestName,isAnonymous:true/);
-  assert.match(multiplayer, /Guest names last for this visit only/);
+  assert.match(multiplayer, /isTemporary:true/);
+  assert.match(multiplayer, /usernameLower:guestName\.toLowerCase\(\)/);
   assert.match(multiplayer, /attachFriendsListener\(\);/);
   assert.match(multiplayer, /async function sendFriendRequest\(\)/);
   assert.doesNotMatch(multiplayer, /if\(!ME\|\|ME\.isAnonymous\|\|!mauth\.currentUser\|\|mauth\.currentUser\.isAnonymous\)\{\s*toast\('Sign in to an ESI account to add permanent friends/);
