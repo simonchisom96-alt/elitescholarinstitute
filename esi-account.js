@@ -1449,7 +1449,10 @@
     const centralApps = firebase.apps.filter(item =>
       item.options && item.options.projectId === CENTRAL_CONFIG.projectId
     );
-    const previousGuest = centralAuth.currentUser && centralAuth.currentUser.isAnonymous ? centralAuth.currentUser.uid : null;
+    const previousGuest = centralAuth.currentUser && centralAuth.currentUser.isAnonymous
+      ? centralAuth.currentUser.uid
+      : localStorage.getItem(LOCAL_ACCOUNT_UID_KEY) === OFFLINE_GUEST_LOCAL_UID
+        ? OFFLINE_GUEST_LOCAL_UID : null;
     if (previousGuest) clearGuestLocalData(previousGuest);
     if (!centralApps.includes(centralAuth.app)) centralApps.push(centralAuth.app);
     if (sourceAuth && sourceAuth.app && sourceAuth.app.options &&
@@ -2002,6 +2005,7 @@
       const identityReady = samePermanentAccount || sameGuestAccount || offlineGuest;
 
       if (identityReady) {
+        if (sameGuestAccount || offlineGuest) guestDisplayName();
         dismissedThisPage = true;
         if (showAccountGate) {
           const entryRoot = document.getElementById('esiGoogleAccount');
