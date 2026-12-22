@@ -6,7 +6,7 @@
 (function(){
   const core = document.createElement('script');
   // Versioned URL forces clients with a stale cached loader/service-worker response to fetch the latest Arena startup fixes.
-  core.src = './multiplayer-core.js?v=20261222-scholar-guest-identity-1';
+  core.src = './multiplayer-core.js?v=20261222-scholar-guest-identity-2-offline';
   core.onload = function(){
     window.isUnlocked = function(){ return true; };
 
@@ -18,7 +18,6 @@
       const multiArrow = document.getElementById('multiArrow');
       const unlockCard = document.getElementById('unlockCard');
       const statusPill = document.getElementById('statusPill');
-      const faq = document.getElementById('faqSection');
 
       if(multiBtn) multiBtn.className = 'mode-btn multi';
       if(multiIcon) multiIcon.textContent = '👥';
@@ -30,7 +29,6 @@
         statusPill.className = 'status-pill unlocked';
         statusPill.textContent = '👥 MULTIPLAYER FREE';
       }
-      if(faq) faq.style.display = 'none';
     };
 
     window.handleMultiClick = function(){
