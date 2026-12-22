@@ -3314,7 +3314,21 @@ async function initAfterAuth(uid){
     if(splash)splash.style.display='none';
     if(snap.exists()){
         ME=snap.val();ME.uid=uid;
-        const savedName=String(ME.username||'').trim();
+        let savedName=String(ME.username||'').trim();
+        // Recover the permanent name already established in Single Player.
+        if(savedName.length<3 && window.ESIAccount &&
+           typeof window.ESIAccount.getPermanentUsername==='function'){
+            try{
+                savedName=String(await window.ESIAccount.getPermanentUsername()||'').trim();
+                if(savedName.length>=3){
+                    ME.username=savedName;
+                    ME.usernameLower=savedName.toLowerCase();
+                    await mdb.ref('mp_users/'+uid).update({username:savedName,usernameLower:savedName.toLowerCase(),uid});
+                }
+            }catch(error){
+                console.warn('[Multiplayer] shared ESI username restore deferred:',error&&error.message);
+            }
+        }
         const savedLower=String(ME.usernameLower||savedName).trim().toLowerCase();
         if(savedName.length>=3 && savedLower){
             cacheMPProfile();
@@ -3333,7 +3347,24 @@ async function initAfterAuth(uid){
             $('nameModal').classList.add('active');
         }
     }else{
-        $('nameModal').classList.add('active');
+        // Reuse a Single Player permanent username even when no Multiplayer
+        // profile row has been created yet on this device.
+        let sharedName='';
+        if(window.ESIAccount && typeof window.ESIAccount.getPermanentUsername==='function'){
+            try{sharedName=String(await window.ESIAccount.getPermanentUsername()||'').trim();}
+            catch(error){console.warn('[Multiplayer] shared username lookup deferred:',error&&error.message);}
+        }
+        if(sharedName.length>=3){
+            const baseProfile={
+                uid,username:sharedName,usernameLower:sharedName.toLowerCase(),
+                elo:0,wins:0,losses:0,draws:0,totalMatches:0,bestStreak:0,
+                xp:0,level:1,coins:0,avatarEmoji:'🎓',achievements:{},favoriteSubject:null
+            };
+            await mdb.ref('mp_users/'+uid).update(baseProfile);
+            ME=baseProfile;cacheMPProfile();onProfileReady();
+        }else{
+            $('nameModal').classList.add('active');
+        }
     }
 }
 
