@@ -548,8 +548,8 @@
         authDomain: centralAuth && centralAuth.app && centralAuth.app.options && centralAuth.app.options.authDomain
       });
       const detail = code === 'auth/operation-not-allowed'
-        ? 'Firebase rejected this sign-in method for project ' + projectId + '. ESI is calling Firebase email/password authentication; this response needs a Firebase provider/configuration check.'
-        : emailErrorMessage(error) + ' (Error: ' + code + '; project: ' + projectId + ')';
+        ? 'Email and password sign-in is currently unavailable. Please use Continue with Google.'
+        : emailErrorMessage(error);
       setStatus(detail);
     } finally {
       accountTransitionBusy = false;
