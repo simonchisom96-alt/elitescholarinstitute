@@ -4361,7 +4361,7 @@ async function buildSoloResultCanvasV2(){
    const answer=String.fromCharCode(65+Math.max(0,Number(item.correct)))+'. '+String(opts[item.correct]||'');
    const your=wrap('YOUR RESPONSE  '+selected,900,'600 17px Trebuchet MS,Arial,sans-serif');
    const right=wrap('CORRECT ANSWER  '+answer,900,'700 17px Trebuchet MS,Arial,sans-serif');
-   const why=item.explanation?wrap('WHY IT IS CORRECT  '+item.explanation,900,'500 16px Trebuchet MS,Arial,sans-serif):[];
+   const why=item.explanation?wrap('WHY IT IS CORRECT  '+item.explanation,900,'500 16px Trebuchet MS,Arial,sans-serif') : [];
    return {item,q,your,right,why,height:54+q.length*29+your.length*25+right.length*25+(why.length?12+why.length*24:0),selectedCorrect:item.selected!==null&&item.selected!==undefined&&Number(item.selected)===Number(item.correct)};
  });
  const H=2050+subjects.length*116+topics.length*94+auditLayouts.reduce((sum,item)=>sum+item.height+18,0);
