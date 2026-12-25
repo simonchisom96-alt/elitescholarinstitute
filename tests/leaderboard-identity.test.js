@@ -233,3 +233,12 @@ test('Single Player legacy credentials fall back to a verified central-account c
   assert.match(functions, /esiCentralUid: caller\.uid/);
   assert.doesNotMatch(functions, /response\.status\(200\)\.json\(\{[^}]*password/);
 });
+
+test('Single Player custom-token identity is explicitly permitted by the documented owner-checked rule', () => {
+  const rules = read('FIREBASE_ACCOUNT_DATA_RULES.md');
+  const bridge = read('docs/singleplayer-identity-bridge.md');
+  assert.match(rules, /auth\.token\.esiVerifiedLink === true/);
+  assert.match(rules, /auth\.token\.email_verified === true/);
+  assert.match(rules, /data\.child\('uid'\)\.val\(\) === auth\.uid/);
+  assert.match(bridge, /auth\.token\.esiVerifiedLink === true/);
+});
