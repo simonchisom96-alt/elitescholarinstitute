@@ -218,3 +218,27 @@ test('Single Player result sharing exports a compact high-resolution performance
   assert.match(solo, /Trebuchet MS/);
   assert.match(solo, /blue:\[177,42,63\]/);
 });
+
+test('Single Player legacy credentials fall back to a verified central-account custom-token bridge', () => {
+  const account = read('esi-account.js');
+  const functions = read('functions/index.js');
+  assert.match(account, /connectSoloIdentityThroughBridge\(soloAuth, centralAuth\)/);
+  assert.match(account, /signInWithCustomToken\(payload\.customToken\)/);
+  assert.match(account, /secondaryIdentityReady = !!\(soloAuth\.currentUser/);
+  assert.match(functions, /exports\.linkSoloLeaderboardIdentity = onRequest/);
+  assert.match(functions, /caller\.aud !== "project-76067"/);
+  assert.match(functions, /caller\.email_verified !== true/);
+  assert.match(functions, /soloLeaderboardAdminAuth\.getUserByEmail\(email\)/);
+  assert.match(functions, /soloLeaderboardAdminAuth\.createCustomToken\(soloUser\.uid/);
+  assert.match(functions, /esiCentralUid: caller\.uid/);
+  assert.doesNotMatch(functions, /response\.status\(200\)\.json\(\{[^}]*password/);
+});
+
+test('Single Player custom-token identity is explicitly permitted by the documented owner-checked rule', () => {
+  const rules = read('FIREBASE_ACCOUNT_DATA_RULES.md');
+  const bridge = read('docs/singleplayer-identity-bridge.md');
+  assert.match(rules, /auth\.token\.esiVerifiedLink === true/);
+  assert.match(rules, /auth\.token\.email_verified === true/);
+  assert.match(rules, /data\.child\('uid'\)\.val\(\) === auth\.uid/);
+  assert.match(bridge, /auth\.token\.esiVerifiedLink === true/);
+});

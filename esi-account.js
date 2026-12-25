@@ -1529,6 +1529,41 @@
     }
   }
 
+  // The secondary leaderboard project may contain legacy accounts whose
+  // passwords differ from the current central ESI password. Never ask the
+  // student to sign in twice: a trusted server verifies the central ID token,
+  // resolves the existing secondary UID by the same verified email, and
+  // returns a short-lived Firebase custom token for that exact account.
+  async function connectSoloIdentityThroughBridge(soloAuth, centralAuth) {
+    const centralUser = await waitForAuthReady(centralAuth);
+    if (!centralUser || centralUser.isAnonymous || !centralUser.email || !centralUser.emailVerified) {
+      throw new Error('A verified permanent ESI account is required to connect the Single Player leaderboard.');
+    }
+    const idToken = await centralUser.getIdToken();
+    const response = await fetch('https://us-central1-project-76067.cloudfunctions.net/linkSoloLeaderboardIdentity', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + idToken,
+        'Content-Type': 'application/json'
+      },
+      body: '{}'
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch (_) {}
+    if (!response.ok || !payload.customToken) {
+      throw new Error(payload.error || 'The secure Single Player account link is not available yet.');
+    }
+    const signed = await soloAuth.signInWithCustomToken(payload.customToken);
+    const soloUser = signed && signed.user;
+    const expectedEmail = String(centralUser.email).trim().toLowerCase();
+    if (!soloUser || soloUser.isAnonymous ||
+        String(soloUser.email || '').trim().toLowerCase() !== expectedEmail) {
+      await soloAuth.signOut().catch(() => {});
+      throw new Error('The Single Player account link did not match your signed-in ESI email.');
+    }
+    return soloUser;
+  }
+
   async function activateCentralIdentity(credential, sourceAuth, accountDetails = null) {
     const centralAuth = getCentralAuth();
     if (!centralAuth || !credential) return;
@@ -1552,18 +1587,34 @@
       ...(accountDetails || {}),
       email: String(accountDetails && accountDetails.email || centralAuth.currentUser && centralAuth.currentUser.email || '').trim().toLowerCase()
     };
+    window.ESIAccount.secondaryIdentityReady = false;
     if (soloAuth) {
       try {
-        await connectCredentialToProject(soloAuth, credential, identityDetails);
-        window.ESIAccount.secondaryIdentityReady = !!(soloAuth.currentUser && !soloAuth.currentUser.isAnonymous && String(soloAuth.currentUser.email || '').trim().toLowerCase() === identityDetails.email);
+        const directUser = await connectCredentialToProject(soloAuth, credential, identityDetails);
+        const directMatches = directUser && !directUser.isAnonymous && directUser.emailVerified === true &&
+          String(directUser.email || '').trim().toLowerCase() === identityDetails.email;
+        if (!directMatches) await connectSoloIdentityThroughBridge(soloAuth, centralAuth);
+        window.ESIAccount.secondaryIdentityReady = !!(soloAuth.currentUser &&
+          !soloAuth.currentUser.isAnonymous && soloAuth.currentUser.emailVerified === true &&
+          String(soloAuth.currentUser.email || '').trim().toLowerCase() === identityDetails.email);
+        if (!window.ESIAccount.secondaryIdentityReady) {
+          throw new Error('The secondary Firebase session did not resolve to the signed-in ESI account.');
+        }
       } catch (secondaryError) {
-        window.ESIAccount.secondaryIdentityReady = false;
-        console.warn('[ESI Account] secondary leaderboard identity could not be connected:', secondaryError && secondaryError.code || secondaryError);
+        // Retry through the verified server bridge when a legacy password or
+        // provider mismatch prevents direct credential reuse.
+        try {
+          await connectSoloIdentityThroughBridge(soloAuth, centralAuth);
+          window.ESIAccount.secondaryIdentityReady = true;
+        } catch (bridgeError) {
+          window.ESIAccount.secondaryIdentityReady = false;
+          window.ESIAccount.leaderboardLinkError = String(bridgeError && bridgeError.message || bridgeError);
+          console.warn('[ESI Account] secure Single Player account link failed:', bridgeError && bridgeError.message || bridgeError, secondaryError && secondaryError.code || secondaryError);
+        }
       }
     }
-    // A secondary leaderboard-project link must never turn a valid primary
-    // ESI sign-in into a failed sign-in. Keep this capability independently
-    // tracked so Single Player can retry it without blocking the site entrance.
+    // Keep the capability explicit: Single Player must not claim permanent
+    // leaderboard access until its own project has authenticated the linked UID.
     window.ESIAccount.leaderboardLinkWarning = !window.ESIAccount.secondaryIdentityReady;
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
       try { await syncSinglePlayerData(centralAuth); }

@@ -36,7 +36,7 @@ The client now uses Multiplayer Firebase as the permanent username authority and
 "leaderboard_names": {
   "$name": {
     ".read": "auth != null",
-    ".write": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password') && auth.token.email_verified === true && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+    ".write": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password' || auth.token.esiVerifiedLink === true) && auth.token.email_verified === true && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
     ".validate": "newData.hasChildren(['uid', 'name'])"
   }
 }
@@ -54,6 +54,8 @@ The client now uses Multiplayer Firebase as the permanent username authority and
 ```
 
 **Important:** these are child-path examples, not complete database rules. Merge them with the existing rules and preserve all other app permissions. Firebase rules grants are additive: a broad `.write` grant on an ancestor can override the protection intended here. Remove or narrow any ancestor write grant that lets arbitrary signed-in users overwrite these registries. Validate and publish the complete rules separately in each Firebase project.
+
+The trusted custom-token bridge signs the existing Single Player UID with the custom claim `esiVerifiedLink=true`. This is not a browser-settable claim. Keep the email-verified condition and both UID-owner checks; do not grant writes based only on the custom provider name.
 
 The two Firebase projects intentionally remain separate. ESI links the same verified email identity into both projects, so each project has its own UID. The Multiplayer UID owns the permanent username; the linked Single Player UID owns its separate leaderboard reservation and score rows. A username change reserves the new name in both databases, updates the existing Single Player rows without changing their UIDs or statistics, then releases the old reservations.
 

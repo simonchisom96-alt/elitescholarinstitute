@@ -745,3 +745,95 @@ exports.emailNewEsiActivity = onValueCreated(
     }
   }
 );
+
+
+// Secure bridge between the verified central ESI account and the legacy
+// Single Player Firebase project. Existing secondary UIDs and leaderboard rows
+// are retained; only a verified central email can obtain a custom token for
+// the secondary account with that same email.
+const soloLeaderboardAdminApp = initializeApp(
+  { projectId: "leadersboard-7dacc" },
+  "esi-solo-leaderboard-admin"
+);
+const soloLeaderboardAdminAuth = getAuth(soloLeaderboardAdminApp);
+
+exports.linkSoloLeaderboardIdentity = onRequest(
+  {
+    region: "us-central1",
+    timeoutSeconds: 30,
+    memory: "256MiB",
+    maxInstances: 20,
+    cors: ESI_ALLOWED_ORIGINS
+  },
+  async (request, response) => {
+    if (request.method !== "POST") {
+      response.set("Allow", "POST");
+      response.status(405).json({ error: "Method not allowed." });
+      return;
+    }
+
+    const authorization = String(request.get("authorization") || "");
+    const match = authorization.match(/^Bearer\\s+(.+)$/i);
+    if (!match) {
+      response.status(401).json({ error: "Sign in to your ESI account first." });
+      return;
+    }
+
+    try {
+      // Verify issuer, audience, signature, expiry, revocation and verified email
+      // against the central ESI project before touching the secondary project.
+      const caller = await getAuth().verifyIdToken(match[1], true);
+      if (caller.aud !== "project-76067" ||
+          caller.iss !== "https://securetoken.google.com/project-76067" ||
+          caller.email_verified !== true ||
+          typeof caller.email !== "string" ||
+          !caller.email.trim()) {
+        response.status(403).json({ error: "A verified permanent ESI account is required." });
+        return;
+      }
+
+      const email = caller.email.trim().toLowerCase();
+      let soloUser;
+      try {
+        soloUser = await soloLeaderboardAdminAuth.getUserByEmail(email);
+      } catch (lookupError) {
+        if (!lookupError || lookupError.code !== "auth/user-not-found") throw lookupError;
+        try {
+          // A verified ESI email may provision its matching secondary identity
+          // when no legacy Single Player account exists.
+          soloUser = await soloLeaderboardAdminAuth.createUser({
+            email,
+            emailVerified: true,
+            displayName: String(caller.name || "").slice(0, 100) || undefined
+          });
+        } catch (createError) {
+          // Handle simultaneous first sign-ins without creating duplicate users.
+          if (!createError || createError.code !== "auth/email-already-exists") throw createError;
+          soloUser = await soloLeaderboardAdminAuth.getUserByEmail(email);
+        }
+      }
+
+      if (!soloUser || soloUser.disabled) {
+        response.status(403).json({ error: "The linked Single Player account is disabled or unavailable." });
+        return;
+      }
+      if (!soloUser.emailVerified) {
+        soloUser = await soloLeaderboardAdminAuth.updateUser(soloUser.uid, { emailVerified: true });
+      }
+
+      const customToken = await soloLeaderboardAdminAuth.createCustomToken(soloUser.uid, {
+        esiCentralUid: caller.uid,
+        esiVerifiedLink: true
+      });
+      response.status(200).json({ customToken });
+    } catch (error) {
+      logger.error("Secure Single Player identity bridge failed", {
+        code: error && error.code || "unknown",
+        message: String(error && error.message || error).slice(0, 220)
+      });
+      response.status(503).json({
+        error: "The secure Single Player identity bridge is not fully configured. Please try again later."
+      });
+    }
+  }
+);
