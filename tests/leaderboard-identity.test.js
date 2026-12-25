@@ -17,13 +17,14 @@ test('Single Player withholds results until a signed-in user has a permanent use
 test('Firebase anonymous Single Player history persists by UID while offline-only guests remain temporary', () => {
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
+  const soloHtml = read('quiz1.html');
+  assert.match(soloHtml, /singleplay\\.js\\?v=20261225-history-central-auth-1/);
   assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
   assert.match(solo, /function isESIPermanentAccount\(\)[\s\S]*?window\.ESIAccount\.getAuth\(\)[\s\S]*?return !!\(accountUser&&!accountUser\.isAnonymous\);/);
   assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
   assert.match(solo, /const historyAvailable=canUseSoloHistory\(\);/);
   assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);[\s\S]*?const historyAvailable=canUseSoloHistory\(\);/);
   assert.match(solo, /if\(historyAvailable\)[\s\S]*?persistSinglePlayerHistory/);
-  assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
   assert.match(account, /if \(centralUser && !offlineGuest\) \{\s*await syncSinglePlayerData\(centralAuth\)/);
   assert.match(account, /const root = centralAuth\.app\.database\(\)\.ref\('esi_account_data\/' \+ user\.uid \+ '\/singlePlayer'\)/);
   assert.match(account, /if \(localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\) \{[\s\S]*?return true;\s*\}\s*if \(!user \|\| !centralAuth\) return false;/);
