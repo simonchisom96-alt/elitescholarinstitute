@@ -9,6 +9,7 @@ on:
       - 'quiz.html'
       - 'esi-calm-motion.css'
       - 'tests/multiplayer-regression.test.js'
+      - 'tests/quick-match-fallback.test.js'
       - '.github/workflows/validate-multiplayer.yml'
   pull_request:
     paths:
@@ -37,4 +38,4 @@ jobs:
           node --check multiplayer.js
           node --check multiplayer-core.js
       - name: Run Multiplayer regression checks
-        run: node --test tests/multiplayer-regression.test.js
+        run: node --test tests/multiplayer-regression.test.js tests/quick-match-fallback.test.js
