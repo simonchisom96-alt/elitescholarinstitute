@@ -18,7 +18,10 @@ test('Firebase anonymous Single Player history persists by UID while offline-onl
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
-  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);\s*const historyAvailable=signedInSoloAttempt\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);/);
+  assert.match(solo, /function isESIPermanentAccount\(\)[\s\S]*?window\.ESIAccount\.getAuth\(\)[\s\S]*?return !!\(accountUser&&!accountUser\.isAnonymous\);/);
+  assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
+  assert.match(solo, /const historyAvailable=canUseSoloHistory\(\);/);
+  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);[\s\S]*?const historyAvailable=canUseSoloHistory\(\);/);
   assert.match(solo, /if\(historyAvailable\)[\s\S]*?persistSinglePlayerHistory/);
   assert.match(solo, /function canUseSoloHistory\(\)\{return isSoloSignedIn\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
   assert.match(account, /if \(centralUser && !offlineGuest\) \{\s*await syncSinglePlayerData\(centralAuth\)/);
@@ -26,6 +29,13 @@ test('Firebase anonymous Single Player history persists by UID while offline-onl
   assert.match(account, /if \(localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\) \{[\s\S]*?return true;\s*\}\s*if \(!user \|\| !centralAuth\) return false;/);
   assert.match(account, /const refreshGuestVisit = offlineGuestMode && guestVisitActive && isPageReload\(\)/);
   assert.doesNotMatch(account, /if \(user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\)/);
+});
+
+
+test('Forgot Password sends reset mail through the canonical ESI compat Auth project', () => {
+  const account = read('esi-account.js');
+  assert.match(account, /const centralAuth = getCentralAuth\(\);[\s\S]*?await centralAuth\.sendPasswordResetEmail\(email\);/);
+  assert.doesNotMatch(account, /esiResetAuthPromise|esiPasswordResetModular|firebase-auth\.js/);
 });
 
 test('Single Player and Multiplayer use the same central permanent username', () => {
