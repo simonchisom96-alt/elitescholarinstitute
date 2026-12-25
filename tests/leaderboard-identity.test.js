@@ -18,7 +18,7 @@ test('Firebase anonymous Single Player history persists by UID while offline-onl
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.match(soloHtml, /singleplay\\.js\\?v=20261225-history-central-auth-1/);
+  assert.match(soloHtml, /singleplay\.js\?v=20261225-history-central-auth-1/);
   assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
   assert.match(solo, /function isESIPermanentAccount\(\)[\s\S]*?window\.ESIAccount\.getAuth\(\)[\s\S]*?return !!\(accountUser&&!accountUser\.isAnonymous\);/);
   assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
