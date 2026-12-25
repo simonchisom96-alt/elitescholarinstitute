@@ -1561,9 +1561,10 @@
         console.warn('[ESI Account] secondary leaderboard identity could not be connected:', secondaryError && secondaryError.code || secondaryError);
       }
     }
-    if (!window.ESIAccount.secondaryIdentityReady) {
-      throw Object.assign(new Error('Your ESI account signed in, but Single Player leaderboard access is not connected to this same Gmail yet. Please sign in again with the same ESI Gmail and its current password or Google account. Your saved quiz history has not been deleted.'), { code: 'esi/secondary-identity-not-linked' });
-    }
+    // A secondary leaderboard-project link must never turn a valid primary
+    // ESI sign-in into a failed sign-in. Keep this capability independently
+    // tracked so Single Player can retry it without blocking the site entrance.
+    window.ESIAccount.leaderboardLinkWarning = !window.ESIAccount.secondaryIdentityReady;
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
       try { await syncSinglePlayerData(centralAuth); }
       catch (error) {
@@ -1921,9 +1922,14 @@
       const allAuths = firebase.apps
         .filter(app => app.options && projectIds.has(app.options.projectId))
         .map(app => app.auth());
+      // Every guest choice starts a clean temporary visit; never reuse an
+      // anonymous UID or carry a previous guest's performance forward.
+      clearGuestLocalData(
+        centralAuth && centralAuth.currentUser && centralAuth.currentUser.isAnonymous ? centralAuth.currentUser.uid : null,
+        soloAuth && soloAuth.currentUser && soloAuth.currentUser.isAnonymous ? soloAuth.currentUser.uid : null
+      );
       for (const auth of [...new Set([...allAuths, centralAuth, soloAuth].filter(Boolean))]) {
-        // Reuse an existing anonymous UID so its saved Single Player history survives.
-        if (auth.currentUser && !auth.currentUser.isAnonymous) await auth.signOut();
+        if (auth.currentUser) await auth.signOut();
       }
       if (!navigator.onLine) {
         switchLocalAccountScope(OFFLINE_GUEST_LOCAL_UID);
@@ -2037,9 +2043,22 @@
       let soloUser = await waitForAuthReady(soloAuth);
       readyAuth = centralUser && !centralUser.isAnonymous ? centralAuth : (showAccountGate ? centralAuth : soloAuth);
       const guestVisitActive = sessionStorage.getItem(GUEST_VISIT_SESSION_KEY) === '1' && !isPageReload();
-      if (isPageReload()) { try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {} }
-      // Online Firebase anonymous identities survive refreshes; only offline-only
-      // guest data is deliberately reset when its visit ends.
+      if (isPageReload()) {
+        try { sessionStorage.removeItem(GUEST_VISIT_SESSION_KEY); } catch (_) {}
+        // Anonymous access is a visit, not an account. Discard its local
+        // performance records and Firebase guest sessions on every refresh.
+        if ((centralUser && centralUser.isAnonymous) || (soloUser && soloUser.isAnonymous)) {
+          clearGuestLocalData(
+            centralUser && centralUser.isAnonymous ? centralUser.uid : null,
+            soloUser && soloUser.isAnonymous ? soloUser.uid : null
+          );
+          await Promise.all([centralAuth, soloAuth].map(async auth => {
+            if (auth.currentUser && auth.currentUser.isAnonymous) await auth.signOut();
+          }));
+          centralUser = centralAuth.currentUser;
+          soloUser = soloAuth.currentUser;
+        }
+      }
       const offlineGuestMode = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
       const refreshGuestVisit = offlineGuestMode && guestVisitActive && isPageReload();
       const abandonedGuestVisit = offlineGuestMode && !guestVisitActive;
@@ -2092,13 +2111,17 @@
       // authenticated as the same Gmail; central-only sessions silently skipped scores.
       const centralEmail = String(centralUser && centralUser.email || '').trim().toLowerCase();
       const soloEmail = String(soloUser && soloUser.email || '').trim().toLowerCase();
-      const samePermanentAccount = !!(centralUser && !centralUser.isAnonymous &&
-        centralUser.uid && centralEmail && soloUser && !soloUser.isAnonymous &&
+      const centralPermanentAccount = !!(centralUser && !centralUser.isAnonymous &&
+        centralUser.uid && centralEmail);
+      const samePermanentAccount = !!(centralPermanentAccount && soloUser && !soloUser.isAnonymous &&
         soloUser.uid && soloEmail && soloEmail === centralEmail);
       const sameGuestAccount = !!(centralUser && soloUser &&
         centralUser.isAnonymous && soloUser.isAnonymous);
       const offlineGuest = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';
-      const identityReady = samePermanentAccount || (!showAccountGate && (sameGuestAccount || offlineGuest) && guestVisitActive);
+      // Home is the only account entrance. A valid central ESI account can
+      // use the rest of the platform while its optional Solo leaderboard
+      // project session is reconnecting.
+      const identityReady = centralPermanentAccount || (!showAccountGate && (sameGuestAccount || offlineGuest) && guestVisitActive);
 
       if (identityReady) {
         if (sameGuestAccount || offlineGuest) guestDisplayName();
@@ -2114,6 +2137,8 @@
             window.ESIAccount.syncWarning = true;
           });
         }
+        window.ESIAccount.secondaryIdentityReady = !!samePermanentAccount;
+        window.ESIAccount.leaderboardLinkWarning = !!(centralPermanentAccount && !samePermanentAccount);
         finishIdentityReady({
           ready: true,
           anonymous: !!(sameGuestAccount || offlineGuest),
@@ -2348,9 +2373,9 @@
     if (performanceStore && typeof performanceStore === 'object' && !Array.isArray(performanceStore)) {
       updates.elite_store_v55 = JSON.stringify(performanceStore);
     }
-    // Firebase anonymous identities persist on this installation, just like
-    // Google identities. Only the explicitly offline guest is visit-scoped.
-    if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
+    // Anonymous performance is temporary and local to this visit. It must
+    // never be written to the permanent cloud account record.
+    if ((user && user.isAnonymous) || localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
       Object.entries(updates).forEach(([key,value]) => localStorage.setItem(key, value));
       return true;
     }
