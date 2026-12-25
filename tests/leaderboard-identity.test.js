@@ -18,13 +18,13 @@ test('Anonymous Single Player history is temporary while signed-in history persi
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.match(soloHtml, /singleplay\\.js\\?v=20261225-entrance-guest-summary-3/);
-  assert.match(solo, /function isSoloAnonymousAccount\\(\\)\\{return !!\\(auth\\.currentUser&&auth\\.currentUser\\.isAnonymous&&sessionStorage\\.getItem\\('esi_guest_visit_active_v1'\\)==='1'/);
-  assert.match(solo, /function isESIPermanentAccount\\(\\)/);
-  assert.match(solo, /const historyAvailable=canUseSoloHistory\\(\\);/);
+  assert.match(soloHtml, /singleplay\.js\?v=20261225-entrance-guest-summary-3/);
+  assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&sessionStorage\.getItem\('esi_guest_visit_active_v1'\)==='1'/);
+  assert.match(solo, /function isESIPermanentAccount\(\)/);
+  assert.match(solo, /const historyAvailable=canUseSoloHistory\(\);/);
   assert.match(account, /Anonymous access is a visit, not an account/);
-  assert.match(account, /if \\(\\(user && user\\.isAnonymous\\) \\|\\| localStorage\\.getItem\\(OFFLINE_GUEST_MODE_KEY\\) === '1'\\)/);
-  assert.match(account, /const root = centralAuth\\.app\\.database\\(\\)\\.ref\\('esi_account_data\\/' \\+ user\\.uid \\+ '\\/singlePlayer'\\)/);
+  assert.match(account, /if \(\(user && user\.isAnonymous\) \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\)/);
+  assert.match(account, /const root = centralAuth\.app\.database\(\)\.ref\('esi_account_data\/' \+ user\.uid \+ '\/singlePlayer'\)/);
 });
 
 test('Forgot Password sends reset mail through the canonical ESI compat Auth project', () => {
