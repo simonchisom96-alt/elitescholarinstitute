@@ -179,11 +179,12 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
 
-test('Single Player leaderboard requires the linked same-Gmail Solo identity and repairs stale UID cache', () => {
+test('Single Player leaderboard still requires a same-Gmail Solo identity', () => {
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
   assert.match(account, /soloEmail === centralEmail/);
-  assert.doesNotMatch(account, /secondary-identity-not-linked/);\n  assert.match(account, /const identityReady = centralPermanentAccount/);
+  assert.doesNotMatch(account, /secondary-identity-not-linked/);
+  assert.match(account, /const identityReady = centralPermanentAccount/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\)\{/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\|\|myUid!==activeUser\.uid\)return false;/);
 });
@@ -202,7 +203,9 @@ test('Single Player result sharing exports a compact high-resolution performance
   const solo = read('singleplay.js');
   assert.match(solo, /RESULT DOSSIER/);
   assert.match(solo, /Topic intelligence/);
-  assert.doesNotMatch(solo, /Question-by-question audit/);\n  assert.ok(solo.includes('image/jpeg'));\n  assert.match(solo, /Next-step study plan/);
+  assert.doesNotMatch(solo, /Question-by-question audit/);
+  assert.ok(solo.includes('image/jpeg'));
+  assert.match(solo, /Next-step study plan/);
   assert.match(solo, /Trebuchet MS/);
   assert.match(solo, /blue:\[177,42,63\]/);
 });
