@@ -80,7 +80,7 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /This email does not have an ESI account\. Please choose Create Account\./);
   assert.match(account, /return getCentralAuth\(\)/);
   assert.match(account, /readyAuth = centralAuth/);
-  assert.match(account, /samePermanentAccount = !!\(centralUser && !centralUser\.isAnonymous/);
+  assert.match(account, /samePermanentAccount = !!\(centralPermanentAccount/);
   assert.match(account, /connectCredentialToProject\(soloAuth, credential, identityDetails\)/);
   assert.doesNotMatch(account, /secondary-password-reset-required|complete both resets using the same new password/);
   assert.match(account, /Please wait while we send your reset email/);
@@ -183,7 +183,7 @@ test('Single Player leaderboard still requires a same-Gmail Solo identity', () =
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
   assert.match(account, /soloEmail === centralEmail/);
-  assert.doesNotMatch(account, /secondary-identity-not-linked/);
+  assert.doesNotMatch(account, /throw Object\.assign\(new Error\('Your ESI account signed in/);
   assert.match(account, /const identityReady = centralPermanentAccount/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\)\{/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\|\|myUid!==activeUser\.uid\)return false;/);
