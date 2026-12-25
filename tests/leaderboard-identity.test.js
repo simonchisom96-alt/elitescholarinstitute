@@ -242,3 +242,18 @@ test('Single Player custom-token identity is explicitly permitted by the documen
   assert.match(rules, /data\.child\('uid'\)\.val\(\) === auth\.uid/);
   assert.match(bridge, /auth\.token\.esiVerifiedLink === true/);
 });
+
+
+test('A remembered verified ESI account retries the Single Player identity bridge automatically on startup', () => {
+  const account = read('esi-account.js');
+  const initStart = account.indexOf('async function init()');
+  const reconnect = account.indexOf('Reconnect the legacy Single Player identity automatically on every', initStart);
+  const identityCheck = account.indexOf('const samePermanentAccount =', reconnect);
+  assert.ok(initStart >= 0 && reconnect > initStart && identityCheck > reconnect);
+  const startup = account.slice(reconnect, identityCheck);
+  assert.match(startup, /centralUser\.emailVerified/);
+  assert.match(startup, /connectSoloIdentityThroughBridge\(soloAuth, centralAuth\)/);
+  assert.match(startup, /soloUser = await waitForAuthReady\(soloAuth\)/);
+  assert.match(startup, /leaderboardLinkError/);
+  assert.match(startup, /automatic Single Player identity reconnect deferred/);
+});
