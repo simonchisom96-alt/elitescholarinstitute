@@ -409,7 +409,8 @@
       'auth/too-many-requests':'Too many attempts. Please wait a while and try again.',
       'auth/network-request-failed':'Network error. Check your internet connection and try again.',
       'auth/operation-not-allowed':'We could not complete sign-in. Please check your details and try again.',
-      'auth/invalid-api-key':'Sign-in is temporarily unavailable. Please try again later.'
+      'auth/invalid-api-key':'Sign-in is temporarily unavailable. Please try again later.',
+      'esi/secondary-identity-not-linked':'Your ESI account is signed in, but Single Player leaderboard access is not linked to this Gmail. Sign in again with the same ESI Gmail and its current password or Google account. Your saved quiz history is safe.'
     };
     return messages[code] || "We couldn't complete that request. Please check your details and try again.";
   }
@@ -1557,8 +1558,11 @@
         window.ESIAccount.secondaryIdentityReady = !!(soloAuth.currentUser && !soloAuth.currentUser.isAnonymous && String(soloAuth.currentUser.email || '').trim().toLowerCase() === identityDetails.email);
       } catch (secondaryError) {
         window.ESIAccount.secondaryIdentityReady = false;
-        console.warn('[ESI Account] secondary leaderboard identity will retry later:', secondaryError && secondaryError.code || secondaryError);
+        console.warn('[ESI Account] secondary leaderboard identity could not be connected:', secondaryError && secondaryError.code || secondaryError);
       }
+    }
+    if (!window.ESIAccount.secondaryIdentityReady) {
+      throw Object.assign(new Error('Your ESI account signed in, but Single Player leaderboard access is not connected to this same Gmail yet. Please sign in again with the same ESI Gmail and its current password or Google account. Your saved quiz history has not been deleted.'), { code: 'esi/secondary-identity-not-linked' });
     }
     if (centralAuth.currentUser && centralAuth.currentUser.email) {
       try { await syncSinglePlayerData(centralAuth); }
@@ -1748,7 +1752,7 @@
           ? 'The sign-in window was closed before authentication finished.'
           : code === 'auth/operation-not-allowed' || code === 'auth/invalid-api-key'
             ? 'Sign-in is temporarily unavailable. Please try again later.'
-            : 'Google sign-in could not be completed. Please try again.';
+            : (error && error.code === 'esi/secondary-identity-not-linked' ? error.message : 'Google sign-in could not be completed. Please try again.');
       setStatus(friendly);
       button.disabled = false;
       setGoogleButtonLabel(button, 'Continue with Google');
@@ -2084,7 +2088,13 @@
         soloUser = soloAuth.currentUser;
       }
 
-      const samePermanentAccount = !!(centralUser && !centralUser.isAnonymous && centralUser.uid && centralUser.email);
+      // Single Player permanent access requires both Firebase projects to be
+      // authenticated as the same Gmail; central-only sessions silently skipped scores.
+      const centralEmail = String(centralUser && centralUser.email || '').trim().toLowerCase();
+      const soloEmail = String(soloUser && soloUser.email || '').trim().toLowerCase();
+      const samePermanentAccount = !!(centralUser && !centralUser.isAnonymous &&
+        centralUser.uid && centralEmail && soloUser && !soloUser.isAnonymous &&
+        soloUser.uid && soloEmail && soloEmail === centralEmail);
       const sameGuestAccount = !!(centralUser && soloUser &&
         centralUser.isAnonymous && soloUser.isAnonymous);
       const offlineGuest = localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1';

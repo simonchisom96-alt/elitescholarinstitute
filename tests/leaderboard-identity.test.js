@@ -18,7 +18,7 @@ test('Firebase anonymous Single Player history persists by UID while offline-onl
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.match(soloHtml, /singleplay\.js\?v=20261225-history-central-auth-1/);
+  assert.match(soloHtml, /singleplay\.js\?v=20261225-solo-leaderboard-dossier-2/);
   assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
   assert.match(solo, /function isESIPermanentAccount\(\)[\s\S]*?window\.ESIAccount\.getAuth\(\)[\s\S]*?return !!\(accountUser&&!accountUser\.isAnonymous\);/);
   assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
@@ -183,4 +183,32 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(html.includes('MULTIPLAYER'));
   assert.ok(!html.includes('faqSection'));
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
+});
+
+test('Single Player leaderboard requires the linked same-Gmail Solo identity and repairs stale UID cache', () => {
+  const account = read('esi-account.js');
+  const solo = read('singleplay.js');
+  assert.match(account, /soloEmail === centralEmail/);
+  assert.match(account, /secondary-identity-not-linked/);
+  assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\)\{/);
+  assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\|\|myUid!==activeUser\.uid\)return false;/);
+});
+
+test('Multiplayer username changes immediately update the Single Player display identity', () => {
+  const account = read('esi-account.js');
+  const solo = read('singleplay.js');
+  const multiplayer = read('multiplayer-core.js');
+  assert.match(account, /detail: \{ uid: centralUid, soloUid, username: cleaned, previousUsername: previousCentralName \}/);
+  assert.match(solo, /window\.addEventListener\('esi:permanent-username-changed',event=>\{/);
+  assert.match(solo, /localStorage\.setItem\(LB_USER,JSON\.stringify\(\{name:String\(detail\.username\)\.trim\(\),uid:soloUser\.uid\}\)\)/);
+  assert.match(multiplayer, /await window\.ESIAccount\.setPermanentUsername\(cleaned\)/);
+});
+
+test('Single Player result sharing exports a detailed spacious performance dossier', () => {
+  const solo = read('singleplay.js');
+  assert.match(solo, /RESULT DOSSIER/);
+  assert.match(solo, /Topic intelligence/);
+  assert.match(solo, /Question-by-question audit/);
+  assert.match(solo, /Trebuchet MS/);
+  assert.match(solo, /blue:\[177,42,63\]/);
 });
