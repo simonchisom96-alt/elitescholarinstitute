@@ -4354,7 +4354,7 @@ async function buildSoloResultCanvasV2(){
    words.forEach(word=>{if(!word)return;const test=line?line+' '+word:word;if(line&&ctx.measureText(test).width>maxWidth){lines.push(line);line=word;}else line=test;});
    if(line)lines.push(line);return lines.length?lines:['Not recorded'];
  };
- const H=1700+subjects.length*110+topics.length*106;
+ const H=2350+subjects.length*110+topics.length*106;
  cv.height=H*scale;ctx=cv.getContext('2d');ctx.scale(scale,scale);
  const round=(x,y,w,h,r,fill,stroke)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}};
  const text=(value,x,y,font,color,align='left')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value),x,y);};
