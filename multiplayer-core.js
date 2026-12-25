@@ -6195,7 +6195,7 @@ async function runQuickMatchSearch(){
             widenedAt=Date.now();
             $('qmSearchStatus').innerHTML='🔎 Still searching… widening to the closest available match… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
         }
-        if(elapsed>32000){
+        if(elapsed>25000){
             clearInterval(timeoutHandle);cleanupQuickMatchListeners();
             if(!isCurrentSearch())return;
             const ownNow=(await myTicketRef.once('value')).val();
@@ -6585,7 +6585,7 @@ function renderTeamWaitingRoom(matchId, m){
     }
 }
 
-// Called once quick-match search finds nobody after 32s. Fills the empty seat with a
+// Called once quick-match search finds nobody after 25s. Fills the empty seat with a
 // human-named backup opponent — never written to mp_users, so it can never show up on the
 // leaderboard or receive a friend request; it only ever exists inside this one match.
 async function spawnBotMatch(settings){

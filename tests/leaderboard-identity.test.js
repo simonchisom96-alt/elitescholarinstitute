@@ -173,3 +173,11 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('faqSection'));
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
+
+
+test('Quick Match fills the open seat with a bot after 25 seconds, not 32', () => {
+  const multiplayer = read('multiplayer-core.js');
+  assert.match(multiplayer, /if\(elapsed>25000\)/);
+  assert.doesNotMatch(multiplayer, /if\(elapsed>32000\)/);
+  assert.match(multiplayer, /await spawnBotMatch\(settings\)/);
+});
