@@ -3050,10 +3050,21 @@ function saveActiveSession(){
 function clearActiveSession(){localStorage.removeItem(ACTIVE_KEY);}
 // A single authoritative gate keeps History & Performance outside every live
 // examination and read-only review state, including resumed and retake sessions.
+// Single Player history is stored under the central ESI account UID. Its
+// access gate must therefore read the central account, not the separate
+// leaderboard-project Auth session (which may fail to link for legacy users).
+function isESIPermanentAccount(){
+    const accountAuth=window.ESIAccount&&typeof window.ESIAccount.getAuth==='function'
+        ? window.ESIAccount.getAuth() : null;
+    const accountUser=accountAuth&&accountAuth.currentUser;
+    return !!(accountUser&&!accountUser.isAnonymous);
+}
+// Keep leaderboard authentication independent: its score rows still use the
+// Single Player project's own UID and must not be inferred from central sign-in.
 function isSoloSignedIn(){return !!(auth.currentUser&&!auth.currentUser.isAnonymous);}
 function isSoloAnonymousAccount(){return !!(auth.currentUser&&auth.currentUser.isAnonymous&&localStorage.getItem('esi_offline_guest_mode_v1')!=='1');}
 function isSoloTemporaryGuest(){return localStorage.getItem('esi_offline_guest_mode_v1')==='1';}
-function canUseSoloHistory(){return isSoloSignedIn()||isSoloAnonymousAccount()||isSoloTemporaryGuest();}
+function canUseSoloHistory(){return isESIPermanentAccount()||isSoloAnonymousAccount()||isSoloTemporaryGuest();}
 function updateSoloHistoryAccess(){
     const allowed=canUseSoloHistory();
     const panel=document.getElementById('historyWrap');
@@ -3682,7 +3693,9 @@ async function end(){
     // Google and Firebase anonymous identities keep UID-scoped history across
     // refreshes. Only an offline-only temporary guest is visit-scoped.
     const signedInSoloAttempt=isSoloSignedIn();
-    const historyAvailable=signedInSoloAttempt||isSoloAnonymousAccount()||isSoloTemporaryGuest();
+    // History/performance follows the canonical ESI account even if its legacy
+    // leaderboard-project identity is not linked on this device.
+    const historyAvailable=canUseSoloHistory();
     const showHistoryControls=historyAvailable&&!IS_REDO&&mode!=='free';
     let completedHistory=[];
     let completedStore=getStore();
