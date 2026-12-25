@@ -1591,11 +1591,11 @@
     if (soloAuth) {
       try {
         const directUser = await connectCredentialToProject(soloAuth, credential, identityDetails);
-        const directMatches = directUser && !directUser.isAnonymous &&
+        const directMatches = directUser && !directUser.isAnonymous && directUser.emailVerified === true &&
           String(directUser.email || '').trim().toLowerCase() === identityDetails.email;
         if (!directMatches) await connectSoloIdentityThroughBridge(soloAuth, centralAuth);
         window.ESIAccount.secondaryIdentityReady = !!(soloAuth.currentUser &&
-          !soloAuth.currentUser.isAnonymous &&
+          !soloAuth.currentUser.isAnonymous && soloAuth.currentUser.emailVerified === true &&
           String(soloAuth.currentUser.email || '').trim().toLowerCase() === identityDetails.email);
         if (!window.ESIAccount.secondaryIdentityReady) {
           throw new Error('The secondary Firebase session did not resolve to the signed-in ESI account.');
