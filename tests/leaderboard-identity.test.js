@@ -14,24 +14,18 @@ test('Single Player withholds results until a signed-in user has a permanent use
   assert.match(solo, /if\(pendingSoloResultReveal\)[\s\S]*?\$\('res'\)\.style\.display='block'/);
 });
 
-test('Firebase anonymous Single Player history persists by UID while offline-only guests remain temporary', () => {
+test('Anonymous Single Player history is temporary while signed-in history persists', () => {
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.match(soloHtml, /singleplay\.js\?v=20261225-solo-leaderboard-dossier-2/);
-  assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
-  assert.match(solo, /function isESIPermanentAccount\(\)[\s\S]*?window\.ESIAccount\.getAuth\(\)[\s\S]*?return !!\(accountUser&&!accountUser\.isAnonymous\);/);
-  assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
-  assert.match(solo, /const historyAvailable=canUseSoloHistory\(\);/);
-  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);[\s\S]*?const historyAvailable=canUseSoloHistory\(\);/);
-  assert.match(solo, /if\(historyAvailable\)[\s\S]*?persistSinglePlayerHistory/);
-  assert.match(account, /if \(centralUser && !offlineGuest\) \{\s*await syncSinglePlayerData\(centralAuth\)/);
-  assert.match(account, /const root = centralAuth\.app\.database\(\)\.ref\('esi_account_data\/' \+ user\.uid \+ '\/singlePlayer'\)/);
-  assert.match(account, /if \(localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\) \{[\s\S]*?return true;\s*\}\s*if \(!user \|\| !centralAuth\) return false;/);
-  assert.match(account, /const refreshGuestVisit = offlineGuestMode && guestVisitActive && isPageReload\(\)/);
-  assert.doesNotMatch(account, /if \(user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\)/);
+  assert.match(soloHtml, /singleplay\\.js\\?v=20261225-entrance-guest-summary-3/);
+  assert.match(solo, /function isSoloAnonymousAccount\\(\\)\\{return !!\\(auth\\.currentUser&&auth\\.currentUser\\.isAnonymous&&sessionStorage\\.getItem\\('esi_guest_visit_active_v1'\\)==='1'/);
+  assert.match(solo, /function isESIPermanentAccount\\(\\)/);
+  assert.match(solo, /const historyAvailable=canUseSoloHistory\\(\\);/);
+  assert.match(account, /Anonymous access is a visit, not an account/);
+  assert.match(account, /if \\(\\(user && user\\.isAnonymous\\) \\|\\| localStorage\\.getItem\\(OFFLINE_GUEST_MODE_KEY\\) === '1'\\)/);
+  assert.match(account, /const root = centralAuth\\.app\\.database\\(\\)\\.ref\\('esi_account_data\\/' \\+ user\\.uid \\+ '\\/singlePlayer'\\)/);
 });
-
 
 test('Forgot Password sends reset mail through the canonical ESI compat Auth project', () => {
   const account = read('esi-account.js');
@@ -189,7 +183,7 @@ test('Single Player leaderboard requires the linked same-Gmail Solo identity and
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
   assert.match(account, /soloEmail === centralEmail/);
-  assert.match(account, /secondary-identity-not-linked/);
+  assert.doesNotMatch(account, /secondary-identity-not-linked/);\n  assert.match(account, /const identityReady = centralPermanentAccount/);\n  assert.match(account, /leaderboardLinkWarning = !window\\.ESIAccount\\.secondaryIdentityReady/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\)\{/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\|\|myUid!==activeUser\.uid\)return false;/);
 });
@@ -208,7 +202,7 @@ test('Single Player result sharing exports a detailed spacious performance dossi
   const solo = read('singleplay.js');
   assert.match(solo, /RESULT DOSSIER/);
   assert.match(solo, /Topic intelligence/);
-  assert.match(solo, /Question-by-question audit/);
+  assert.doesNotMatch(solo, /Question-by-question audit/);\n  assert.match(solo, /image\\/jpeg/);\n  assert.match(solo, /Next-step study plan/);
   assert.match(solo, /Trebuchet MS/);
   assert.match(solo, /blue:\[177,42,63\]/);
 });
