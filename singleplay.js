@@ -4295,60 +4295,117 @@ const SOLO_SHARE_MODE={spak:'Spak Mode',speed:'Sprint Mode',free:'Read Mode'};
 function openSoloResultShareV2(){
   if(!lastSoloResult){toast('Complete a quiz before sharing its result.');return;}
   document.getElementById('esiSoloShareV2')?.remove();
-  const overlay=document.createElement('div');overlay.id='esiSoloShareV2';
-  overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,8,23,.78);backdrop-filter:blur(8px)';
-  overlay.innerHTML=`<section style="width:min(100%,390px);max-height:88vh;overflow:auto;background:#071a35;color:#fff;border:1px solid rgba(255,215,0,.55);border-radius:22px;padding:22px;box-shadow:0 24px 80px rgba(0,0,0,.5)">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div style="font-size:10px;letter-spacing:2px;color:#ffd700;font-weight:900">ELITE SCHOLAR INSTITUTE</div><h2 style="margin:5px 0 0;font-size:22px">Share your result</h2></div><button id="soloShareV2Close" aria-label="Close" style="width:38px;height:38px;border:1px solid #49617f;border-radius:50%;background:#102b50;color:white;font-size:22px">×</button></div>
-    <p style="font-size:13px;color:#b7c7dc;margin:10px 0 18px">Your result is ready. Choose how you want to share it.</p>
-    <button id="soloShareV2Image" style="width:100%;padding:14px;border:0;border-radius:13px;background:linear-gradient(110deg,#ffd700,#f4b400);color:#10203a;font-weight:900;font-size:14px">🖼️ Share result as image</button>
-    <button id="soloShareV2Pdf" style="width:100%;padding:14px;margin-top:9px;border:1px solid #55708f;border-radius:13px;background:#102b50;color:#fff;font-weight:800;font-size:14px">📄 Share result as PDF</button>
-    <div style="font-size:10px;color:#8fa5c3;text-align:center;margin-top:15px">Includes an executive scorecard, subject and topic diagnostics, pacing analysis, and a question-by-question answer audit.</div>
-  </section>`;
+  const overlay=document.createElement('div');
+  overlay.id='esiSoloShareV2';
+  overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(1,5,16,.88);backdrop-filter:blur(12px)';
+  overlay.innerHTML=
+    '<section style="width:min(100%,520px);max-height:90vh;overflow:auto;background:linear-gradient(145deg,#07152d,#101d39 58%,#251323);color:#fff;border:1px solid rgba(232,59,76,.8);border-radius:24px;padding:26px;box-shadow:0 28px 90px rgba(0,0,0,.68)">'+
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px">'+
+        '<div><div style="font:900 11px Trebuchet MS,Arial,sans-serif;letter-spacing:3px;color:#e8be45">ELITE SCHOLAR INSTITUTE</div>'+
+        '<h2 style="margin:9px 0 0;font:900 30px Trebuchet MS,Arial,sans-serif;letter-spacing:-.7px">RESULT DOSSIER</h2>'+
+        '<div style="margin-top:7px;color:#f17b87;font:800 11px Trebuchet MS,Arial,sans-serif;letter-spacing:2px">SINGLE PLAYER • PERFORMANCE INTELLIGENCE</div></div>'+
+        '<button id="soloShareV2Close" aria-label="Close" style="flex:0 0 42px;width:42px;height:42px;border:1px solid #8e4553;border-radius:14px;background:#351b2b;color:white;font-size:25px;cursor:pointer">×</button>'+
+      '</div>'+
+      '<p style="font:500 15px/1.65 Trebuchet MS,Arial,sans-serif;color:#c5d2e5;margin:20px 0 22px">A detailed breakdown of your attempt, subject mastery, topic signals, timing and answer review. Choose your export format.</p>'+
+      '<button id="soloShareV2Image" style="width:100%;padding:18px;border:0;border-radius:15px;background:linear-gradient(105deg,#e83b4c,#b51f3d 58%,#e8be45);color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;letter-spacing:.3px;box-shadow:0 10px 28px rgba(198,35,65,.28);cursor:pointer">SHARE FULL RESULT IMAGE</button>'+
+      '<button id="soloShareV2Pdf" style="width:100%;padding:18px;margin-top:12px;border:1px solid #9a6a55;border-radius:15px;background:#172b49;color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;cursor:pointer">EXPORT DETAILED PDF REPORT</button>'+
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:20px">'+
+        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">SCORECARD</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Accuracy & pace</span></div>'+
+        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">DIAGNOSTICS</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Subjects & topics</span></div>'+
+        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">ANSWER AUDIT</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Question review</span></div>'+
+      '</div>'+
+      '<div style="font:600 10px/1.5 Trebuchet MS,Arial,sans-serif;color:#8298b6;text-align:center;margin-top:17px">PRACTISE • ANALYSE • IMPROVE • EXCEL</div>'+
+    '</section>';
   document.body.appendChild(overlay);
   const close=()=>overlay.remove();
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   overlay.querySelector('#soloShareV2Close').onclick=close;
-  overlay.querySelector('#soloShareV2Image').onclick=async()=>{close();try{toast('Preparing your result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}};
-  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{close();try{toast('Building your analytical PDF report…');await shareSoloResultPdfV3();}catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}};
+  overlay.querySelector('#soloShareV2Image').onclick=async()=>{
+    close();
+    try{toast('Preparing your detailed result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}
+    catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}
+  };
+  overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{
+    close();
+    try{toast('Building your detailed PDF dossier…');await shareSoloResultPdfV3();}
+    catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}
+  };
 }
 function loadSoloShareLogoV2(){
  return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.jpg?v=36.2517';});
 }
 async function buildSoloResultCanvasV2(){
  const d=lastSoloResult;if(!d){toast('No result to share yet.');return null;}
- const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
- const attempted=Number(d.attempted)||0,incorrect=Number(d.incorrect)||Math.max(0,attempted-Number(d.correct||0)),skipped=Number(d.skipped)||Math.max(0,Number(d.total||0)-attempted);
- const W=1080,H=1350+Math.max(0,rows.length-3)*58;
- const scale=2,cv=document.createElement('canvas');cv.width=W*scale;cv.height=H*scale;
- const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
- const grad=ctx.createLinearGradient(0,0,W,H);grad.addColorStop(0,'#06132b');grad.addColorStop(1,'#102d55');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
- ctx.strokeStyle='#ffd700';ctx.lineWidth=5;ctx.strokeRect(22,22,W-44,H-44);
+ const subjects=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
+ const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
+ const audit=Array.isArray(d.answerReview)?d.answerReview:[];
+ const attempted=Number(d.attempted)||0,correct=Number(d.correct)||0;
+ const incorrect=Number(d.incorrect)||Math.max(0,attempted-correct);
+ const skipped=Number(d.skipped)||Math.max(0,Number(d.total||0)-attempted);
+ const score=Math.max(0,Math.min(100,Number(d.perc)||0));
+ const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0));
+ const completion=Math.max(0,Math.min(100,Number(d.completionRate??(d.total?attempted/d.total*100:0))||0));
+ const W=1080,scale=1.5,cv=document.createElement('canvas');
+ cv.width=W*scale;cv.height=100*scale;
+ let ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
+ const wrap=(value,maxWidth,font)=>{
+   ctx.font=font;const words=String(value==null?'':value).replace(/\s+/g,' ').trim().split(' ');
+   const lines=[];let line='';
+   words.forEach(word=>{if(!word)return;const test=line?line+' '+word:word;if(line&&ctx.measureText(test).width>maxWidth){lines.push(line);line=word;}else line=test;});
+   if(line)lines.push(line);return lines.length?lines:['Not recorded'];
+ };
+ const auditLayouts=audit.map((item,index)=>{
+   const q=wrap((index+1)+'. '+(item.question||'Question '+(index+1)),900,'700 21px Trebuchet MS,Arial,sans-serif');
+   const opts=Array.isArray(item.options)?item.options:[];
+   const selected=item.selected===null||item.selected===undefined?'Not answered':String.fromCharCode(65+Math.max(0,Number(item.selected)))+'. '+String(opts[item.selected]||'');
+   const answer=String.fromCharCode(65+Math.max(0,Number(item.correct)))+'. '+String(opts[item.correct]||'');
+   const your=wrap('YOUR RESPONSE  '+selected,900,'600 17px Trebuchet MS,Arial,sans-serif');
+   const right=wrap('CORRECT ANSWER  '+answer,900,'700 17px Trebuchet MS,Arial,sans-serif');
+   const why=item.explanation?wrap('WHY IT IS CORRECT  '+item.explanation,900,'500 16px Trebuchet MS,Arial,sans-serif):[];
+   return {item,q,your,right,why,height:54+q.length*29+your.length*25+right.length*25+(why.length?12+why.length*24:0),selectedCorrect:item.selected!==null&&item.selected!==undefined&&Number(item.selected)===Number(item.correct)};
+ });
+ const H=2050+subjects.length*116+topics.length*94+auditLayouts.reduce((sum,item)=>sum+item.height+18,0);
+ cv.height=H*scale;ctx=cv.getContext('2d');ctx.scale(scale,scale);
+ const round=(x,y,w,h,r,fill,stroke)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}};
+ const text=(value,x,y,font,color,align='left')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value),x,y);};
+ const wrapped=(lines,x,y,font,color,lineHeight)=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign='left';lines.forEach((line,index)=>ctx.fillText(line,x,y+index*lineHeight));return lines.length*lineHeight;};
+ const section=(title,subtitle,y)=>{round(58,y,964,74,14,'#142944','#4b3546');round(58,y,9,74,4,'#e83b4c',null);text(title.toUpperCase(),88,y+31,'900 25px "Arial Black",Trebuchet MS,Arial,sans-serif','#e8be45');text(subtitle,88,y+55,'600 15px Trebuchet MS,Arial,sans-serif','#b8c8dc');return y+94;};
  const logo=await loadSoloShareLogoV2();
- ctx.save();ctx.beginPath();ctx.arc(W/2,125,66,0,Math.PI*2);ctx.fillStyle='#0a1c38';ctx.fill();ctx.strokeStyle='#ffd700';ctx.lineWidth=4;ctx.stroke();
- if(logo){ctx.clip();ctx.drawImage(logo,W/2-61,64,122,122);}else{ctx.fillStyle='#ffd700';ctx.font='bold 64px Arial';ctx.textAlign='center';ctx.fillText('ESI',W/2,148);}ctx.restore();
- ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 30px Arial';ctx.fillText('ELITE SCHOLAR INSTITUTE',W/2,230);
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#050d20');bg.addColorStop(.52,'#0d203c');bg.addColorStop(1,'#1d1025');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='rgba(232,59,76,.10)';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(420,0);ctx.lineTo(0,560);ctx.closePath();ctx.fill();
+ ctx.fillStyle='rgba(232,190,69,.07)';ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W,500);ctx.lineTo(760,0);ctx.closePath();ctx.fill();
+ round(22,22,W-44,H-44,22,null,'#e8be45');round(34,34,W-68,H-68,18,null,'rgba(232,59,76,.8)');
+ ctx.save();ctx.beginPath();ctx.arc(W/2,145,78,0,Math.PI*2);ctx.fillStyle='#102440';ctx.fill();ctx.strokeStyle='#e8be45';ctx.lineWidth=5;ctx.stroke();
+ if(logo){ctx.beginPath();ctx.arc(W/2,145,70,0,Math.PI*2);ctx.clip();ctx.drawImage(logo,W/2-70,75,140,140);}else{text('ESI',W/2,166,'900 60px "Arial Black",Arial,sans-serif','#e8be45','center');}ctx.restore();
+ text('ELITE SCHOLAR INSTITUTE',W/2,275,'900 31px "Arial Black",Trebuchet MS,Arial,sans-serif','#e8be45','center');
+ text('SINGLE PLAYER  /  PERFORMANCE DOSSIER',W/2,314,'800 19px Trebuchet MS,Arial,sans-serif','#f17b87','center');
  const lb=typeof getLBUser==='function'?getLBUser():null;
- ctx.fillStyle='#d7e4f6';ctx.font='700 18px Arial';ctx.fillText(((lb&&lb.name)?lb.name.toUpperCase()+'  •  ':'')+'SINGLE PLAYER PERFORMANCE',W/2,265);
- ctx.fillStyle=d.perc>=70?'#45e69a':d.perc>=50?'#ffd45a':'#ff7185';ctx.font='900 112px Arial';ctx.fillText(d.perc+'%',W/2,405);
- ctx.fillStyle='#fff';ctx.font='700 30px Arial';ctx.fillText(d.correct+' CORRECT OUT OF '+d.total,W/2,452);
- ctx.fillStyle='#a9bedb';ctx.font='600 17px Arial';ctx.fillText((d.subjects||[]).join(' • ')||'PRACTICE',W/2,490);
- ctx.fillText((SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+'  •  '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice'),W/2,520);
- const stats=[['ATTEMPTED',String(d.attempted??d.total)],['ACCURACY',(d.attemptedAccuracy??d.perc)+'%'],['COMPLETION',(d.completionRate??100)+'%'],['AVG. TIME',(d.avgSec||0)+'s']];
- const sx=65,sw=(W-130)/4;
- stats.forEach((v,i)=>{const x=sx+i*sw;ctx.fillStyle='#153961';ctx.fillRect(x+7,555,sw-14,100);ctx.strokeStyle='#315982';ctx.lineWidth=1.5;ctx.strokeRect(x+7,555,sw-14,100);ctx.fillStyle='#ffd700';ctx.font='900 27px Arial';ctx.fillText(v[1],x+sw/2,598);ctx.fillStyle='#c1d2e8';ctx.font='700 14px Arial';ctx.fillText(v[0],x+sw/2,628);});
- let y=715;ctx.textAlign='left';ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('SUBJECT PERFORMANCE',78,y);y+=22;
- rows.forEach((r,idx)=>{y+=48;const accuracy=r.total?Math.round(r.correct/r.total*100):0;ctx.fillStyle=idx%2?'#102b4e':'#153961';ctx.fillRect(72,y-31,W-144,40);ctx.fillStyle='#fff';ctx.font='700 17px Arial';ctx.fillText(String(r.subject||'Subject'),92,y-5);ctx.textAlign='right';ctx.fillStyle='#ffd700';ctx.fillText(r.correct+'/'+r.total+'  •  '+accuracy+'%',W-92,y-5);ctx.textAlign='left';ctx.fillStyle='#294665';ctx.fillRect(92,y+1,W-184,5);ctx.fillStyle=accuracy>=70?'#45d99b':accuracy>=50?'#ffd45a':'#ff7185';ctx.fillRect(92,y+1,(W-184)*accuracy/100,5);});
- y+=35;ctx.fillStyle='#ffd700';ctx.font='900 22px Arial';ctx.fillText('QUICK SCORE ANALYSIS',78,y);y+=24;
- const scoreNotes=[
-  ['ACCURACY',String(d.attemptedAccuracy??d.perc)+'%','Correct answers among attempted questions'],
-  ['COMPLETION',String(d.completionRate??100)+'%','Questions answered out of the full set'],
-  ['ANSWER REVIEW',incorrect+' incorrect · '+skipped+' skipped','Use the answer review to correct missed concepts'],
-  ['PACE',String(d.avgSec||0)+' sec average','Compare speed with accuracy; avoid rushing']
- ];
- scoreNotes.forEach((r,idx)=>{const yy=y+idx*58;ctx.fillStyle='#102b4e';ctx.fillRect(72,yy-20,W-144,48);ctx.fillStyle='#ffd700';ctx.font='800 15px Arial';ctx.fillText(r[0],92,yy);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='800 18px Arial';ctx.fillText(r[1],W-92,yy);ctx.textAlign='left';ctx.fillStyle='#b8c9df';ctx.font='12px Arial';ctx.fillText(r[2],92,yy+18);});
- y+=scoreNotes.length*58+16;ctx.textAlign='center';ctx.fillStyle='#ffd700';ctx.font='900 18px Arial';ctx.fillText('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y);
- ctx.fillStyle='#9fb3d1';ctx.font='13px Arial';ctx.fillText('Elite Scholar Institute  |  JAMB • WAEC • NECO • Post-UTME',W/2,y+25);
- ctx.fillStyle='#8197b5';ctx.font='12px Arial';ctx.fillText('powered by simonsays.ai',W/2,y+48);
+ text((lb&&lb.name?lb.name.toUpperCase():'ESI SCHOLAR'),W/2,365,'800 23px Trebuchet MS,Arial,sans-serif','#f4f7fc','center');
+ text(new Date(Number(d.when)||Date.now()).toLocaleString(),W/2,399,'500 16px Trebuchet MS,Arial,sans-serif','#a9bad1','center');
+ round(70,438,940,330,24,'#0e2746','#9a394e');
+ text('FINAL PERFORMANCE SCORE',W/2,500,'900 21px Trebuchet MS,Arial,sans-serif','#e8be45','center');
+ text(score.toFixed(1)+'%',W/2,635,'900 126px "Arial Black",Trebuchet MS,Arial,sans-serif',score>=70?'#49e0a1':score>=50?'#f0c75d':'#f16a7b','center');
+ text(correct+' CORRECT  /  '+Number(d.total||0)+' QUESTIONS',W/2,690,'800 22px Trebuchet MS,Arial,sans-serif','#fff','center');
+ text((SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')+'   •   '+(SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice'),W/2,730,'600 17px Trebuchet MS,Arial,sans-serif','#b8c8dc','center');
+ const metricData=[['ATTEMPTED',attempted+'/'+Number(d.total||0)],['ACCURACY',accuracy.toFixed(1)+'%'],['COMPLETION',completion.toFixed(1)+'%'],['AVG. RESPONSE',(Number(d.avgSec)||0).toFixed(1)+'s']];
+ const gap=14,mw=(940-gap*3)/4;
+ metricData.forEach((item,index)=>{const x=70+index*(mw+gap);round(x,795,mw,138,15,'#142f50','#355675');text(item[0],x+mw/2,835,'800 15px Trebuchet MS,Arial,sans-serif','#e8be45','center');text(item[1],x+mw/2,892,'900 30px "Arial Black",Trebuchet MS,Arial,sans-serif','#fff','center');});
+ let y=982;y=section('Subject performance','Accuracy and correct-answer totals by subject',y);
+ if(!subjects.length){text('No subject-level breakdown was recorded.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
+ subjects.forEach((row,index)=>{const rate=row.total?Math.round(row.correct/row.total*100):0;round(70,y,940,94,12,index%2?'#102641':'#142d4b','#2d4967');text(String(row.subject||'Subject'),94,y+34,'800 21px Trebuchet MS,Arial,sans-serif','#f5f7fb');text(row.correct+'/'+row.total+' correct  •  '+rate+'%',984,y+34,'800 18px Trebuchet MS,Arial,sans-serif',rate>=70?'#49e0a1':rate>=50?'#e8be45':'#f16a7b','right');round(94,y+55,890,12,6,'#263f5e',null);round(94,y+55,Math.max(6,890*rate/100),12,6,rate>=70?'#37c98d':rate>=50?'#e8be45':'#e34c62',null);y+=110;});
+ y+=18;y=section('Topic intelligence','A closer look at strengths and topics that need revision',y);
+ if(!topics.length){text('No topic-level breakdown was recorded.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
+ topics.forEach((row,index)=>{const rate=row.total?Math.round(row.correct/row.total*100):0;round(70,y,940,72,11,index%2?'#102641':'#142d4b','#2d4967');text(String(row.topic||'Unspecified topic'),92,y+29,'700 18px Trebuchet MS,Arial,sans-serif','#f5f7fb');text(row.correct+'/'+row.total+'  •  '+rate+'%',984,y+29,'800 17px Trebuchet MS,Arial,sans-serif',rate>=70?'#49e0a1':rate>=50?'#e8be45':'#f16a7b','right');round(92,y+45,892,7,4,'#263f5e',null);round(92,y+45,Math.max(4,892*rate/100),7,4,rate>=70?'#37c98d':rate>=50?'#e8be45':'#e34c62',null);y+=86;});
+ y+=18;y=section('Performance intelligence','What this attempt says about accuracy, completion and pacing',y);
+ const insightRows=[['CORRECT ANSWERS',String(correct),'Questions answered correctly'],['INCORRECT ANSWERS',String(incorrect),'Review explanations and reasoning behind missed answers'],['UNANSWERED QUESTIONS',String(skipped),'Questions left blank in this attempt'],['TIME INVESTED',(Math.floor((Number(d.totalSec)||0)/60)+'m '+Math.floor((Number(d.totalSec)||0)%60)+'s'),'Average response: '+(Number(d.avgSec)||0)+' seconds per question']];
+ insightRows.forEach((item,index)=>{const x=70+(index%2)*480,yy=y+Math.floor(index/2)*112;round(x,yy,460,94,13,'#142d4b','#354e6d');text(item[0],x+20,yy+28,'900 15px Trebuchet MS,Arial,sans-serif','#e8be45');text(item[1],x+20,yy+65,'900 29px "Arial Black",Trebuchet MS,Arial,sans-serif','#fff');text(item[2],x+160,yy+62,'500 14px Trebuchet MS,Arial,sans-serif','#b8c8dc');});
+ y+=250;y=section('Question-by-question audit','Your response, the correct answer and the explanation',y);
+ if(!auditLayouts.length){text('No answer audit was recorded for this attempt.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
+ auditLayouts.forEach((layout,index)=>{const item=layout.item,status=item.selected===null||item.selected===undefined?'SKIPPED':layout.selectedCorrect?'CORRECT':'REVIEW',statusColor=status==='CORRECT'?'#49e0a1':status==='SKIPPED'?'#e8be45':'#f16a7b';round(70,y,940,layout.height,13,'#102641','#344e6b');round(70,y,8,layout.height,4,statusColor,null);text('QUESTION '+String(index+1).padStart(2,'0'),96,y+30,'900 14px Trebuchet MS,Arial,sans-serif','#e8be45');text(status,984,y+30,'900 14px Trebuchet MS,Arial,sans-serif',statusColor,'right');let qy=y+66;qy+=wrapped(layout.q,96,qy,'700 19px Trebuchet MS,Arial,sans-serif','#fff',28);qy+=12;qy+=wrapped(layout.your,96,qy,'600 16px Trebuchet MS,Arial,sans-serif',layout.selectedCorrect?'#49e0a1':'#f18b98',24);qy+=wrapped(layout.right,96,qy,'800 16px Trebuchet MS,Arial,sans-serif','#49e0a1',24);if(layout.why.length){qy+=8;wrapped(layout.why,96,qy,'500 15px Trebuchet MS,Arial,sans-serif','#b8c8dc',23);}y+=layout.height+18;});
+ y+=10;round(70,y,940,116,16,'#251b2d','#9c4858');
+ text('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y+42,'900 22px Trebuchet MS,Arial,sans-serif','#e8be45','center');
+ text('JAMB  •  WAEC  •  NECO  •  POST-UTME',W/2,y+72,'700 15px Trebuchet MS,Arial,sans-serif','#d2dced','center');
+ text('powered by simonsays.ai',W/2,y+98,'600 13px Trebuchet MS,Arial,sans-serif','#91a5bf','center');
  return cv;
 }
 async function shareSoloCanvasV2(canvas,filename,title,kind){
@@ -4384,7 +4441,7 @@ async function shareSoloResultPdfV3(){
     const jsPDF=window.jspdf.jsPDF;
     const pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
     const W=595.28,H=841.89,M=40,CW=W-M*2;
-    const C={navy:[4,17,40],navy2:[10,34,68],blue:[28,91,157],gold:[238,190,57],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[240,245,251],line:[218,227,238],green:[20,145,103],red:[194,65,79],amber:[194,137,28],ice:[222,235,250]};
+    const C={navy:[4,13,31],navy2:[24,24,43],blue:[177,42,63],gold:[232,190,69],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[244,241,244],line:[218,220,229],green:[20,145,103],red:[220,54,76],amber:[194,137,28],ice:[222,235,250]};
     const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
     const audit=Array.isArray(d.answerReview)?d.answerReview:[];
     const total=Math.max(0,Number(d.total)||0);
@@ -4410,10 +4467,10 @@ async function shareSoloResultPdfV3(){
     const fastest=timeSamples.length?timeSamples[0]:0;
     const slowest=timeSamples.length?timeSamples[timeSamples.length-1]:0;
     let page=1,y=0;
-    const setText=(size=9,style='normal',color=C.ink)=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);pdf.setTextColor(...color);};
-    const lines=(value,width,size=8,style='normal')=>{pdf.setFont('helvetica',style);pdf.setFontSize(size);return pdf.splitTextToSize(clean(value)||'Not recorded',width);};
+    const setText=(size=9,style='normal',color=C.ink)=>{pdf.setFont(style==='bold'?'times':'helvetica',style);pdf.setFontSize(size);pdf.setTextColor(...color);};
+    const lines=(value,width,size=9,style='normal')=>{pdf.setFont(style==='bold'?'times':'helvetica',style);pdf.setFontSize(size);return pdf.splitTextToSize(clean(value)||'Not recorded',width);};
     const write=(value,x,yy,width,opt={})=>{
-      const size=opt.size||8,leading=opt.leading||1.25,ls=lines(value,width,size,opt.style||'normal');
+      const size=opt.size||9,leading=opt.leading||1.35,ls=lines(value,width,size,opt.style||'normal');
       setText(size,opt.style||'normal',opt.color||C.ink);
       pdf.text(ls,x,yy,{lineHeightFactor:leading,align:opt.align||'left'});
       return ls.length*size*leading;
@@ -4422,7 +4479,7 @@ async function shareSoloResultPdfV3(){
       pdf.setFillColor(...fill);pdf.setDrawColor(...stroke);pdf.setLineWidth(.7);pdf.roundedRect(x,yy,w,h,r,r,'FD');
     };
     const label=(value,x,yy,color=C.muted)=>{
-      setText(7,'bold',color);pdf.text(clean(value).toUpperCase(),x,yy);
+      setText(8,'bold',color);pdf.text(clean(value).toUpperCase(),x,yy);
     };
     const bar=(x,yy,w,h,value,color=C.blue)=>{
       pdf.setFillColor(...C.pale);pdf.roundedRect(x,yy,w,h,3,3,'F');
