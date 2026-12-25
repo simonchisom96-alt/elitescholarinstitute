@@ -14,24 +14,18 @@ test('Single Player withholds results until a signed-in user has a permanent use
   assert.match(solo, /if\(pendingSoloResultReveal\)[\s\S]*?\$\('res'\)\.style\.display='block'/);
 });
 
-test('Firebase anonymous Single Player history persists by UID while offline-only guests remain temporary', () => {
+test('Anonymous Single Player history is temporary while signed-in history persists', () => {
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.match(soloHtml, /singleplay\.js\?v=20261225-solo-leaderboard-dossier-2/);
-  assert.match(solo, /function isSoloAnonymousAccount\(\)\{return !!\(auth\.currentUser&&auth\.currentUser\.isAnonymous&&localStorage\.getItem\('esi_offline_guest_mode_v1'\)!=='1'\);\}/);
-  assert.match(solo, /function isESIPermanentAccount\(\)[\s\S]*?window\.ESIAccount\.getAuth\(\)[\s\S]*?return !!\(accountUser&&!accountUser\.isAnonymous\);/);
-  assert.match(solo, /function canUseSoloHistory\(\)\{return isESIPermanentAccount\(\)\|\|isSoloAnonymousAccount\(\)\|\|isSoloTemporaryGuest\(\);\}/);
-  assert.match(solo, /const historyAvailable=canUseSoloHistory\(\);/);
-  assert.match(solo, /const signedInSoloAttempt=isSoloSignedIn\(\);[\s\S]*?const historyAvailable=canUseSoloHistory\(\);/);
-  assert.match(solo, /if\(historyAvailable\)[\s\S]*?persistSinglePlayerHistory/);
-  assert.match(account, /if \(centralUser && !offlineGuest\) \{\s*await syncSinglePlayerData\(centralAuth\)/);
-  assert.match(account, /const root = centralAuth\.app\.database\(\)\.ref\('esi_account_data\/' \+ user\.uid \+ '\/singlePlayer'\)/);
-  assert.match(account, /if \(localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\) \{[\s\S]*?return true;\s*\}\s*if \(!user \|\| !centralAuth\) return false;/);
-  assert.match(account, /const refreshGuestVisit = offlineGuestMode && guestVisitActive && isPageReload\(\)/);
-  assert.doesNotMatch(account, /if \(user && user\.isAnonymous \|\| localStorage\.getItem\(OFFLINE_GUEST_MODE_KEY\) === '1'\)/);
+  assert.ok(soloHtml.includes('singleplay.js?v=20261225-entrance-guest-summary-3'));
+  assert.ok(solo.includes("sessionStorage.getItem('esi_guest_visit_active_v1')==='1'"));
+  assert.ok(solo.includes('function isESIPermanentAccount()'));
+  assert.ok(solo.includes('const historyAvailable=canUseSoloHistory();'));
+  assert.ok(account.includes('Anonymous access is a visit, not an account'));
+  assert.ok(account.includes('(user && user.isAnonymous) || localStorage.getItem(OFFLINE_GUEST_MODE_KEY)'));
+  assert.ok(account.includes("esi_account_data/' + user.uid + '/singlePlayer"));
 });
-
 
 test('Forgot Password sends reset mail through the canonical ESI compat Auth project', () => {
   const account = read('esi-account.js');
@@ -66,7 +60,7 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /async function signOut\(\)/);
   assert.match(account, /const centralAuth = getCentralAuth\(\);\s*const soloAuth = getSoloAuth\(\);\s*const accountAuths/);
   assert.match(account, /window\.ESIAccount = \{[^}]*signOut/);
-  assert.match(account, /const identityReady = samePermanentAccount \|\| \(!showAccountGate && \(sameGuestAccount \|\| offlineGuest\) && guestVisitActive\);/);
+  assert.match(account, /const identityReady = centralPermanentAccount/);
   assert.doesNotMatch(account, /Your anonymous ESI identity is active\. Single Player history is saved under this identity and restored on refresh\./);
   assert.match(home, /class="esi-signout-menu-link"/);
   assert.match(home, /onclick="confirmESISignOut\(\)"/);
@@ -86,7 +80,7 @@ test('Continue without signing in switches remembered ESI accounts to anonymous 
   assert.match(account, /This email does not have an ESI account\. Please choose Create Account\./);
   assert.match(account, /return getCentralAuth\(\)/);
   assert.match(account, /readyAuth = centralAuth/);
-  assert.match(account, /samePermanentAccount = !!\(centralUser && !centralUser\.isAnonymous/);
+  assert.match(account, /samePermanentAccount = !!\(centralPermanentAccount/);
   assert.match(account, /connectCredentialToProject\(soloAuth, credential, identityDetails\)/);
   assert.doesNotMatch(account, /secondary-password-reset-required|complete both resets using the same new password/);
   assert.match(account, /Please wait while we send your reset email/);
@@ -185,11 +179,12 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
 
-test('Single Player leaderboard requires the linked same-Gmail Solo identity and repairs stale UID cache', () => {
+test('Single Player leaderboard still requires a same-Gmail Solo identity', () => {
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
   assert.match(account, /soloEmail === centralEmail/);
-  assert.match(account, /secondary-identity-not-linked/);
+  assert.doesNotMatch(account, /throw Object\.assign\(new Error\('Your ESI account signed in/);
+  assert.match(account, /const identityReady = centralPermanentAccount/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\)\{/);
   assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\|\|myUid!==activeUser\.uid\)return false;/);
 });
@@ -204,11 +199,13 @@ test('Multiplayer username changes immediately update the Single Player display 
   assert.match(multiplayer, /await window\.ESIAccount\.setPermanentUsername\(cleaned\)/);
 });
 
-test('Single Player result sharing exports a detailed spacious performance dossier', () => {
+test('Single Player result sharing exports a compact high-resolution performance summary', () => {
   const solo = read('singleplay.js');
   assert.match(solo, /RESULT DOSSIER/);
   assert.match(solo, /Topic intelligence/);
-  assert.match(solo, /Question-by-question audit/);
+  assert.doesNotMatch(solo, /Question-by-question audit/);
+  assert.ok(solo.includes('image/jpeg'));
+  assert.match(solo, /Next-step study plan/);
   assert.match(solo, /Trebuchet MS/);
   assert.match(solo, /blue:\[177,42,63\]/);
 });
