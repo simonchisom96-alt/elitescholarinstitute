@@ -21,8 +21,14 @@ that project.
    **Service Account Token Creator** role (`roles/iam.serviceAccountTokenCreator`)
    on itself. This permits the Admin SDK to sign a custom token for
    `leadersboard-7dacc` using IAM Credentials; do not download or commit a key.
-4. Ensure the Identity Toolkit API is enabled for `leadersboard-7dacc`.
-5. Deploy only the bridge function from the repository root:
+4. In the Single Player Realtime Database rules, allow the server-issued
+   `auth.token.esiVerifiedLink === true` claim anywhere a verified-account
+   provider allowlist currently accepts only `google.com` or `password`.
+   In particular, update the `leaderboard_names/$name` write condition in
+   `FIREBASE_ACCOUNT_DATA_RULES.md` as shown there. Keep the existing UID-owner
+   checks and email-verified check intact.
+5. Ensure the Identity Toolkit API is enabled for `leadersboard-7dacc`.
+6. Deploy only the bridge function from the repository root:
 
    `firebase deploy --only functions:linkSoloLeaderboardIdentity --project project-76067`
 
