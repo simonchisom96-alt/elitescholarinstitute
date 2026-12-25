@@ -3062,7 +3062,7 @@ function isESIPermanentAccount(){
 // Keep leaderboard authentication independent: its score rows still use the
 // Single Player project's own UID and must not be inferred from central sign-in.
 function isSoloSignedIn(){return !!(auth.currentUser&&!auth.currentUser.isAnonymous);}
-function isSoloAnonymousAccount(){return !!(auth.currentUser&&auth.currentUser.isAnonymous&&localStorage.getItem('esi_offline_guest_mode_v1')!=='1');}
+function isSoloAnonymousAccount(){return !!(auth.currentUser&&auth.currentUser.isAnonymous&&sessionStorage.getItem('esi_guest_visit_active_v1')==='1'&&localStorage.getItem('esi_offline_guest_mode_v1')!=='1');}
 function isSoloTemporaryGuest(){return localStorage.getItem('esi_offline_guest_mode_v1')==='1';}
 function canUseSoloHistory(){return isESIPermanentAccount()||isSoloAnonymousAccount()||isSoloTemporaryGuest();}
 function updateSoloHistoryAccess(){
@@ -3690,8 +3690,8 @@ async function end(){
     let totalOps=total; // total questions in this session
     let confIdx=((correct+1)/(total+2)).toFixed(2); // Laplace-smoothed accuracy estimate; not a confidence interval
 
-    // Google and Firebase anonymous identities keep UID-scoped history across
-    // refreshes. Only an offline-only temporary guest is visit-scoped.
+    // Signed-in ESI history is permanent. Anonymous/offline guest history is
+    // available only during this visit and is cleared on refresh.
     const signedInSoloAttempt=isSoloSignedIn();
     // History/performance follows the canonical ESI account even if its legacy
     // leaderboard-project identity is not linked on this device.
@@ -4306,9 +4306,9 @@ function openSoloResultShareV2(){
         '<div style="margin-top:7px;color:#f17b87;font:800 11px Trebuchet MS,Arial,sans-serif;letter-spacing:2px">SINGLE PLAYER • PERFORMANCE INTELLIGENCE</div></div>'+
         '<button id="soloShareV2Close" aria-label="Close" style="flex:0 0 42px;width:42px;height:42px;border:1px solid #8e4553;border-radius:14px;background:#351b2b;color:white;font-size:25px;cursor:pointer">×</button>'+
       '</div>'+
-      '<p style="font:500 15px/1.65 Trebuchet MS,Arial,sans-serif;color:#c5d2e5;margin:20px 0 22px">A detailed breakdown of your attempt, subject mastery, topic signals, timing and answer review. Choose your export format.</p>'+
-      '<button id="soloShareV2Image" style="width:100%;padding:18px;border:0;border-radius:15px;background:linear-gradient(105deg,#e83b4c,#b51f3d 58%,#e8be45);color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;letter-spacing:.3px;box-shadow:0 10px 28px rgba(198,35,65,.28);cursor:pointer">SHARE FULL RESULT IMAGE</button>'+
-      '<button id="soloShareV2Pdf" style="width:100%;padding:18px;margin-top:12px;border:1px solid #9a6a55;border-radius:15px;background:#172b49;color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;cursor:pointer">EXPORT DETAILED PDF REPORT</button>'+
+      '<p style="font:500 15px/1.65 Trebuchet MS,Arial,sans-serif;color:#c5d2e5;margin:20px 0 22px">A compact performance summary with your score, subject strengths, topic signals and timing. Choose your export format.</p>'+
+      '<button id="soloShareV2Image" style="width:100%;padding:18px;border:0;border-radius:15px;background:linear-gradient(105deg,#e83b4c,#b51f3d 58%,#e8be45);color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;letter-spacing:.3px;box-shadow:0 10px 28px rgba(198,35,65,.28);cursor:pointer">SHARE RESULT SUMMARY</button>'+
+      '<button id="soloShareV2Pdf" style="width:100%;padding:18px;margin-top:12px;border:1px solid #9a6a55;border-radius:15px;background:#172b49;color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;cursor:pointer">EXPORT PERFORMANCE PDF</button>'+
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:20px">'+
         '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">SCORECARD</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Accuracy & pace</span></div>'+
         '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">DIAGNOSTICS</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Subjects & topics</span></div>'+
@@ -4322,12 +4322,12 @@ function openSoloResultShareV2(){
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{
     close();
-    try{toast('Preparing your detailed result image…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}
+    try{toast('Preparing your result summary…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.jpg','Elite Scholar Institute — Single Player Result','image');}
     catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}
   };
   overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{
     close();
-    try{toast('Building your detailed PDF dossier…');await shareSoloResultPdfV3();}
+    try{toast('Building your performance PDF…');await shareSoloResultPdfV3();}
     catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}
   };
 }
@@ -4345,7 +4345,7 @@ async function buildSoloResultCanvasV2(){
  const score=Math.max(0,Math.min(100,Number(d.perc)||0));
  const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0));
  const completion=Math.max(0,Math.min(100,Number(d.completionRate??(d.total?attempted/d.total*100:0))||0));
- const W=1080,scale=1.5,cv=document.createElement('canvas');
+ const W=1080,scale=2,cv=document.createElement('canvas');
  cv.width=W*scale;cv.height=100*scale;
  let ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const wrap=(value,maxWidth,font)=>{
@@ -4354,17 +4354,7 @@ async function buildSoloResultCanvasV2(){
    words.forEach(word=>{if(!word)return;const test=line?line+' '+word:word;if(line&&ctx.measureText(test).width>maxWidth){lines.push(line);line=word;}else line=test;});
    if(line)lines.push(line);return lines.length?lines:['Not recorded'];
  };
- const auditLayouts=audit.map((item,index)=>{
-   const q=wrap((index+1)+'. '+(item.question||'Question '+(index+1)),900,'700 21px Trebuchet MS,Arial,sans-serif');
-   const opts=Array.isArray(item.options)?item.options:[];
-   const selected=item.selected===null||item.selected===undefined?'Not answered':String.fromCharCode(65+Math.max(0,Number(item.selected)))+'. '+String(opts[item.selected]||'');
-   const answer=String.fromCharCode(65+Math.max(0,Number(item.correct)))+'. '+String(opts[item.correct]||'');
-   const your=wrap('YOUR RESPONSE  '+selected,900,'600 17px Trebuchet MS,Arial,sans-serif');
-   const right=wrap('CORRECT ANSWER  '+answer,900,'700 17px Trebuchet MS,Arial,sans-serif');
-   const why=item.explanation?wrap('WHY IT IS CORRECT  '+item.explanation,900,'500 16px Trebuchet MS,Arial,sans-serif') : [];
-   return {item,q,your,right,why,height:78+q.length*28+your.length*24+right.length*24+(why.length?8+why.length*23:0),selectedCorrect:item.selected!==null&&item.selected!==undefined&&Number(item.selected)===Number(item.correct)};
- });
- const H=2050+subjects.length*116+topics.length*110+auditLayouts.reduce((sum,item)=>sum+item.height+18,0);
+ const H=1700+subjects.length*110+topics.length*106;
  cv.height=H*scale;ctx=cv.getContext('2d');ctx.scale(scale,scale);
  const round=(x,y,w,h,r,fill,stroke)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}};
  const text=(value,x,y,font,color,align='left')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value),x,y);};
@@ -4399,9 +4389,13 @@ async function buildSoloResultCanvasV2(){
  y+=18;y=section('Performance intelligence','What this attempt says about accuracy, completion and pacing',y);
  const insightRows=[['CORRECT ANSWERS',String(correct),'Questions answered correctly'],['INCORRECT ANSWERS',String(incorrect),'Review explanations and reasoning behind missed answers'],['UNANSWERED QUESTIONS',String(skipped),'Questions left blank in this attempt'],['TIME INVESTED',(Math.floor((Number(d.totalSec)||0)/60)+'m '+Math.floor((Number(d.totalSec)||0)%60)+'s'),'Average response: '+(Number(d.avgSec)||0)+' seconds per question']];
  insightRows.forEach((item,index)=>{const x=70+(index%2)*480,yy=y+Math.floor(index/2)*112;round(x,yy,460,94,13,'#142d4b','#354e6d');text(item[0],x+20,yy+28,'900 15px Trebuchet MS,Arial,sans-serif','#e8be45');text(item[1],x+20,yy+65,'900 29px "Arial Black",Trebuchet MS,Arial,sans-serif','#fff');text(item[2],x+160,yy+62,'500 14px Trebuchet MS,Arial,sans-serif','#b8c8dc');});
- y+=250;y=section('Question-by-question audit','Your response, the correct answer and the explanation',y);
- if(!auditLayouts.length){text('No answer audit was recorded for this attempt.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
- auditLayouts.forEach((layout,index)=>{const item=layout.item,status=item.selected===null||item.selected===undefined?'SKIPPED':layout.selectedCorrect?'CORRECT':'REVIEW',statusColor=status==='CORRECT'?'#49e0a1':status==='SKIPPED'?'#e8be45':'#f16a7b';round(70,y,940,layout.height,13,'#102641','#344e6b');round(70,y,8,layout.height,4,statusColor,null);text('QUESTION '+String(index+1).padStart(2,'0'),96,y+30,'900 14px Trebuchet MS,Arial,sans-serif','#e8be45');text(status,984,y+30,'900 14px Trebuchet MS,Arial,sans-serif',statusColor,'right');let qy=y+66;qy+=wrapped(layout.q,96,qy,'700 19px Trebuchet MS,Arial,sans-serif','#fff',28);qy+=12;qy+=wrapped(layout.your,96,qy,'600 16px Trebuchet MS,Arial,sans-serif',layout.selectedCorrect?'#49e0a1':'#f18b98',24);qy+=wrapped(layout.right,96,qy,'800 16px Trebuchet MS,Arial,sans-serif','#49e0a1',24);if(layout.why.length){qy+=8;wrapped(layout.why,96,qy,'500 15px Trebuchet MS,Arial,sans-serif','#b8c8dc',23);}y+=layout.height+18;});
+ y+=250;y=section('Next-step study plan','A concise guide based on this attempt',y);
+ const nextSteps=[
+  'Review the subject areas with the lowest accuracy.',
+  'Revisit the concepts behind missed and unanswered items in your study materials.',
+  'Practise a fresh question set and compare accuracy, completion and pacing.'
+ ];
+ nextSteps.forEach((item,index)=>{round(70,y,940,76,12,index%2?'#102641':'#142d4b','#344e6b');text(String(index+1).padStart(2,'0'),98,y+44,'900 22px Trebuchet MS,Arial,sans-serif','#e8be45');text(item,150,y+43,'700 19px Trebuchet MS,Arial,sans-serif','#f5f7fb');y+=88;});
  y+=10;round(70,y,940,116,16,'#251b2d','#9c4858');
  text('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y+42,'900 22px Trebuchet MS,Arial,sans-serif','#e8be45','center');
  text('JAMB  •  WAEC  •  NECO  •  POST-UTME',W/2,y+72,'700 15px Trebuchet MS,Arial,sans-serif','#d2dced','center');
@@ -4416,10 +4410,10 @@ async function shareSoloCanvasV2(canvas,filename,title,kind){
   const pdf=new window.jspdf.jsPDF({orientation:'p',unit:'px',format:[canvas.width,canvas.height],compress:true});
   pdf.addImage(jpg,'JPEG',0,0,canvas.width,canvas.height);blob=pdf.output('blob');
  }else{
-  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));
   if(!blob)throw new Error('Image export failed');
  }
- const mime=kind==='pdf'?'application/pdf':'image/png';
+ const mime=kind==='pdf'?'application/pdf':'image/jpeg';
  const file=new File([blob],filename,{type:mime});
  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
   try{await navigator.share({files:[file],title});toast('Result shared.');return;}
@@ -4443,8 +4437,7 @@ async function shareSoloResultPdfV3(){
     const W=595.28,H=841.89,M=40,CW=W-M*2;
     const C={navy:[4,13,31],navy2:[24,24,43],blue:[177,42,63],gold:[232,190,69],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[244,241,244],line:[218,220,229],green:[20,145,103],red:[220,54,76],amber:[194,137,28],ice:[222,235,250]};
     const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
-    const audit=Array.isArray(d.answerReview)?d.answerReview:[];
-    const total=Math.max(0,Number(d.total)||0);
+      const total=Math.max(0,Number(d.total)||0);
     const correct=Math.max(0,Number(d.correct)||0);
     const attempted=Math.max(0,Number(d.attempted??audit.filter(q=>q.selected!==null&&q.selected!==undefined).length)||0);
     const incorrect=Math.max(0,Number(d.incorrect??attempted-correct)||0);
@@ -4583,11 +4576,11 @@ async function shareSoloResultPdfV3(){
     y=126;
     box(M,y,CW,85,C.navy,C.navy,10);
     label('PERFORMANCE INTERPRETATION',M+14,y+20,C.gold);
-    const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and answer review to guide the next revision session.':score>=50?'Developing command. Focused practice on missed questions and the underlying concepts is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
+    const interpretation=score>=85?'High consistency in this attempt. Protect the strong areas while testing whether the result holds across a fresh question set.':score>=70?'A solid attempt with clear opportunities to improve consistency. Use the missed questions and answer review to guide the next revision session.':score>=50?'Developing command. Focused practice on missed topics and the underlying concepts is likely to be more useful than repeating everything equally.':'This attempt signals that a structured return to the underlying concepts may be useful. Start with explanations, then practise similar questions before a full retake.';
     write(interpretation,M+14,y+41,CW-28,{size:8,color:C.white,leading:1.35});y+=103;
     sectionTitle('SCORE-LED IMPROVEMENT PLAN',y);y+=23;
     const actionItems=[
-      score>=85?'Maintain accuracy by attempting a fresh, mixed question set under the same time conditions.':'Revisit the explanations for every incorrect and skipped question before attempting a fresh set.',
+      score>=85?'Maintain accuracy by attempting a fresh, mixed question set under the same time conditions.':'Revisit the study concepts behind incorrect and skipped questions before attempting a fresh set.',
       accuracy<70?'Build accuracy first: explain why the correct option is right before increasing speed.':'Preserve accuracy while gradually improving response consistency.',
       completion<100?'Improve completion by allocating time across the full question set and returning to difficult items.':'Keep a steady pace without sacrificing careful reading.',
       incorrect?'Track recurring reasoning errors in your notes and verify the underlying concept with new questions.':'Use a new question set to confirm that this strong result is repeatable.'
@@ -4602,40 +4595,12 @@ async function shareSoloResultPdfV3(){
     y+=10;sectionTitle('RECOMMENDED STUDY SEQUENCE',y);y+=22;
     const steps=[
       '1. RELEARN — revisit the concepts behind the missed or skipped questions.',
-      '2. UNDERSTAND — read each explanation and write down why the correct option works.',
+      '2. UNDERSTAND — review the relevant study material and write down the key concept.',
       '3. PRACTISE — answer a fresh, balanced set of questions without checking notes.',
       '4. VERIFY — retake a comparable assessment and compare accuracy, completion and pacing.'
     ];
     steps.forEach(step=>{if(y>H-65)newPage('03 / ACTION PLAN','Study sequence continued');write(step,M,y,CW,{size:8});y+=20;});
-    if(audit.length){
-      newPage('04 / ANSWER AUDIT','Question-by-question review','YOUR RESPONSE • CORRECT ANSWER • EXPLANATION');
-      y=122;
-      write('This audit preserves the responses captured at the end of the attempt. A blank response is shown as skipped.',M,y,CW,{size:7.5,color:C.muted});y+=22;
-      audit.forEach(item=>{
-        const qText=clean(item.question)||'Question '+item.number;
-        const opts=Array.isArray(item.options)?item.options:[];
-        const selected=item.selected===null||item.selected===undefined?'Not answered':String.fromCharCode(65+Math.max(0,Number(item.selected)))+'. '+clean(opts[item.selected]||'');
-        const right=String.fromCharCode(65+Math.max(0,Number(item.correct)))+'. '+clean(opts[item.correct]||'');
-        const isCorrect=item.selected!==null&&item.selected!==undefined&&Number(item.selected)===Number(item.correct);
-        const status=item.selected===null||item.selected===undefined?'SKIPPED':isCorrect?'CORRECT':'REVIEW';
-        const qLines=lines(item.number+'. '+qText,CW-28,8,'bold');
-        const yourLines=lines('YOUR RESPONSE: '+selected,CW-34,7.1);
-        const answerLines=lines('CORRECT ANSWER: '+right,CW-34,7.1);
-        const expLines=item.explanation?lines('WHY: '+item.explanation,CW-34,7):[];
-        const cardH=29+qLines.length*10+yourLines.length*9+answerLines.length*9+(expLines.length?5+expLines.length*8.8:0);
-        if(y+cardH>H-43){pdf.addPage();page++;header('04 / ANSWER AUDIT','Question-by-question review');y=116;}
-        box(M,y,CW,cardH,C.white,C.line,6);
-        pdf.setFillColor(...(isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red));pdf.roundedRect(M,y,4,cardH,2,2,'F');
-        label('QUESTION '+item.number,M+12,y+13,C.blue);
-        label(status,W-M-12-(status.length*4.2),y+13,isCorrect?C.green:item.selected===null||item.selected===undefined?C.amber:C.red);
-        let qy=y+28;
-        setText(8,'bold',C.navy);pdf.text(qLines,M+12,qy);qy+=qLines.length*10+3;
-        setText(7.1,'normal',isCorrect?C.green:C.red);pdf.text(yourLines,M+12,qy);qy+=yourLines.length*9;
-        setText(7.1,'bold',C.green);pdf.text(answerLines,M+12,qy);qy+=answerLines.length*9;
-        if(expLines.length){qy+=4;setText(7,'normal',C.muted);pdf.text(expLines,M+12,qy);}
-        y+=cardH+7;
-      });
-    }
+    // Detailed answer review remains inside the live quiz; exports are concise.
     for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);footer();}
     const blob=pdf.output('blob');
     if(!blob||!blob.size)throw new Error('The PDF report was empty.');
