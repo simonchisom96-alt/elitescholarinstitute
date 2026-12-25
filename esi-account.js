@@ -2167,6 +2167,30 @@
         soloUser = soloAuth.currentUser;
       }
 
+      // Reconnect the legacy Single Player identity automatically on every
+      // visit. A previous bridge outage must not strand a valid central ESI
+      // session or require the student to sign in a second time. The server
+      // bridge resolves the existing secondary UID by verified email, so old
+      // leaderboard rows remain attached to their original owner.
+      if (centralUser && !centralUser.isAnonymous && centralUser.email && centralUser.emailVerified) {
+        const soloEmailBeforeReconnect = String(soloUser && soloUser.email || '').trim().toLowerCase();
+        const centralEmailBeforeReconnect = String(centralUser.email || '').trim().toLowerCase();
+        if (!soloUser || soloUser.isAnonymous || soloEmailBeforeReconnect !== centralEmailBeforeReconnect || soloUser.emailVerified !== true) {
+          try {
+            await connectSoloIdentityThroughBridge(soloAuth, centralAuth);
+            soloUser = await waitForAuthReady(soloAuth);
+            window.ESIAccount.secondaryIdentityReady = !!(soloUser && !soloUser.isAnonymous &&
+              soloUser.emailVerified === true &&
+              String(soloUser.email || '').trim().toLowerCase() === centralEmailBeforeReconnect);
+            window.ESIAccount.leaderboardLinkError = '';
+          } catch (reconnectError) {
+            window.ESIAccount.secondaryIdentityReady = false;
+            window.ESIAccount.leaderboardLinkError = String(reconnectError && reconnectError.message || reconnectError);
+            console.warn('[ESI Account] automatic Single Player identity reconnect deferred:', reconnectError && reconnectError.message || reconnectError);
+          }
+        }
+      }
+
       // Single Player permanent access requires both Firebase projects to be
       // authenticated as the same Gmail; central-only sessions silently skipped scores.
       const centralEmail = String(centralUser && centralUser.email || '').trim().toLowerCase();
