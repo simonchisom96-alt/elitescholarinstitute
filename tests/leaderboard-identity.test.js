@@ -27,6 +27,15 @@ test('Anonymous Single Player history is temporary while signed-in history persi
   assert.ok(account.includes("esi_account_data/' + user.uid + '/singlePlayer"));
 });
 
+test('A verified signed-in account automatically passes the Home entrance until explicit sign-out', () => {
+  const account = read('esi-account.js');
+  const home = read('index.html');
+  assert.match(account, /setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
+  assert.match(account, /if \(user && !user\.isAnonymous && user\.email && user\.emailVerified\) \{\s*dismissedThisPage = true;\s*root\.hidden = true;\s*lockPageScroll\(false\);\s*return;/);
+  assert.match(account, /async function signOut\(\)[\s\S]*?accountAuths\.map\(auth => auth\.signOut\(\)\)/);
+  assert.match(home, /confirmESISignOut\(\)/);
+});
+
 test('Forgot Password sends reset mail through the canonical ESI compat Auth project', () => {
   const account = read('esi-account.js');
   assert.match(account, /const centralAuth = getCentralAuth\(\);[\s\S]*?await centralAuth\.sendPasswordResetEmail\(email\);/);
