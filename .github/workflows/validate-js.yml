@@ -59,6 +59,7 @@ jobs:
           node --check password.js
           node --check notification-room.js
           node --check singleplay.js
+          node --check esi-account.js
           node --check esi-question-validator.js
           node --check multiplayer.js
           node --check multiplayer-core.js
@@ -67,6 +68,8 @@ jobs:
           node --check functions/api/onesignal/send.js
       - name: Run ESI CBT regression tests
         run: node --test tests/esi-regression.test.js
+      - name: Run ESI account and Single Player identity regression tests
+        run: node --test tests/leaderboard-identity.test.js
       - name: Run notification listener regression tests
         run: node --test tests/notification-response-listener.test.js
       - name: Validate Firebase function configuration
