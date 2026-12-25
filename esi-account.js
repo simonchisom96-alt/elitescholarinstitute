@@ -1588,6 +1588,15 @@
     const root = document.getElementById('esiGoogleAccount');
     if (!root) return;
     if (!isHomePage()) { root.hidden = true; lockPageScroll(false); return; }
+    // Firebase LOCAL persistence is the sign-in memory for this device.
+    // A verified permanent account must pass the Home entrance automatically
+    // on every reload/navigation; only an explicit sign-out returns to the gate.
+    if (user && !user.isAnonymous && user.email && user.emailVerified) {
+      dismissedThisPage = true;
+      root.hidden = true;
+      lockPageScroll(false);
+      return;
+    }
     if (dismissedThisPage) { root.hidden = true; lockPageScroll(false); return; }
     const signInButton = root.querySelector('.esi-google-signin');
     if ((!user || user.isAnonymous) && dismissedThisPage) {
@@ -1601,11 +1610,11 @@
         profileNameField.value = user.displayName.replace(/[^A-Za-z0-9_ ]/g, '').replace(/\s+/g, ' ').trim().slice(0, profileNameField.maxLength || 10);
       }
       const label = user.displayName || user.email || 'Google account';
-      // Existing Firebase sessions stay active, but the entry gate remains
-      // visible until the user continues or chooses a different account.
-      if (dismissedThisPage) { root.hidden=true; lockPageScroll(false); }
-      else { root.hidden=false; lockPageScroll(true); }
-      setStatus((user.email || label) + ' is securely connected. Continue with this account or choose another.');
+      // A verified session is automatically accepted. No second confirmation
+      // or sign-in is required unless the user explicitly signs out.
+      root.hidden = true;
+      lockPageScroll(false);
+      setStatus((user.email || label) + ' is securely connected.');
       setGoogleButtonLabel(signInButton, 'Continue with Google');
       signInButton.disabled = !readyAuth;
     } else if (user && user.isAnonymous) {
