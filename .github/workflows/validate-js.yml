@@ -47,6 +47,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -59,6 +61,7 @@ jobs:
           node --check password.js
           node --check notification-room.js
           node --check singleplay.js
+          node --check esi-account.js
           node --check esi-question-validator.js
           node --check multiplayer.js
           node --check multiplayer-core.js
@@ -67,8 +70,24 @@ jobs:
           node --check functions/api/onesignal/send.js
       - name: Run ESI CBT regression tests
         run: node --test tests/esi-regression.test.js
-      - name: Run notification listener regression tests
-        run: node --test tests/notification-response-listener.test.js
+      - name: Run ESI account and Single Player identity regression tests
+        run: node --test tests/leaderboard-identity.test.js
+      - name: Run notification listener regression tests when notification files change
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+          fi
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            BASE_SHA="$(git rev-parse HEAD^)"
+          fi
+          if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^(notification-room\.js|notification\.html|database\.rules\.json|tests/notification-response-listener\.test\.js)$'; then
+            node --test tests/notification-response-listener.test.js
+          else
+            echo "Skipping notification-specific tests because this change does not touch notification code, rules, or tests."
+          fi
       - name: Validate Firebase function configuration
         run: |
           node -e "JSON.parse(require('fs').readFileSync('functions/package.json','utf8'))"

@@ -622,26 +622,12 @@
     status.textContent = 'Please wait while we send your reset email.';
     status.className = 'esi-reset-status';
     try {
-      // Reuse the exact modular Firebase reset method used by Snake and Ladder:
-      // import firebase-auth.js, obtain getAuth(app), then call
-      // sendPasswordResetEmail(auth, email). ESI uses its own Firebase project config.
-      if (!esiResetAuthPromise) {
-        esiResetAuthPromise = (async () => {
-          const [appModule, authModule] = await Promise.all([
-            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
-            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')
-          ]);
-          const resetAppName = 'esiPasswordResetModular';
-          const resetApp = appModule.getApps().find(item => item.name === resetAppName) ||
-            appModule.initializeApp(CENTRAL_CONFIG, resetAppName);
-          return {
-            auth: authModule.getAuth(resetApp),
-            sendPasswordResetEmail: authModule.sendPasswordResetEmail
-          };
-        })();
-      }
-      const resetService = await esiResetAuthPromise;
-      await resetService.sendPasswordResetEmail(resetService.auth, email);
+      // Use the already-initialized compat Auth instance for the canonical ESI
+      // account project. Avoid creating a second modular Auth instance: sign-in,
+      // provider state and password recovery must target the same project/session.
+      const centralAuth = getCentralAuth();
+      if (!centralAuth) throw new Error('The ESI password-reset service is unavailable. Please refresh and try again.');
+      await centralAuth.sendPasswordResetEmail(email);
       status.textContent = 'If an ESI account uses this email, a reset link has been sent. Check Inbox and Spam/Junk.';
       status.className = 'esi-reset-status success';
       button.textContent = 'RESET LINK SENT';
