@@ -4008,7 +4008,23 @@ function attachSharedUsernameWatch(soloUser){
 window.addEventListener('storage',event=>{
     if(event.key==='esi_shared_username_v1'&&event.newValue)refreshSharedSoloUsername();
 });
-window.addEventListener('esi:permanent-username-changed',()=>refreshSharedSoloUsername());
+window.addEventListener('online',()=>{
+    if(pendingSoloLeaderboardResult&&auth.currentUser&&!auth.currentUser.isAnonymous){
+        ensureSoloLeaderboardIdentity(pendingSoloLeaderboardResult).catch(error=>console.warn('[Leaderboard] pending score retry failed:',error&&error.message));
+    }
+});
+window.addEventListener('esi:permanent-username-changed',event=>{
+    const detail=event&&event.detail||{};
+    const soloUser=auth.currentUser;
+    // The central service emits after both username reservations and mirrored
+    // leaderboard rows commit. Update the active Solo cache immediately.
+    if(detail.username&&soloUser&&!soloUser.isAnonymous&&
+       (!detail.soloUid||detail.soloUid===soloUser.uid)){
+        myUid=soloUser.uid;
+        localStorage.setItem(LB_USER,JSON.stringify({name:String(detail.username).trim(),uid:soloUser.uid}));
+    }
+    refreshSharedSoloUsername();
+});
 async function ensureSoloLeaderboardIdentity(payload){
     if(!auth.currentUser||auth.currentUser.isAnonymous)return false;
     if(soloLeaderboardTask)return soloLeaderboardTask;
@@ -4029,7 +4045,11 @@ async function ensureSoloLeaderboardIdentity(payload){
         }
         if(payload&&lastSyncedSoloAttemptId!==payload.id){
             const saved=await updateGlobalLB(payload.score,payload.avgSpeedPerQ,payload.totalOps);
-            if(saved)lastSyncedSoloAttemptId=payload.id;
+            if(saved){lastSyncedSoloAttemptId=payload.id;pendingSoloLeaderboardResult=null;}
+            else{
+                pendingSoloLeaderboardResult=payload;
+                console.warn('[Leaderboard] completed Single Player score is pending a verified database write.');
+            }
         }
         return true;
     })().finally(()=>{soloLeaderboardTask=null;});
@@ -4101,12 +4121,17 @@ function calcRankingScore(entry){
 
 async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false){
     if(IS_REDO){return false;}
+    const activeUser=auth.currentUser;
+    if(!activeUser||activeUser.isAnonymous||!activeUser.uid)return false;
+    // A stale local profile from a previous device/account must never suppress
+    // the current authenticated player's leaderboard write.
+    myUid=activeUser.uid;
     let u=getLBUser();
-    if(!u && auth.currentUser && !auth.currentUser.isAnonymous){
-        await restoreLeaderboardIdentity(auth.currentUser);
+    if(!u||u.uid!==activeUser.uid){
+        await restoreLeaderboardIdentity(activeUser);
         u=getLBUser();
     }
-    if(!u || !myUid || !auth.currentUser || auth.currentUser.isAnonymous)return false;
+    if(!u||u.uid!==activeUser.uid||myUid!==activeUser.uid)return false;
     try{
         const normalized=String(u.name||'').trim().replace(/\s+/g,' ').toLowerCase();
         const ownerSnap=await db.ref(LB_NAMES+'/'+normalized).get();
