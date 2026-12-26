@@ -5,20 +5,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const read = file => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
 
-test('Single Player withholds results until a signed-in user has a permanent username', () => {
+test('Single Player score delivery uses the central ESI identity and never blocks result display on a second sign-in', () => {
   const solo = read('singleplay.js');
-  assert.match(solo, /\$\('res'\)\.style\.display='none'/);
-  assert.match(solo, /pendingSoloResultReveal=true/);
+  assert.match(solo, /function isSoloSignedIn\(\)\{return isESIPermanentAccount\(\);\}/);
   assert.match(solo, /ensureSoloLeaderboardIdentity\(lastSoloLeaderboardPayload\)/);
-  assert.match(solo, /if\(!restored\)[\s\S]*?pendingSoloResultReveal=true[\s\S]*?nameModal/);
+  assert.match(solo, /pendingSoloResultReveal=true/);
   assert.match(solo, /if\(pendingSoloResultReveal\)[\s\S]*?\$\('res'\)\.style\.display='block'/);
+  assert.match(solo, /window\.ESIAccount\.getAuth\(\)/);
+  assert.doesNotMatch(solo, /if\(!restored\)[\s\S]*?nameModal/);
 });
 
 test('Anonymous Single Player history is temporary while signed-in history persists', () => {
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.ok(soloHtml.includes('singleplay.js?v=20261225-entrance-guest-summary-3'));
+  assert.ok(soloHtml.includes('singleplay.js?v=20261226-central-score-authority-1'));
   assert.ok(solo.includes("sessionStorage.getItem('esi_guest_visit_active_v1')==='1'"));
   assert.ok(solo.includes('function isESIPermanentAccount()'));
   assert.ok(solo.includes('const historyAvailable=canUseSoloHistory();'));
@@ -188,14 +189,21 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
 
-test('Single Player leaderboard still requires a same-Gmail Solo identity', () => {
+test('Single Player scores are submitted through the trusted central-account function, not browser leaderboard writes', () => {
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
+  const functions = read('functions/index.js');
   assert.match(account, /soloEmail === centralEmail/);
   assert.doesNotMatch(account, /throw Object\.assign\(new Error\('Your ESI account signed in/);
   assert.match(account, /const identityReady = centralPermanentAccount/);
-  assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\)\{/);
-  assert.match(solo, /if\(!u\|\|u\.uid!==activeUser\.uid\|\|myUid!==activeUser\.uid\)return false;/);
+  assert.match(solo, /function isSoloSignedIn\(\)\{return isESIPermanentAccount\(\);\}/);
+  assert.match(solo, /submitSinglePlayerScore/);
+  assert.match(solo, /SOLO_SCORE_OUTBOX_KEY='esi_solo_score_outbox_v1'/);
+  assert.match(solo, /async function flushSoloScoreOutbox\(\)/);
+  assert.doesNotMatch(solo, /await ref\.set\(me\)/);
+  assert.match(functions, /exports\.submitSinglePlayerScore = onRequest/);
+  assert.match(functions, /soloLeaderboardAdminDb\.ref\("leaderboard\//);
+  assert.match(functions, /processedAttempts/);
 });
 
 test('Multiplayer username changes immediately update the Single Player display identity', () => {
@@ -256,4 +264,17 @@ test('A remembered verified ESI account retries the Single Player identity bridg
   assert.match(startup, /soloUser = await waitForAuthReady\(soloAuth\)/);
   assert.match(startup, /leaderboardLinkError/);
   assert.match(startup, /automatic Single Player identity reconnect deferred/);
+});
+
+test('The score endpoint validates the central ESI token and fixes the legacy bridge bearer parser', () => {
+  const functions = read('functions/index.js');
+  const bridgeStart = functions.indexOf('exports.linkSoloLeaderboardIdentity');
+  const bridgeEnd = functions.indexOf('exports.submitSinglePlayerScore', bridgeStart);
+  const bridge = functions.slice(bridgeStart, bridgeEnd);
+  assert.match(bridge, /authorization\.match\(\/\^Bearer\\s\+\(\.\+\)\$\/i\)/);
+  assert.match(functions, /caller\.aud !== "project-76067"/);
+  assert.match(functions, /caller\.email_verified !== true/);
+  assert.match(functions, /verifyIdToken\(match\[1\], true\)/);
+  assert.match(functions, /caller\.firebase && caller\.firebase\.sign_in_provider === "anonymous"/);
+  assert.match(functions, /rowRef\.transaction/);
 });

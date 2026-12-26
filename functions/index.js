@@ -752,10 +752,11 @@ exports.emailNewEsiActivity = onValueCreated(
 // are retained; only a verified central email can obtain a custom token for
 // the secondary account with that same email.
 const soloLeaderboardAdminApp = initializeApp(
-  { projectId: "leadersboard-7dacc" },
+  { projectId: "leadersboard-7dacc", databaseURL: "https://leadersboard-7dacc-default-rtdb.firebaseio.com" },
   "esi-solo-leaderboard-admin"
 );
 const soloLeaderboardAdminAuth = getAuth(soloLeaderboardAdminApp);
+const soloLeaderboardAdminDb = getDatabase(soloLeaderboardAdminApp);
 
 exports.linkSoloLeaderboardIdentity = onRequest(
   {
@@ -773,7 +774,7 @@ exports.linkSoloLeaderboardIdentity = onRequest(
     }
 
     const authorization = String(request.get("authorization") || "");
-    const match = authorization.match(/^Bearer\\s+(.+)$/i);
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
     if (!match) {
       response.status(401).json({ error: "Sign in to your ESI account first." });
       return;
@@ -837,3 +838,124 @@ exports.linkSoloLeaderboardIdentity = onRequest(
     }
   }
 );
+
+// Trusted score endpoint: only a verified central ESI account can submit.
+// Existing Single Player monthly rows and legacy UIDs remain the write target.
+exports.submitSinglePlayerScore = onRequest(
+  { region: "us-central1", timeoutSeconds: 30, memory: "256MiB", maxInstances: 30, cors: ESI_ALLOWED_ORIGINS },
+  async (request, response) => {
+    if (request.method !== "POST") {
+      response.set("Allow", "POST");
+      response.status(405).json({ error: "Method not allowed." });
+      return;
+    }
+    const authorization = String(request.get("authorization") || "");
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      response.status(401).json({ error: "Sign in to your ESI account first." });
+      return;
+    }
+    try {
+      const caller = await getAuth().verifyIdToken(match[1], true);
+      if (caller.aud !== "project-76067" ||
+          caller.iss !== "https://securetoken.google.com/project-76067" ||
+          caller.email_verified !== true ||
+          typeof caller.email !== "string" || !caller.email.trim() ||
+          (caller.firebase && caller.firebase.sign_in_provider === "anonymous")) {
+        response.status(403).json({ error: "A verified permanent ESI account is required." });
+        return;
+      }
+
+      const data = request.body || {};
+      const attemptId = String(data.attemptId || "");
+      const score = Number(data.score);
+      const avgSpeedPerQ = Number(data.avgSpeedPerQ);
+      const totalOps = Number(data.totalOps);
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(attemptId) ||
+          !Number.isFinite(score) || score < 0 || score > 100 ||
+          !Number.isFinite(avgSpeedPerQ) || avgSpeedPerQ < 1 || avgSpeedPerQ > 3600 ||
+          !Number.isInteger(totalOps) || totalOps < 1 || totalOps > 1000) {
+        response.status(400).json({ error: "The completed quiz result is invalid." });
+        return;
+      }
+
+      const centralUid = caller.uid;
+      const profileSnap = await db.ref("mp_users/" + centralUid).get();
+      const profile = profileSnap.val() || {};
+      const name = String(profile.username || "").trim();
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) {
+        response.status(409).json({ error: "Set your permanent username in Multiplayer before your Single Player score can be ranked." });
+        return;
+      }
+      const nameOwner = (await db.ref("mp_usernames/" + name.toLowerCase()).get()).val();
+      if (nameOwner !== centralUid) {
+        response.status(409).json({ error: "Your Multiplayer username reservation could not be verified." });
+        return;
+      }
+
+      const email = caller.email.trim().toLowerCase();
+      let soloUser;
+      try {
+        soloUser = await soloLeaderboardAdminAuth.getUserByEmail(email);
+      } catch (lookupError) {
+        if (!lookupError || lookupError.code !== "auth/user-not-found") throw lookupError;
+        soloUser = await soloLeaderboardAdminAuth.createUser({
+          email, emailVerified: true, displayName: String(caller.name || name).slice(0, 100)
+        });
+      }
+      if (!soloUser || soloUser.disabled) {
+        response.status(403).json({ error: "The Single Player account is unavailable." });
+        return;
+      }
+
+      const soloUid = soloUser.uid;
+      const nameRef = soloLeaderboardAdminDb.ref("leaderboard_names/" + name.toLowerCase());
+      const nameClaim = await nameRef.transaction(current => {
+        const owner = current && typeof current === "object" ? current.uid : current;
+        if (owner && owner !== soloUid) return;
+        return { uid: soloUid, name };
+      }, undefined, false);
+      if (!nameClaim.committed) {
+        response.status(409).json({ error: "That username is already reserved by another Single Player account." });
+        return;
+      }
+
+      const month = new Date().toISOString().slice(0, 7);
+      const rowRef = soloLeaderboardAdminDb.ref("leaderboard/" + month + "/" + soloUid);
+      let alreadyRecorded = false;
+      const result = await rowRef.transaction(current => {
+        const row = current && typeof current === "object" ? current : {};
+        alreadyRecorded = false;
+        const processed = row.processedAttempts && typeof row.processedAttempts === "object" ? row.processedAttempts : {};
+        if (processed[attemptId]) {
+          alreadyRecorded = true;
+          return;
+        }
+        const quizCount = Math.max(0, Number(row.quizCount) || 0) + 1;
+        const totalScore = Math.max(0, Number(row.totalScore) || 0) + score;
+        const totalSpeed = Math.max(0, Number(row.totalSpeed) || 0) + avgSpeedPerQ;
+        const nextTotalOps = Math.max(0, Number(row.totalOps) || 0) + totalOps;
+        processed[attemptId] = true;
+        return {
+          ...row, uid: soloUid, name, quizCount, totalScore, totalSpeed, totalOps: nextTotalOps,
+          avgScore: +(totalScore / quizCount).toFixed(1),
+          avgSpeed: +(totalSpeed / quizCount).toFixed(1),
+          lastSeen: Date.now(), processedAttempts: processed
+        };
+      }, undefined, false);
+      if (!result.committed && !alreadyRecorded) {
+        const latest = result.snapshot && result.snapshot.val();
+        alreadyRecorded = !!(latest && latest.processedAttempts && latest.processedAttempts[attemptId]);
+      }
+      if (!result.committed && !alreadyRecorded) throw new Error("The leaderboard transaction was not committed.");
+      response.status(200).json({ ok: true, alreadyRecorded, uid: soloUid, name, month });
+    } catch (error) {
+      logger.error("Trusted Single Player score submission failed", {
+        code: error && error.code || "unknown",
+        message: String(error && error.message || error).slice(0, 220)
+      });
+      response.status(503).json({ error: String(error && error.message || "The Single Player score could not be recorded.").slice(0, 220) });
+    }
+  }
+);
+
