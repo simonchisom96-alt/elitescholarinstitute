@@ -733,9 +733,10 @@
         monthKeys.push(monthCursor.toISOString().slice(0, 7));
         monthCursor.setUTCMonth(monthCursor.getUTCMonth() - 1);
       }
-      const rowSnapshots = await Promise.all(monthKeys.map(month =>
-        soloDb.ref('leaderboard/' + month + '/' + soloUid).get()
-      ));
+      const [rowSnapshots, mpRowSnapshots] = await Promise.all([
+        Promise.all(monthKeys.map(month => soloDb.ref('leaderboard/' + month + '/' + soloUid).get())),
+        Promise.all(monthKeys.map(month => centralDb.ref('mp_global_lb/' + month + '/' + centralUid).get()))
+      ]);
       const rowsToRename = [];
       let previousSoloName = '';
       rowSnapshots.forEach((snapshot, index) => {
@@ -745,6 +746,16 @@
         if (!previousSoloName && rowName) previousSoloName = rowName;
         if (rowName !== cleaned) {
           rowsToRename.push({ ref: soloDb.ref('leaderboard/' + monthKeys[index] + '/' + soloUid), previousName: rowName });
+        }
+      });
+      // Keep every existing Multiplayer monthly leaderboard entry on the same
+      // permanent name too; old results retain their UID and ranking statistics.
+      mpRowSnapshots.forEach((snapshot, index) => {
+        if (!snapshot.exists()) return;
+        const row = snapshot.val() || {};
+        const rowName = String(row.name || '').trim();
+        if (rowName !== cleaned) {
+          rowsToRename.push({ ref: centralDb.ref('mp_global_lb/' + monthKeys[index] + '/' + centralUid), previousName: rowName });
         }
       });
 

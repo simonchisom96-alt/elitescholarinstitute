@@ -217,6 +217,24 @@ test('Multiplayer username changes immediately update the Single Player display 
   assert.match(multiplayer, /await window\.ESIAccount\.setPermanentUsername\(cleaned\)/);
 });
 
+test('Multiplayer username changes rename both systems monthly leaderboard rows without changing scores', () => {
+  const account = read('esi-account.js');
+  const multiplayer = read('multiplayer-core.js');
+  assert.match(account, /mp_global_lb\/\' \+ month \+ \'\//);
+  assert.match(account, /leaderboard\/\' \+ month \+ \'\//);
+  assert.match(account, /rowsToRename\.push\(\{ ref: centralDb\.ref\('mp_global_lb\//);
+  assert.match(account, /rowsToRename\.push\(\{ ref: soloDb\.ref\('leaderboard\//);
+  assert.match(multiplayer, /await updateMPLeaderboard\(\);\s*\$\('profNewName'\)/);
+  assert.match(multiplayer, /const leaderboardSaved=await updateMPLeaderboard\(\)/);
+});
+
+test('Single Player queued quiz scores retry when either Firebase identity becomes available', () => {
+  const solo = read('singleplay.js');
+  assert.match(solo, /await flushSoloScoreOutbox\(\);\s*if\(lastSoloLeaderboardPayload\)/);
+  assert.match(solo, /auth\.onAuthStateChanged\(user=>\{\s*if\(user&&!user\.isAnonymous\)/);
+  assert.match(solo, /ensureSoloLeaderboardIdentity\(lastSoloLeaderboardPayload\)/);
+});
+
 test('Single Player result image is crisp PNG and excludes topic and question breakdowns', () => {
   const solo = read('singleplay.js');
   const start = solo.indexOf('async function buildSoloResultCanvasV2');

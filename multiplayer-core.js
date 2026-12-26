@@ -3423,6 +3423,7 @@ async function confirmMPName(){
         await mdb.ref('mp_users/'+MY_UID).update(newProfile);
         ME=newProfile;
         cacheMPProfile();
+        await updateMPLeaderboard();
         $('nameModal').classList.remove('active');
         err.style.display='none';
         toast('Your permanent ESI username is now '+cleaned+'.');
@@ -3456,6 +3457,8 @@ async function changeUsername(){
         }
         ME={...ME,...saved,username:saved.username,usernameLower:saved.usernameLower};
         cacheMPProfile();
+        // Rewrite the live Multiplayer leaderboard row immediately as well.
+        await updateMPLeaderboard();
         $('profNewName').value='';
         toast('Username updated in Multiplayer and Single Player.');
         onProfileReady();
@@ -8262,7 +8265,11 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         questions:qArr, answerKey:keyArr, myAnswers,
         ts:firebase.database.ServerValue.TIMESTAMP
     });
-    await updateMPLeaderboard();
+    const leaderboardSaved=await updateMPLeaderboard();
+    if(!leaderboardSaved){
+        console.warn('[MP-LB] match profile was saved, but leaderboard row needs retry.');
+        window.dispatchEvent(new CustomEvent('esi:multiplayer-leaderboard-pending'));
+    }
 }
 
 // ============================================================================================
@@ -8663,7 +8670,13 @@ async function updateMPLeaderboard(){
         equippedNameColor: ME.equippedNameColor||null
     };
     entry.rankScore=calcMPRankingScore(entry);
-    try{ await mdb.ref(key+'/'+MY_UID).set(entry); }catch(e){ console.warn('[MP-LB] update failed', e); }
+    try{
+        await mdb.ref(key+'/'+MY_UID).set(entry);
+        return true;
+    }catch(e){
+        console.warn('[MP-LB] update failed', e);
+        return false;
+    }
 }
 // Resolve old duplicate Arena display names using the authoritative
 // mp_usernames reservation. Keep legacy rows in storage for safe recovery.

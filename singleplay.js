@@ -2667,7 +2667,11 @@ auth.onAuthStateChanged(user=>{
         // The authenticated UID is the durable profile key. Restore the
         // permanent username only after the central Home-page decision.
         if (!user.isAnonymous) {
-            restoreLeaderboardIdentity(user).then(()=>{
+            restoreLeaderboardIdentity(user).then(async()=>{
+                // A quiz may have finished while the second Firebase session was
+                // still being restored. Resume its exact queued attempt as soon
+                // as the authenticated Solo UID becomes available.
+                await flushSoloScoreOutbox();
                 if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
             }).catch(error =>
                 console.warn('[Leaderboard] profile restore unavailable:', error && error.message)
@@ -4189,6 +4193,18 @@ if(esiCentralAppForScoreRetry){
         if(user&&!user.isAnonymous)flushSoloScoreOutbox();
     });
 }
+// The secondary leaderboard Firebase session can finish restoring after the
+// central ESI account. Retry immediately on that auth transition too.
+auth.onAuthStateChanged(user=>{
+    if(user&&!user.isAnonymous){
+        flushSoloScoreOutbox();
+        if(lastSoloLeaderboardPayload&&lastSyncedSoloAttemptId!==lastSoloLeaderboardPayload.id){
+            ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload).catch(error=>
+                console.warn('[Leaderboard] pending quiz submission retry deferred:',error&&error.message)
+            );
+        }
+    }
+});
 
 async function updateGlobalLB(score,avgSpeedPerQ,totalOps=1,isAuto=false,attemptId=null){
     if(IS_REDO)return false;
