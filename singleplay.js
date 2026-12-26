@@ -4136,10 +4136,16 @@ async function deliverSoloScore(item){
         ? window.ESIAccount.getAuth() : null;
     const user=accountAuth&&accountAuth.currentUser;
     if(!user||user.isAnonymous)throw new Error('A permanent ESI account is required.');
+    const soloUser=auth&&auth.currentUser;
+    if(!soloUser||soloUser.isAnonymous||
+       String(soloUser.email||'').trim().toLowerCase()!==String(user.email||'').trim().toLowerCase()){
+        throw new Error('Your secure Single Player account is still connecting. Your score is safely queued.');
+    }
     const token=await user.getIdToken();
-    const response=await fetch('https://us-central1-project-76067.cloudfunctions.net/submitSinglePlayerScore',{
+    const soloToken=await soloUser.getIdToken();
+    const response=await fetch('/api/esi/submit-score',{
         method:'POST',
-        headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        headers:{'Authorization':'Bearer '+token,'X-ESI-Solo-Authorization':'Bearer '+soloToken,'Content-Type':'application/json'},
         body:JSON.stringify(item)
     });
     const data=await response.json().catch(()=>({}));
