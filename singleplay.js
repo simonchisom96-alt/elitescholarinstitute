@@ -4405,7 +4405,7 @@ async function buildSoloResultCanvasV2(){
  const score=Math.max(0,Math.min(100,Number(d.perc)||0));
  const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0));
  const completion=Math.max(0,Math.min(100,Number(d.completionRate??(d.total?attempted/d.total*100:0))||0));
- const W=1080,scale=3,cv=document.createElement('canvas');
+ const W=1080,scale=3.5,cv=document.createElement('canvas');
  cv.width=W*scale;cv.height=100*scale;
  let ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const wrap=(value,maxWidth,font)=>{
@@ -4495,7 +4495,10 @@ async function shareSoloResultPdfV3(){
     const W=595.28,H=841.89,M=40,CW=W-M*2;
     const C={navy:[4,13,31],navy2:[24,24,43],blue:[177,42,63],gold:[232,190,69],white:[255,255,255],ink:[25,39,59],muted:[103,120,143],pale:[244,241,244],line:[218,220,229],green:[20,145,103],red:[220,54,76],amber:[194,137,28],ice:[222,235,250]};
     const rows=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
-      const total=Math.max(0,Number(d.total)||0);
+    // The answer audit belongs to the completed result object. Keep PDF export
+    // self-contained instead of referencing an undefined outer variable.
+    const audit=Array.isArray(d.answerReview)?d.answerReview:[];
+    const total=Math.max(0,Number(d.total)||0);
     const correct=Math.max(0,Number(d.correct)||0);
     const attempted=Math.max(0,Number(d.attempted??audit.filter(q=>q.selected!==null&&q.selected!==undefined).length)||0);
     const incorrect=Math.max(0,Number(d.incorrect??attempted-correct)||0);
