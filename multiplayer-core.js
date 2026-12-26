@@ -8659,9 +8659,11 @@ function calcMPRankingScore(e){
     return +(elo + experienceFactor + contribFactor).toFixed(2);
 }
 
+let mpLeaderboardWritePending=false;
+let mpLeaderboardRetryInFlight=false;
 async function updateMPLeaderboard(){
     // Anonymous sessions are temporary display identities and never enter rankings.
-    if(!ME||ME.isAnonymous||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous||mauth.currentUser.uid!==MY_UID||!String(ME.username||'').trim())return;
+    if(!ME||ME.isAnonymous||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous||mauth.currentUser.uid!==MY_UID||!String(ME.username||'').trim())return false;
     let month=curMonthMP();let key=MP_LB_PREFIX+month;
     let entry={
         uid:MY_UID, name:ME.username, elo:ME.elo, wins:ME.wins||0, losses:ME.losses||0,
@@ -8672,12 +8674,26 @@ async function updateMPLeaderboard(){
     entry.rankScore=calcMPRankingScore(entry);
     try{
         await mdb.ref(key+'/'+MY_UID).set(entry);
+        mpLeaderboardWritePending=false;
         return true;
-    }catch(e){
-        console.warn('[MP-LB] update failed', e);
+    }catch(_error){
+        mpLeaderboardWritePending=true;
         return false;
     }
 }
+window.addEventListener('esi:multiplayer-leaderboard-pending',()=>{
+    mpLeaderboardWritePending=true;
+    if(!mpLeaderboardRetryInFlight){
+        mpLeaderboardRetryInFlight=true;
+        updateMPLeaderboard().finally(()=>{mpLeaderboardRetryInFlight=false;});
+    }
+});
+mdb.ref('.info/connected').on('value',snapshot=>{
+    if(snapshot.val()===true && mpLeaderboardWritePending && !mpLeaderboardRetryInFlight){
+        mpLeaderboardRetryInFlight=true;
+        updateMPLeaderboard().finally(()=>{mpLeaderboardRetryInFlight=false;});
+    }
+});
 // Resolve old duplicate Arena display names using the authoritative
 // mp_usernames reservation. Keep legacy rows in storage for safe recovery.
 async function keepCanonicalMPNames(entries){

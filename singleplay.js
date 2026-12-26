@@ -2668,14 +2668,9 @@ auth.onAuthStateChanged(user=>{
         // permanent username only after the central Home-page decision.
         if (!user.isAnonymous) {
             restoreLeaderboardIdentity(user).then(async()=>{
-                // A quiz may have finished while the second Firebase session was
-                // still being restored. Resume its exact queued attempt as soon
-                // as the authenticated Solo UID becomes available.
                 await flushSoloScoreOutbox();
                 if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
-            }).catch(error =>
-                console.warn('[Leaderboard] profile restore unavailable:', error && error.message)
-            );
+            }).catch(()=>{});
         }
         return;
     }
@@ -2693,10 +2688,10 @@ auth.onAuthStateChanged(user=>{
                 if(!activeUser.isAnonymous){
                     restoreLeaderboardIdentity(activeUser).then(()=>{
                         if(lastSoloLeaderboardPayload) return ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload);
-                    }).catch(error=>console.warn('[Leaderboard] profile restore unavailable:',error&&error.message));
+                    }).catch(()=>{});
                 }
             }
-        }).catch(error=>console.warn('[Auth] identity restoration failed:',error));
+        }).catch(()=>{});
     }
 });
 const FB_CACHE='elite_fb_cache_v1_';
@@ -4028,6 +4023,9 @@ window.addEventListener('esi:permanent-username-changed',event=>{
         localStorage.setItem(LB_USER,JSON.stringify({name:String(detail.username).trim(),uid:soloUser.uid}));
     }
     refreshSharedSoloUsername();
+    if(pendingSoloLeaderboardResult && detail.username){
+        ensureSoloLeaderboardIdentity(pendingSoloLeaderboardResult).catch(()=>{});
+    }
 });
 async function ensureSoloLeaderboardIdentity(payload){
     const accountAuth=window.ESIAccount&&typeof window.ESIAccount.getAuth==='function'
@@ -4043,18 +4041,20 @@ async function ensureSoloLeaderboardIdentity(payload){
         if(sharedName){
             localStorage.setItem(LB_USER,JSON.stringify({name:sharedName,uid:myUid}));
         }else{
-            // Multiplayer owns username creation. Keep the result visible and
-            // queue the score until the student establishes that username there.
-            toast('Set your permanent ESI username in Multiplayer to appear on the Single Player leaderboard.');
+            // Multiplayer owns username creation. Keep the completed result
+            // available; the username-change event submits it immediately.
         }
         if(payload&&lastSyncedSoloAttemptId!==payload.id){
-            const saved=await updateGlobalLB(payload.score,payload.avgSpeedPerQ,payload.totalOps,false,String(payload.id));
-            if(saved){
-                lastSyncedSoloAttemptId=payload.id;
-                pendingSoloLeaderboardResult=null;
-            }else{
+            if(!sharedName){
                 pendingSoloLeaderboardResult=payload;
-                console.warn('[Leaderboard] completed score is stored in the durable retry queue.');
+            }else{
+                const saved=await updateGlobalLB(payload.score,payload.avgSpeedPerQ,payload.totalOps,false,String(payload.id));
+                if(saved){
+                    lastSyncedSoloAttemptId=payload.id;
+                    pendingSoloLeaderboardResult=null;
+                }else{
+                    pendingSoloLeaderboardResult=payload;
+                }
             }
         }
         return true;
@@ -4175,8 +4175,7 @@ async function flushSoloScoreOutbox(){
                         console.warn('[Leaderboard] saved score is live; modal refresh deferred:',refreshError&&refreshError.message);
                     }
                 }
-            }catch(error){
-                console.warn('[Leaderboard] queued score will retry:',error&&error.message);
+            }catch(_error){
                 break;
             }
         }
@@ -4199,9 +4198,7 @@ auth.onAuthStateChanged(user=>{
     if(user&&!user.isAnonymous){
         flushSoloScoreOutbox();
         if(lastSoloLeaderboardPayload&&lastSyncedSoloAttemptId!==lastSoloLeaderboardPayload.id){
-            ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload).catch(error=>
-                console.warn('[Leaderboard] pending quiz submission retry deferred:',error&&error.message)
-            );
+            ensureSoloLeaderboardIdentity(lastSoloLeaderboardPayload).catch(()=>{});
         }
     }
 });
