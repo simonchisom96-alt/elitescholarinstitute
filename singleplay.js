@@ -4405,7 +4405,7 @@ async function buildSoloResultCanvasV2(){
  const score=Math.max(0,Math.min(100,Number(d.perc)||0));
  const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0));
  const completion=Math.max(0,Math.min(100,Number(d.completionRate??(d.total?attempted/d.total*100:0))||0));
- const W=1080,scale=3.5,cv=document.createElement('canvas');
+ const W=1440,scale=3,cv=document.createElement('canvas');
  cv.width=W*scale;cv.height=100*scale;
  let ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const wrap=(value,maxWidth,font)=>{
@@ -4419,45 +4419,45 @@ async function buildSoloResultCanvasV2(){
  const round=(x,y,w,h,r,fill,stroke)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}};
  const text=(value,x,y,font,color,align='left')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value),x,y);};
  const wrapped=(lines,x,y,font,color,lineHeight)=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign='left';lines.forEach((line,index)=>ctx.fillText(line,x,y+index*lineHeight));return lines.length*lineHeight;};
- const section=(title,subtitle,y)=>{round(58,y,964,74,14,'#142944','#4b3546');round(58,y,9,74,4,'#e83b4c',null);text(title.toUpperCase(),88,y+31,'900 25px "Arial Black",Trebuchet MS,Arial,sans-serif','#e8be45');text(subtitle,88,y+55,'600 15px Trebuchet MS,Arial,sans-serif','#b8c8dc');return y+94;};
+ const section=(title,subtitle,y)=>{round(58,y,964,74,14,'#142944','#4b3546');round(58,y,9,74,4,'#e83b4c',null);text(title.toUpperCase(),88,y+31,'400 25px Arial,sans-serif','#e8be45');text(subtitle,88,y+55,'400 15px Arial,sans-serif','#b8c8dc');return y+94;};
  const logo=await loadSoloShareLogoV2();
  const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#050d20');bg.addColorStop(.52,'#0d203c');bg.addColorStop(1,'#1d1025');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
  ctx.fillStyle='rgba(232,59,76,.10)';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(420,0);ctx.lineTo(0,560);ctx.closePath();ctx.fill();
- ctx.fillStyle='rgba(232,190,69,.07)';ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W,500);ctx.lineTo(760,0);ctx.closePath();ctx.fill();
+ ctx.fillStyle='rgba(232,190,69,.07)';ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W,400);ctx.lineTo(760,0);ctx.closePath();ctx.fill();
  round(22,22,W-44,H-44,22,null,'#e8be45');round(34,34,W-68,H-68,18,null,'rgba(232,59,76,.8)');
  ctx.save();ctx.beginPath();ctx.arc(W/2,145,78,0,Math.PI*2);ctx.fillStyle='#102440';ctx.fill();ctx.strokeStyle='#e8be45';ctx.lineWidth=5;ctx.stroke();
- if(logo){ctx.beginPath();ctx.arc(W/2,145,70,0,Math.PI*2);ctx.clip();ctx.drawImage(logo,W/2-70,75,140,140);}else{text('ESI',W/2,166,'900 60px "Arial Black",Arial,sans-serif','#e8be45','center');}ctx.restore();
- text('ELITE SCHOLAR INSTITUTE',W/2,275,'900 31px "Arial Black",Trebuchet MS,Arial,sans-serif','#e8be45','center');
- text('SINGLE PLAYER  /  PERFORMANCE DOSSIER',W/2,314,'800 19px Trebuchet MS,Arial,sans-serif','#f17b87','center');
+ if(logo){ctx.beginPath();ctx.arc(W/2,145,70,0,Math.PI*2);ctx.clip();ctx.drawImage(logo,W/2-70,75,140,140);}else{text('ESI',W/2,166,'400 60px Arial,sans-serif','#e8be45','center');}ctx.restore();
+ text('ELITE SCHOLAR INSTITUTE',W/2,275,'400 31px Arial,sans-serif','#e8be45','center');
+ text('SINGLE PLAYER  /  PERFORMANCE DOSSIER',W/2,314,'400 19px Arial,sans-serif','#f17b87','center');
  const lb=typeof getLBUser==='function'?getLBUser():null;
- text((lb&&lb.name?lb.name.toUpperCase():'ESI SCHOLAR'),W/2,365,'800 23px Trebuchet MS,Arial,sans-serif','#f4f7fc','center');
- text(new Date(Number(d.when)||Date.now()).toLocaleString(),W/2,399,'500 16px Trebuchet MS,Arial,sans-serif','#a9bad1','center');
+ text((lb&&lb.name?lb.name.toUpperCase():'ESI SCHOLAR'),W/2,365,'400 23px Arial,sans-serif','#f4f7fc','center');
+ text(new Date(Number(d.when)||Date.now()).toLocaleString(),W/2,399,'400 16px Arial,sans-serif','#a9bad1','center');
  round(70,438,940,330,24,'#0e2746','#9a394e');
- text('FINAL PERFORMANCE SCORE',W/2,500,'900 21px Trebuchet MS,Arial,sans-serif','#e8be45','center');
- text(score.toFixed(1)+'%',W/2,635,'900 126px "Arial Black",Trebuchet MS,Arial,sans-serif',score>=70?'#49e0a1':score>=50?'#f0c75d':'#f16a7b','center');
- text(correct+' CORRECT  /  '+Number(d.total||0)+' QUESTIONS',W/2,690,'800 22px Trebuchet MS,Arial,sans-serif','#fff','center');
- text((SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')+'   •   '+(SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice'),W/2,730,'600 17px Trebuchet MS,Arial,sans-serif','#b8c8dc','center');
+ text('FINAL PERFORMANCE SCORE',W/2,400,'400 21px Arial,sans-serif','#e8be45','center');
+ text(score.toFixed(1)+'%',W/2,635,'400 126px Arial,sans-serif',score>=70?'#49e0a1':score>=50?'#f0c75d':'#f16a7b','center');
+ text(correct+' CORRECT  /  '+Number(d.total||0)+' QUESTIONS',W/2,690,'400 22px Arial,sans-serif','#fff','center');
+ text((SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')+'   •   '+(SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice'),W/2,730,'400 17px Arial,sans-serif','#b8c8dc','center');
  const metricData=[['ATTEMPTED',attempted+'/'+Number(d.total||0)],['ACCURACY',accuracy.toFixed(1)+'%'],['COMPLETION',completion.toFixed(1)+'%'],['AVG. RESPONSE',(Number(d.avgSec)||0).toFixed(1)+'s']];
  const gap=14,mw=(940-gap*3)/4;
- metricData.forEach((item,index)=>{const x=70+index*(mw+gap);round(x,795,mw,138,15,'#142f50','#355675');text(item[0],x+mw/2,835,'800 15px Trebuchet MS,Arial,sans-serif','#e8be45','center');text(item[1],x+mw/2,892,'900 30px "Arial Black",Trebuchet MS,Arial,sans-serif','#fff','center');});
+ metricData.forEach((item,index)=>{const x=70+index*(mw+gap);round(x,795,mw,138,15,'#142f50','#355675');text(item[0],x+mw/2,835,'400 15px Arial,sans-serif','#e8be45','center');text(item[1],x+mw/2,892,'400 30px Arial,sans-serif','#fff','center');});
  let y=982;y=section('Subject performance','Accuracy and correct-answer totals by subject',y);
- if(!subjects.length){text('No subject-level breakdown was recorded.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
- subjects.forEach((row,index)=>{const rate=row.total?Math.round(row.correct/row.total*100):0;round(70,y,940,94,12,index%2?'#102641':'#142d4b','#2d4967');text(String(row.subject||'Subject'),94,y+34,'800 21px Trebuchet MS,Arial,sans-serif','#f5f7fb');text(row.correct+'/'+row.total+' correct  •  '+rate+'%',984,y+34,'800 18px Trebuchet MS,Arial,sans-serif',rate>=70?'#49e0a1':rate>=50?'#e8be45':'#f16a7b','right');round(94,y+55,890,12,6,'#263f5e',null);round(94,y+55,Math.max(6,890*rate/100),12,6,rate>=70?'#37c98d':rate>=50?'#e8be45':'#e34c62',null);y+=110;});
+ if(!subjects.length){text('No subject-level breakdown was recorded.',82,y+28,'400 18px Arial,sans-serif','#b8c8dc');y+=65;}
+ subjects.forEach((row,index)=>{const rate=row.total?Math.round(row.correct/row.total*100):0;round(70,y,940,94,12,index%2?'#102641':'#142d4b','#2d4967');text(String(row.subject||'Subject'),94,y+34,'400 21px Arial,sans-serif','#f5f7fb');text(row.correct+'/'+row.total+' correct  •  '+rate+'%',984,y+34,'400 18px Arial,sans-serif',rate>=70?'#49e0a1':rate>=50?'#e8be45':'#f16a7b','right');round(94,y+55,890,12,6,'#263f5e',null);round(94,y+55,Math.max(6,890*rate/100),12,6,rate>=70?'#37c98d':rate>=50?'#e8be45':'#e34c62',null);y+=110;});
  y+=18;
  y+=18;y=section('Performance intelligence','What this attempt says about accuracy, completion and pacing',y);
  const insightRows=[['CORRECT ANSWERS',String(correct),'Questions answered correctly'],['INCORRECT ANSWERS',String(incorrect),'Review explanations and reasoning behind missed answers'],['UNANSWERED QUESTIONS',String(skipped),'Questions left blank in this attempt'],['TIME INVESTED',(Math.floor((Number(d.totalSec)||0)/60)+'m '+Math.floor((Number(d.totalSec)||0)%60)+'s'),'Average response: '+(Number(d.avgSec)||0)+' seconds per question']];
- insightRows.forEach((item,index)=>{const x=70+(index%2)*480,yy=y+Math.floor(index/2)*112;round(x,yy,460,94,13,'#142d4b','#354e6d');text(item[0],x+20,yy+28,'900 15px Trebuchet MS,Arial,sans-serif','#e8be45');text(item[1],x+20,yy+65,'900 29px "Arial Black",Trebuchet MS,Arial,sans-serif','#fff');text(item[2],x+160,yy+62,'500 14px Trebuchet MS,Arial,sans-serif','#b8c8dc');});
+ insightRows.forEach((item,index)=>{const x=70+(index%2)*480,yy=y+Math.floor(index/2)*112;round(x,yy,460,94,13,'#142d4b','#354e6d');text(item[0],x+20,yy+28,'400 15px Arial,sans-serif','#e8be45');text(item[1],x+20,yy+65,'400 29px Arial,sans-serif','#fff');text(item[2],x+160,yy+62,'400 14px Arial,sans-serif','#b8c8dc');});
  y+=250;y=section('Next-step study plan','A concise guide based on this attempt',y);
  const nextSteps=[
   'Review the subject areas with the lowest accuracy.',
   'Revisit the concepts behind missed and unanswered items in your study materials.',
   'Practise a fresh question set and compare accuracy, completion and pacing.'
  ];
- nextSteps.forEach((item,index)=>{round(70,y,940,76,12,index%2?'#102641':'#142d4b','#344e6b');text(String(index+1).padStart(2,'0'),98,y+44,'900 22px Trebuchet MS,Arial,sans-serif','#e8be45');text(item,150,y+43,'700 19px Trebuchet MS,Arial,sans-serif','#f5f7fb');y+=88;});
+ nextSteps.forEach((item,index)=>{round(70,y,940,76,12,index%2?'#102641':'#142d4b','#344e6b');text(String(index+1).padStart(2,'0'),98,y+44,'400 22px Arial,sans-serif','#e8be45');text(item,150,y+43,'400 19px Arial,sans-serif','#f5f7fb');y+=88;});
  y+=10;round(70,y,940,116,16,'#251b2d','#9c4858');
- text('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y+42,'900 22px Trebuchet MS,Arial,sans-serif','#e8be45','center');
- text('JAMB  •  WAEC  •  NECO  •  POST-UTME',W/2,y+72,'700 15px Trebuchet MS,Arial,sans-serif','#d2dced','center');
- text('powered by simonsays.ai',W/2,y+98,'600 13px Trebuchet MS,Arial,sans-serif','#91a5bf','center');
+ text('PRACTISE  •  ANALYSE  •  IMPROVE  •  EXCEL',W/2,y+42,'400 22px Arial,sans-serif','#e8be45','center');
+ text('JAMB  •  WAEC  •  NECO  •  POST-UTME',W/2,y+72,'400 15px Arial,sans-serif','#d2dced','center');
+ text('powered by simonsays.ai',W/2,y+98,'400 13px Arial,sans-serif','#91a5bf','center');
  return cv;
 }
 async function shareSoloCanvasV2(canvas,filename,title,kind){
