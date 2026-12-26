@@ -19,7 +19,7 @@ test('Anonymous Single Player history is temporary while signed-in history persi
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.ok(soloHtml.includes('singleplay.js?v=20261226-central-score-authority-1'));
+  assert.ok(soloHtml.includes('singleplay.js?v=20261226-cloudflare-score-route-2'));
   assert.ok(solo.includes("sessionStorage.getItem('esi_guest_visit_active_v1')==='1'"));
   assert.ok(solo.includes('function isESIPermanentAccount()'));
   assert.ok(solo.includes('const historyAvailable=canUseSoloHistory();'));
@@ -189,21 +189,22 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
 
-test('Single Player scores are submitted through the trusted central-account function, not browser leaderboard writes', () => {
+test('Single Player scores use the same-site Cloudflare route with verified central and Solo identities', () => {
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
-  const functions = read('functions/index.js');
+  const route = read('functions/api/esi/submit-score.js');
   assert.match(account, /soloEmail === centralEmail/);
   assert.doesNotMatch(account, /throw Object\.assign\(new Error\('Your ESI account signed in/);
   assert.match(account, /const identityReady = centralPermanentAccount/);
   assert.match(solo, /function isSoloSignedIn\(\)\{return isESIPermanentAccount\(\);\}/);
-  assert.match(solo, /submitSinglePlayerScore/);
+  assert.match(solo, /fetch\('\/api\/esi\/submit-score'/);
   assert.match(solo, /SOLO_SCORE_OUTBOX_KEY='esi_solo_score_outbox_v1'/);
   assert.match(solo, /async function flushSoloScoreOutbox\(\)/);
   assert.doesNotMatch(solo, /await ref\.set\(me\)/);
-  assert.match(functions, /exports\.submitSinglePlayerScore = onRequest/);
-  assert.match(functions, /soloLeaderboardAdminDb\.ref\("leaderboard\//);
-  assert.match(functions, /processedAttempts/);
+  assert.match(route, /verifyToken\(centralHeader,PROJECTS\.central\)/);
+  assert.match(route, /verifyToken\(soloHeader,PROJECTS\.solo\)/);
+  assert.match(route, /mp_users\/\"\+central\.sub\+\"\/username/);
+  assert.match(route, /processedAttempts/);
 });
 
 test('Multiplayer username changes immediately update the Single Player display identity', () => {
@@ -216,15 +217,18 @@ test('Multiplayer username changes immediately update the Single Player display 
   assert.match(multiplayer, /await window\.ESIAccount\.setPermanentUsername\(cleaned\)/);
 });
 
-test('Single Player result sharing exports a compact high-resolution performance summary', () => {
+test('Single Player result image is crisp PNG and excludes topic and question breakdowns', () => {
   const solo = read('singleplay.js');
+  const start = solo.indexOf('async function buildSoloResultCanvasV2');
+  const end = solo.indexOf('async function shareSoloCanvasV2', start);
+  const image = solo.slice(start, end);
   assert.match(solo, /RESULT DOSSIER/);
-  assert.match(solo, /Topic intelligence/);
-  assert.doesNotMatch(solo, /Question-by-question audit/);
-  assert.ok(solo.includes('image/jpeg'));
-  assert.match(solo, /Next-step study plan/);
-  assert.match(solo, /Trebuchet MS/);
-  assert.match(solo, /blue:\[177,42,63\]/);
+  assert.doesNotMatch(image, /Topic intelligence|topicBreakdown|answerReview|question review/i);
+  assert.match(image, /scale=3/);
+  assert.match(solo, /canvas\.toBlob\(resolve,'image\/png'\)/);
+  assert.match(solo, /image\/png/);
+  assert.match(image, /Next-step study plan/);
+  assert.match(image, /Trebuchet MS/);
 });
 
 test('Single Player legacy credentials fall back to a verified central-account custom-token bridge', () => {

@@ -4166,6 +4166,11 @@ async function flushSoloScoreOutbox(){
                 await deliverSoloScore(queue[0]);
                 queue=queue.slice(1);
                 writeSoloScoreOutbox(queue);
+                if(document.getElementById('lbModal')?.classList.contains('active')) {
+                    try { await openLB(); } catch(refreshError) {
+                        console.warn('[Leaderboard] saved score is live; modal refresh deferred:',refreshError&&refreshError.message);
+                    }
+                }
             }catch(error){
                 console.warn('[Leaderboard] queued score will retry:',error&&error.message);
                 break;
@@ -4350,13 +4355,13 @@ function openSoloResultShareV2(){
         '<div style="margin-top:7px;color:#f17b87;font:800 11px Trebuchet MS,Arial,sans-serif;letter-spacing:2px">SINGLE PLAYER • PERFORMANCE INTELLIGENCE</div></div>'+
         '<button id="soloShareV2Close" aria-label="Close" style="flex:0 0 42px;width:42px;height:42px;border:1px solid #8e4553;border-radius:14px;background:#351b2b;color:white;font-size:25px;cursor:pointer">×</button>'+
       '</div>'+
-      '<p style="font:500 15px/1.65 Trebuchet MS,Arial,sans-serif;color:#c5d2e5;margin:20px 0 22px">A compact performance summary with your score, subject strengths, topic signals and timing. Choose your export format.</p>'+
+      '<p style="font:500 15px/1.65 Trebuchet MS,Arial,sans-serif;color:#c5d2e5;margin:20px 0 22px">A compact performance summary with your score, subject performance and timing. Choose your export format.</p>'+
       '<button id="soloShareV2Image" style="width:100%;padding:18px;border:0;border-radius:15px;background:linear-gradient(105deg,#e83b4c,#b51f3d 58%,#e8be45);color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;letter-spacing:.3px;box-shadow:0 10px 28px rgba(198,35,65,.28);cursor:pointer">SHARE RESULT SUMMARY</button>'+
       '<button id="soloShareV2Pdf" style="width:100%;padding:18px;margin-top:12px;border:1px solid #9a6a55;border-radius:15px;background:#172b49;color:#fff;font:900 16px Trebuchet MS,Arial,sans-serif;cursor:pointer">EXPORT PERFORMANCE PDF</button>'+
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:20px">'+
         '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">SCORECARD</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Accuracy & pace</span></div>'+
-        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">DIAGNOSTICS</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Subjects & topics</span></div>'+
-        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">ANSWER AUDIT</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Question review</span></div>'+
+        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">DIAGNOSTICS</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Subject performance</span></div>'+
+        '<div style="padding:12px 8px;background:#102440;border:1px solid #294766;border-radius:12px;text-align:center"><b style="display:block;color:#e8be45;font:900 11px Trebuchet MS,Arial,sans-serif">SESSION STATS</b><span style="display:block;color:#aebfd5;font:600 10px Trebuchet MS,Arial,sans-serif;margin-top:5px">Accuracy & pacing</span></div>'+
       '</div>'+
       '<div style="font:600 10px/1.5 Trebuchet MS,Arial,sans-serif;color:#8298b6;text-align:center;margin-top:17px">PRACTISE • ANALYSE • IMPROVE • EXCEL</div>'+
     '</section>';
@@ -4366,7 +4371,7 @@ function openSoloResultShareV2(){
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{
     close();
-    try{toast('Preparing your result summary…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.jpg','Elite Scholar Institute — Single Player Result','image');}
+    try{toast('Preparing your result summary…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}
     catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}
   };
   overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{
@@ -4381,15 +4386,13 @@ function loadSoloShareLogoV2(){
 async function buildSoloResultCanvasV2(){
  const d=lastSoloResult;if(!d){toast('No result to share yet.');return null;}
  const subjects=Array.isArray(d.subjectBreakdown)?d.subjectBreakdown:[];
- const topics=Array.isArray(d.topicBreakdown)?d.topicBreakdown:[];
- const audit=Array.isArray(d.answerReview)?d.answerReview:[];
  const attempted=Number(d.attempted)||0,correct=Number(d.correct)||0;
  const incorrect=Number(d.incorrect)||Math.max(0,attempted-correct);
  const skipped=Number(d.skipped)||Math.max(0,Number(d.total||0)-attempted);
  const score=Math.max(0,Math.min(100,Number(d.perc)||0));
  const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0));
  const completion=Math.max(0,Math.min(100,Number(d.completionRate??(d.total?attempted/d.total*100:0))||0));
- const W=1080,scale=2,cv=document.createElement('canvas');
+ const W=1080,scale=3,cv=document.createElement('canvas');
  cv.width=W*scale;cv.height=100*scale;
  let ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const wrap=(value,maxWidth,font)=>{
@@ -4398,7 +4401,7 @@ async function buildSoloResultCanvasV2(){
    words.forEach(word=>{if(!word)return;const test=line?line+' '+word:word;if(line&&ctx.measureText(test).width>maxWidth){lines.push(line);line=word;}else line=test;});
    if(line)lines.push(line);return lines.length?lines:['Not recorded'];
  };
- const H=2350+subjects.length*110+topics.length*106;
+ const H=2100+subjects.length*110;
  cv.height=H*scale;ctx=cv.getContext('2d');ctx.scale(scale,scale);
  const round=(x,y,w,h,r,fill,stroke)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}};
  const text=(value,x,y,font,color,align='left')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value),x,y);};
@@ -4427,9 +4430,7 @@ async function buildSoloResultCanvasV2(){
  let y=982;y=section('Subject performance','Accuracy and correct-answer totals by subject',y);
  if(!subjects.length){text('No subject-level breakdown was recorded.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
  subjects.forEach((row,index)=>{const rate=row.total?Math.round(row.correct/row.total*100):0;round(70,y,940,94,12,index%2?'#102641':'#142d4b','#2d4967');text(String(row.subject||'Subject'),94,y+34,'800 21px Trebuchet MS,Arial,sans-serif','#f5f7fb');text(row.correct+'/'+row.total+' correct  •  '+rate+'%',984,y+34,'800 18px Trebuchet MS,Arial,sans-serif',rate>=70?'#49e0a1':rate>=50?'#e8be45':'#f16a7b','right');round(94,y+55,890,12,6,'#263f5e',null);round(94,y+55,Math.max(6,890*rate/100),12,6,rate>=70?'#37c98d':rate>=50?'#e8be45':'#e34c62',null);y+=110;});
- y+=18;y=section('Topic intelligence','A closer look at strengths and topics that need revision',y);
- if(!topics.length){text('No topic-level breakdown was recorded.',82,y+28,'600 18px Trebuchet MS,Arial,sans-serif','#b8c8dc');y+=65;}
- topics.forEach((row,index)=>{const rate=row.total?Math.round(row.correct/row.total*100):0;const topicLines=wrap(String(row.topic||'Unspecified topic'),710,'700 18px Trebuchet MS,Arial,sans-serif');round(70,y,940,92,11,index%2?'#102641':'#142d4b','#2d4967');wrapped(topicLines,92,y+29,'700 18px Trebuchet MS,Arial,sans-serif','#f5f7fb',22);text(row.correct+'/'+row.total+'  •  '+rate+'%',984,y+36,'800 17px Trebuchet MS,Arial,sans-serif',rate>=70?'#49e0a1':rate>=50?'#e8be45':'#f16a7b','right');round(92,y+67,892,7,4,'#263f5e',null);round(92,y+67,Math.max(4,892*rate/100),7,4,rate>=70?'#37c98d':rate>=50?'#e8be45':'#e34c62',null);y+=106;});
+ y+=18;
  y+=18;y=section('Performance intelligence','What this attempt says about accuracy, completion and pacing',y);
  const insightRows=[['CORRECT ANSWERS',String(correct),'Questions answered correctly'],['INCORRECT ANSWERS',String(incorrect),'Review explanations and reasoning behind missed answers'],['UNANSWERED QUESTIONS',String(skipped),'Questions left blank in this attempt'],['TIME INVESTED',(Math.floor((Number(d.totalSec)||0)/60)+'m '+Math.floor((Number(d.totalSec)||0)%60)+'s'),'Average response: '+(Number(d.avgSec)||0)+' seconds per question']];
  insightRows.forEach((item,index)=>{const x=70+(index%2)*480,yy=y+Math.floor(index/2)*112;round(x,yy,460,94,13,'#142d4b','#354e6d');text(item[0],x+20,yy+28,'900 15px Trebuchet MS,Arial,sans-serif','#e8be45');text(item[1],x+20,yy+65,'900 29px "Arial Black",Trebuchet MS,Arial,sans-serif','#fff');text(item[2],x+160,yy+62,'500 14px Trebuchet MS,Arial,sans-serif','#b8c8dc');});
@@ -4454,10 +4455,10 @@ async function shareSoloCanvasV2(canvas,filename,title,kind){
   const pdf=new window.jspdf.jsPDF({orientation:'p',unit:'px',format:[canvas.width,canvas.height],compress:true});
   pdf.addImage(jpg,'JPEG',0,0,canvas.width,canvas.height);blob=pdf.output('blob');
  }else{
-  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   if(!blob)throw new Error('Image export failed');
  }
- const mime=kind==='pdf'?'application/pdf':'image/jpeg';
+ const mime=kind==='pdf'?'application/pdf':'image/png';
  const file=new File([blob],filename,{type:mime});
  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
   try{await navigator.share({files:[file],title});toast('Result shared.');return;}
