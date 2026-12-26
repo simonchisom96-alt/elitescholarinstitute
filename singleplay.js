@@ -4405,7 +4405,7 @@ async function buildSoloResultCanvasV2(){
  const score=Math.max(0,Math.min(100,Number(d.perc)||0));
  const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0));
  const completion=Math.max(0,Math.min(100,Number(d.completionRate??(d.total?attempted/d.total*100:0))||0));
- const W=1440,scale=3,cv=document.createElement('canvas');
+ const W=1080,scale=4,cv=document.createElement('canvas');
  cv.width=W*scale;cv.height=100*scale;
  let ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const wrap=(value,maxWidth,font)=>{
