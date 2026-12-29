@@ -2968,6 +2968,10 @@ function setMode(m){
   $('spakBox').style.display=m==='spak'?'block':'none';
   $('perBox').style.display=m==='speed'?'block':'none';
   $('totBox').style.display=m==='cbt'?'block':'none';
+  const questionCountField=$('qcount');
+  if(questionCountField&&questionCountField.parentElement){
+    questionCountField.parentElement.style.display=m==='spak'?'none':'';
+  }
 }
 function setSubMode(sm){
     subMode=sm;
@@ -2975,14 +2979,14 @@ function setSubMode(sm){
         c.classList.remove('active');
         let txt=c.textContent.toLowerCase();
         if(sm==='standard'&&txt.includes('standard'))c.classList.add('active');
-        if(sm==='conceptual'&&txt.includes('tricky'))c.classList.add('active');
-        if(sm==='numeric'&&txt.includes('heavy'))c.classList.add('active');
-        if(sm==='exhaustive'&&txt.includes('extreme'))c.classList.add('active');
+        if(sm==='conceptual'&&txt.includes('conceptual'))c.classList.add('active');
+        if(sm==='numeric'&&txt.includes('calculation'))c.classList.add('active');
+        if(sm==='exhaustive'&&txt.includes('challenging'))c.classList.add('active');
     });
     toast('Style: '+sm);
 }
 function infoMode(m){
- const d={spak:'SPAK: One countdown for the whole session, up to 90 whole seconds. Answer as many questions as possible; it submits at zero.',speed:'SPEED: Up to 60 whole seconds per question. Answer or skip to move on; timeout advances automatically.',cbt:'CBT: 1–120 whole minutes for the exam, with Previous, Next, Flag and Submit.',read:'READ: Untimed study with Previous, Next and Submit. No flags.'};
+ const d={spak:'Answer as many questions as you can before your chosen time runs out. The quiz ends when the timer reaches zero.',speed:'You get a timer for every question. Answer before it reaches zero, and the next question opens.',cbt:'A normal exam. Move between questions, review your answers, and submit when you are ready or when time ends.',read:'Study at your own pace. Move through the questions and read the explanations.'};
  $('infoT').textContent=m.toUpperCase()+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
 }
 // ===== SUBJECT DRAWER =====
@@ -3275,8 +3279,11 @@ async function gen(autoRetryAttempt=0){
     pendingSoloLeaderboardResult=null;
     IS_REDO=false;IS_ENDING=false;
     if(!sel.size){toast('Pick a subject first.');return;}
-    let totalRequested=parseInt($('qcount').value)||0;
-    if(totalRequested<=0){toast('Please fill the number of questions first.');return;}
+    // SPAK is time-based, not question-count-based. Prepare a hidden question
+    // pool so the student only chooses a timer and never sees a fixed target.
+    const SPAK_QUESTION_BUFFER=120;
+    let totalRequested=mode==='spak'?SPAK_QUESTION_BUFFER:(parseInt($('qcount').value)||0);
+    if(mode!=='spak'&&totalRequested<=0){toast('Enter how many questions you want.');return;}
     
     // Check time fields based on mode
     if(mode==='spak'){const v=Number($('spakSec').value);if(!Number.isInteger(v)||v<1||v>90){toast('Enter 1–90 whole seconds for SPAK.');return;}}
@@ -3497,6 +3504,8 @@ function start(){
 }
 function buildPal(){
     let p=$('pal');if(!p)return;p.innerHTML='';
+    p.style.display=mode==='spak'?'none':'flex';
+    if(mode==='spak')return;
     Q.forEach((_,k)=>{
         let b=document.createElement('span');b.id='p_'+k;
         b.style.cssText='width:24px;height:24px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid var(--border);font-size:9.5px;cursor:'+(['spak','speed'].includes(mode)?'default':'pointer')+';background:var(--card2);color:var(--muted);flex-shrink:0';
@@ -3537,7 +3546,9 @@ function calculateEngineTelemetry(){
 function draw(){
     if(!Q[i])return;
     let q=Q[i];
-    $('qc').textContent=`INSTANCE NODE ${i+1}/${Q.length} • Subject: ${q.subject}`;
+    $('qc').textContent=mode==='spak'?(`QUESTION ${i+1} • ${q.subject}`):(`QUESTION ${i+1}/${Q.length} • Subject: ${q.subject}`);
+    const progressTrack=$('pr')&&$('pr').parentElement;
+    if(progressTrack)progressTrack.style.display=mode==='spak'?'none':'block';
     $('pr').style.width=((i+1)/Q.length*100)+'%';
     $('qt').innerHTML=q.q;
     let opDiv=$('op');opDiv.innerHTML='';

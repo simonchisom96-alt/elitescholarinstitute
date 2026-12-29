@@ -4,7 +4,7 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2517';
+  const BUILD = '36.2529';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
@@ -916,17 +916,29 @@
       html:not(.esi-motion-reduced) .announcement-card,
       html:not(.esi-motion-reduced) .book-card,
       html:not(.esi-motion-reduced) .university-card,
-      html:not(.esi-motion-reduced) .result-card{
-        transition:transform .28s cubic-bezier(.16,1,.3,1),box-shadow .3s ease,border-color .25s ease,filter .25s ease!important;
+      html:not(.esi-motion-reduced) .result-card,
+      html:not(.esi-motion-reduced) .mode-card,
+      html:not(.esi-motion-reduced) .stat-box,
+      html:not(.esi-motion-reduced) .about-box,
+      html:not(.esi-motion-reduced) .department-box,
+      html:not(.esi-motion-reduced) .why-box{
+        transform-style:preserve-3d;
+        border-top-color:rgba(255,255,255,.22)!important;
+        box-shadow:0 12px 28px rgba(0,0,0,.2),0 3px 7px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.12)!important;
+        transition:transform .32s cubic-bezier(.16,1,.3,1),box-shadow .3s ease,border-color .25s ease,filter .25s ease!important;
       }
       html:not(.esi-motion-reduced) button,
-      html:not(.esi-motion-reduced) a,
-      html:not(.esi-motion-reduced) [role=button]{
-        transition:transform .2s cubic-bezier(.16,1,.3,1),filter .2s ease,box-shadow .22s ease!important;
+      html:not(.esi-motion-reduced) [role=button],
+      html:not(.esi-motion-reduced) .btn,
+      html:not(.esi-motion-reduced) .mode-btn,
+      html:not(.esi-motion-reduced) .hero-buttons a{
+        transform:translateZ(0);
+        box-shadow:0 4px 0 rgba(0,0,0,.2),0 8px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.2);
+        transition:transform .22s cubic-bezier(.16,1,.3,1),filter .2s ease,box-shadow .22s ease!important;
       }
       html:not(.esi-motion-reduced) button:active,
       html:not(.esi-motion-reduced) a:active,
-      html:not(.esi-motion-reduced) [role=button]:active{transform:translateY(1px) scale(.965)!important;filter:brightness(1.08)}
+      html:not(.esi-motion-reduced) [role=button]:active{transform:translateY(2px) scale(.975)!important;box-shadow:0 1px 0 rgba(0,0,0,.22),0 3px 8px rgba(0,0,0,.16)!important;filter:brightness(1.08)}
       @media(hover:hover) and (pointer:fine){
         html:not(.esi-motion-reduced) .card:hover,
         html:not(.esi-motion-reduced) .panel:hover,
@@ -937,7 +949,16 @@
         html:not(.esi-motion-reduced) .announcement-card:hover,
         html:not(.esi-motion-reduced) .book-card:hover,
         html:not(.esi-motion-reduced) .university-card:hover,
-        html:not(.esi-motion-reduced) .result-card:hover{transform:translateY(-4px);filter:saturate(1.06)}
+        html:not(.esi-motion-reduced) .result-card:hover,
+        html:not(.esi-motion-reduced) .mode-card:hover,
+        html:not(.esi-motion-reduced) .stat-box:hover,
+        html:not(.esi-motion-reduced) .about-box:hover,
+        html:not(.esi-motion-reduced) .department-box:hover,
+        html:not(.esi-motion-reduced) .why-box:hover{transform:perspective(900px) rotateX(1deg) translateY(-5px);box-shadow:0 20px 38px rgba(0,0,0,.25),0 5px 12px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.16)!important;filter:saturate(1.06)}
+        html:not(.esi-motion-reduced) button:hover,
+        html:not(.esi-motion-reduced) [role=button]:hover,
+        html:not(.esi-motion-reduced) .btn:hover,
+        html:not(.esi-motion-reduced) .mode-btn:hover{transform:translateY(-2px) translateZ(2px);filter:brightness(1.06);}
       }
       html:not(.esi-motion-reduced) .modal-overlay.active .modal-box,
       html:not(.esi-motion-reduced) .modal-overlay.show .modal-box{animation:esiGlobalModalEnter .32s cubic-bezier(.16,1,.3,1) both}
