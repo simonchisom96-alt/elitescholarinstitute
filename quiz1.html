@@ -532,8 +532,8 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
 #historyWrap details>summary{cursor:pointer;min-height:44px;touch-action:manipulation}
 #historyWrap details[open]>summary{margin-bottom:8px}
 @media(max-width:600px){
-  #setup .mode-row{grid-template-columns:1fr!important}
-  #setup .mode-card{min-height:66px!important}
+  #setup .mode-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #setup .mode-card{min-height:140px!important}
   #historyWrap{width:100%!important;max-width:100%!important;overflow:visible!important}
   #historyWrap details{width:100%!important;max-width:100%!important}
 }
