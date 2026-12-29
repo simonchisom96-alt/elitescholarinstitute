@@ -2963,8 +2963,8 @@ function hideCalc(){$('calc').style.display='none'}
 // ===== MODE =====
 function setMode(m){
   if(!['spak','speed','cbt','read'].includes(m))m='spak';mode=m;
-  document.querySelectorAll('.mode-card').forEach(c=>c.classList.remove('on'));
-  const active=$('m_'+m);if(active)active.classList.add('on');
+  document.querySelectorAll('.mode-card').forEach(c=>{c.classList.remove('on');c.setAttribute('aria-pressed','false');});
+  const active=$('m_'+m);if(active){active.classList.add('on');active.setAttribute('aria-pressed','true');}
   $('spakBox').style.display=m==='spak'?'block':'none';
   $('perBox').style.display=m==='speed'?'block':'none';
   $('totBox').style.display=m==='cbt'?'block':'none';
