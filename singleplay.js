@@ -2774,6 +2774,33 @@ let fbHealthy=true;
         return merged;
     }
 
+    // SPAK reads only a small random window from the shared bank. It never
+    // downloads the entire bank just to prepare a short timed session.
+    async function qbGetBankSample(subject, subMode, diff, limit=30){
+        const rootPath=`elite_subject_database/${subject}/${subMode}/${diff}/question_bank`;
+        const merged={};
+        const readWindow=async(path,count)=>{
+            try{
+                const randomStart=Math.floor(Math.random()*0xffffffff).toString(16).padStart(8,'0');
+                let snap=await withSoloTimeout(qbDb.ref(path).orderByKey().startAt(randomStart).limitToFirst(count).get(),7000,'SPAK question sample');
+                if(!snap.exists())snap=await withSoloTimeout(qbDb.ref(path).orderByKey().limitToLast(count).get(),7000,'SPAK question sample fallback');
+                if(snap.exists())Object.assign(merged,snap.val()||{});
+            }catch(_){}
+        };
+        await readWindow(rootPath,limit);
+        if(window.ESITopics&&!ESITopics.isAllSelected(subject,selTopics[subject])){
+            const topics=topicsFor(subject).slice();
+            for(let i=topics.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[topics[i],topics[j]]=[topics[j],topics[i]];}
+            const selectedTopics=topics.slice(0,Math.min(6,topics.length));
+            const perTopic=Math.max(4,Math.ceil(limit/Math.max(1,selectedTopics.length)));
+            for(const topic of selectedTopics){
+                const path=`elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(topic)}/question_bank`;
+                await readWindow(path,perTopic);
+            }
+        }
+        return merged;
+    }
+
     // Writes newly Puter-generated questions back under their hash key so the shared
     // pool grows for every future user of this subject/depth/difficulty combo. Keyed
     // by hash (never a plain array) so two people saving at the same moment can never
@@ -3301,7 +3328,7 @@ async function replenishSpakQueue(){
         for(let offset=0;offset<subjects.length&&candidates.length<SPAK_BATCH_SIZE;offset++){
             if(IS_ENDING)return 0;
             const subject=subjects[(spakBatchSubjectIndex+offset)%subjects.length];
-            const bank=await qbGetBank(subject,subMode,curDiff);
+            const bank=await qbGetBankSample(subject,subMode,curDiff,30);
             const bankItems=Object.values(bank||{});
             for(let k=bankItems.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[bankItems[k],bankItems[j]]=[bankItems[j],bankItems[k]];}
             for(const q of bankItems){
@@ -3445,7 +3472,7 @@ async function gen(autoRetryAttempt=0){
 
             // ---- STEP 1: FIREBASE FIRST — check the shared question bank ----
             $('stat').textContent = `[Loading Operations... checking ${subject} question bank]`;
-            let bank = await qbGetBank(subject, subMode, diff);
+            let bank = mode==='spak' ? await qbGetBankSample(subject, subMode, diff, 30) : await qbGetBank(subject, subMode, diff);
             let bankList = Object.values(bank || {});
             // Shuffle the candidate pool so repeated sessions don't always surface the
             // same questions first, then keep only ones this individual has never
@@ -3699,7 +3726,7 @@ async function mv(d){
         if(ni>=Q.length){end();return;}
     }else if(ni>=Q.length){if(seq)end();return;}
     i=ni;if(mode==='speed')left=sessionPerVal;draw();saveActiveSession();
-    if(mode==='spak'&&Q.length-i<=3&&!spakNoMoreQuestions)replenishSpakQueue();
+    if(mode==='spak'&&Q.length-i<=5&&!spakNoMoreQuestions)replenishSpakQueue();
 }
 
 function flag(){
