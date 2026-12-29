@@ -1831,10 +1831,9 @@ async function sendQuiz(){
   if(!question){toast('Add a quiz question','orange');return;}
   if(options.length<2){toast('Add at least 2 options','orange');return;}
   if(correctIndex===-1){toast('Please mark at least one correct option','orange');return;}
-  if(!explanation){toast('Provide an explanation','orange');return;}
   const file=$('composeQuizImgFile').files[0];
   const urlInput=$('composeQuizImgUrl').value.trim();
-  const finalize=imgUrl=>pushNotif({type:'quiz',quiz:{question,options,correctIndex,explanation,imageUrl:imgUrl||''},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
+  const finalize=imgUrl=>pushNotif({type:'quiz',quiz:{question,options,correctIndex,explanation:explanation||'',imageUrl:imgUrl||''},priority,pinned:false,authorName:displayName||'Elite Scholar Institute',timestamp:firebase.database.ServerValue.TIMESTAMP,reactions:{},views:{}});
   if(file){
     $('uploadProgressWrap').style.display='block';
     $('uploadProgressLabel').textContent='Processing quiz image...';

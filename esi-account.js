@@ -2458,15 +2458,15 @@
   }
 
   async function persistSinglePlayerHistory(modeName, historyRows, performanceStore) {
-    const mode = ['spak', 'speed', 'free'].includes(String(modeName)) ? String(modeName) : '';
+    const mode = ['spak', 'speed', 'cbt', 'read'].includes(String(modeName)) ? String(modeName) : '';
     if (!mode) throw new Error('Invalid Single Player history mode.');
     const centralAuth = getCentralAuth();
     const user = centralAuth ? await waitForAuthReady(centralAuth) : null;
     const updates = {
-      ['elite_qs_history_v55_' + mode]: JSON.stringify(Array.isArray(historyRows) ? historyRows : [])
+      ['elite_qs_history_v56_' + mode]: JSON.stringify(Array.isArray(historyRows) ? historyRows : [])
     };
     if (performanceStore && typeof performanceStore === 'object' && !Array.isArray(performanceStore)) {
-      updates.elite_store_v55 = JSON.stringify(performanceStore);
+      updates.elite_store_v56 = JSON.stringify(performanceStore);
     }
     // Anonymous performance is temporary and local to this visit. It must
     // never be written to the permanent cloud account record.
@@ -2495,12 +2495,13 @@
     const centralAuth = getCentralAuth();
     const user = centralAuth ? await waitForAuthReady(centralAuth) : null;
     const historyKeys = [
-      'elite_store_v55',
+      'elite_store_v56',
       'elite_flagged_v55',
       'elite_seen_qs_v55',
-      'elite_qs_history_v55_spak',
-      'elite_qs_history_v55_speed',
-      'elite_qs_history_v55_free'
+      'elite_qs_history_v56_spak',
+      'elite_qs_history_v56_speed',
+      'elite_qs_history_v56_cbt',
+      'elite_qs_history_v56_read'
     ];
     if (localStorage.getItem(OFFLINE_GUEST_MODE_KEY) === '1') {
       historyKeys.forEach(key => localStorage.removeItem(key));

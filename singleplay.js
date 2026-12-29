@@ -2842,6 +2842,7 @@ let sessionSpeedLogs=[];
 // Preserve the exact timer settings used by the active attempt for resume and redo.
 let sessionPerVal=30;
 let sessionTotVal=15;
+let sessionSpakVal=40;
 let reviewMode=false;
 let IS_REDO=false;
 let IS_ENDING=false;
@@ -2855,17 +2856,17 @@ let soloLeaderboardTask=null;
 const LB_PATH='leaderboard';         // leaderboard/{month}/{uid} — one entry per verified uid, see firebase-rules-leaderboard.json
 const LB_NAMES='leaderboard_names';  // leaderboard_names/{name} -> {uid,name} — global display-name reservation
 const LB_USER='elite_lb_user_v55';
-const STORE_KEY='elite_store_v55';
+const STORE_KEY='elite_store_v56';
 const FLAG_KEY='elite_flagged_v55';
 const SEEN_KEY='elite_seen_qs_v55'; // Legacy generated-question history; no longer used for uniqueness.
 const ANSWERED_KEY='esi_answered_question_ids_v1';
-const QS_KEY_PREFIX='elite_qs_history_v55_';
+const QS_KEY_PREFIX='elite_qs_history_v56_';
 const CACHE_PREFIX='elite_q_cache_v55_';
-const ACTIVE_KEY='elite_active_session_v55';
+const ACTIVE_KEY='elite_active_session_v56';
 
 function curMonth(){return new Date().toISOString().slice(0,7)}
 function prevMonth(){let d=new Date();d.setMonth(d.getMonth()-1);return d.toISOString().slice(0,7)}
-const getStore=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'{"spak":[],"speed":[],"free":[]}')}catch{return{spak:[],speed:[],free:[]}}};
+const getStore=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'{"spak":[],"speed":[],"cbt":[],"read":[]}')}catch{return{spak:[],speed:[],cbt:[],read:[]}}};
 const saveStore=s=>localStorage.setItem(STORE_KEY,JSON.stringify(s));
 const getFlagged=()=>{try{let v=localStorage.getItem(FLAG_KEY);if(!v)return[];let p=JSON.parse(v);return Array.isArray(p)?p:[]}catch(e){localStorage.removeItem(FLAG_KEY);return[]}};
 const saveFlagged=a=>{try{localStorage.setItem(FLAG_KEY,JSON.stringify(a))}catch(e){}};
@@ -2881,7 +2882,7 @@ const hashQ=s=>{const v=String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi
 const migrateAnsweredQuestionHistory=()=>{
     const ids=getAnsweredQuestionIds();
     const add=(q,answered)=>{if(answered!==null&&answered!==undefined&&q&&q.q)ids.add(hashQ(q.q));};
-    ['spak','speed','free'].forEach(modeName=>{
+    ['spak','speed','cbt','read'].forEach(modeName=>{
         try{
             const history=JSON.parse(localStorage.getItem(QS_KEY_PREFIX+modeName)||'[]');
             if(!Array.isArray(history))return;
@@ -2961,13 +2962,12 @@ function hideCalc(){$('calc').style.display='none'}
 
 // ===== MODE =====
 function setMode(m){
-    mode=m;
-    const historySetup=$('historyToggleSetup');
-    if(historySetup)historySetup.style.display=m==='free'?'none':'';
-    document.querySelectorAll('.mode-card').forEach(c=>c.classList.remove('on'));
-    let ac=$('m_'+m);if(ac)ac.classList.add('on');
-    $('perBox').style.display=m==='spak'?'block':'none';
-    $('totBox').style.display=m==='speed'?'block':'none';
+  if(!['spak','speed','cbt','read'].includes(m))m='spak';mode=m;
+  document.querySelectorAll('.mode-card').forEach(c=>c.classList.remove('on'));
+  const active=$('m_'+m);if(active)active.classList.add('on');
+  $('spakBox').style.display=m==='spak'?'block':'none';
+  $('perBox').style.display=m==='speed'?'block':'none';
+  $('totBox').style.display=m==='cbt'?'block':'none';
 }
 function setSubMode(sm){
     subMode=sm;
@@ -2982,16 +2982,9 @@ function setSubMode(sm){
     toast('Style: '+sm);
 }
 function infoMode(m){
-    let d={
-        spak:"About Spak mode: User manually sets a timer which counts down to zero for each question. After each full count comes the next question based on users applied settings.",
-        speed:"About Sprint mode: User manually sets a timer which encompasses all questions at once and automatically submits once timer runs out or when user finishes.",
-        free:"About Read Mode: Unbounded data capture model allows multi-layered deep structural analysis without timers. This mode has no effect on the leaders board."
-    };
-    $('infoT').textContent=m.toUpperCase()+" CONFIG";
-    $('infoB').textContent=d[m]||"Custom runtime variation framework.";
-    $('info').style.display='grid';
+ const d={spak:'SPAK: One countdown for the whole session, up to 90 whole seconds. Answer as many questions as possible; it submits at zero.',speed:'SPEED: Up to 60 whole seconds per question. Answer or skip to move on; timeout advances automatically.',cbt:'CBT: 1–120 whole minutes for the exam, with Previous, Next, Flag and Submit.',read:'READ: Untimed study with Previous, Next and Submit. No flags.'};
+ $('infoT').textContent=m.toUpperCase()+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
 }
-
 // ===== SUBJECT DRAWER =====
 function openDrawer(){renderDrawerItems('');$('drawer').style.display='flex'}
 function closeDrawer(){$('drawer').style.display='none';upd()}
@@ -3042,7 +3035,7 @@ function withSoloTimeout(promise,ms,label){let timer;return Promise.race([Promis
 // ===== SESSION PERSISTENCE =====
 function saveActiveSession(){
     try{
-        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,perVal:sessionPerVal,totVal:sessionTotVal,qcountVal:Q.length};
+        let payload={mode,left,i,Q,ans:ans,flg:[...flg],timedOut:[...timedOut],sessionSpeedLogs,quizStart:window.quizStart,expiresAt:Date.now()+(left*1000)+5000,spakVal:sessionSpakVal,perVal:sessionPerVal,totVal:sessionTotVal,qcountVal:Q.length};
         localStorage.setItem(ACTIVE_KEY,JSON.stringify(payload));
     }catch(e){}
 }
@@ -3129,7 +3122,7 @@ function tryResumeSession(){
     try{
         let raw=localStorage.getItem(ACTIVE_KEY);if(!raw)return false;
         let s=JSON.parse(raw);if(!s||!s.Q||!s.Q.length)return false;
-        if(s.mode!=='free' && Date.now()>s.expiresAt){
+        if(s.mode!=='read' && Date.now()>s.expiresAt){
             Q=s.Q;ans=s.ans||new Array(Q.length).fill(null);sessionSpeedLogs=s.sessionSpeedLogs||new Array(Q.length).fill(0);
             let total=Q.length;let correct=ans.filter((a,k)=>a===Q[k]?.answer).length;let perc=Math.round(correct/total*100);
             let totalSpent=sessionSpeedLogs.reduce((a,b)=>a+b,0)||Math.floor((Date.now()-s.quizStart)/1000);
@@ -3137,11 +3130,11 @@ function tryResumeSession(){
             if(avgSec<1)avgSec=1;
             updateGlobalLB(perc,avgSec,total,true);clearActiveSession();toast('Previous session auto-submitted');return false;
         }
-        if(!confirm('Resume previous quiz?'+(s.mode==='free'?'':' Timer kept running.'))){clearActiveSession();return false;}
-        setSoloActiveQuizState(true);mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionPerVal=Math.max(1,parseInt(s.perVal)||30);sessionTotVal=Math.max(1,parseInt(s.totVal)||15);i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
+        if(!confirm('Resume previous quiz?'+(s.mode==='read'?'':' Timer kept running.'))){clearActiveSession();return false;}
+        setSoloActiveQuizState(true);mode=s.mode;Q=s.Q;ans=s.ans||new Array(s.Q.length).fill(null);flg=new Set(s.flg||[]);timedOut=new Set(s.timedOut||[]);sessionSpeedLogs=s.sessionSpeedLogs||new Array(s.Q.length).fill(0);sessionSpakVal=Math.max(1,Math.min(90,parseInt(s.spakVal)||40));sessionPerVal=Math.max(1,Math.min(60,parseInt(s.perVal)||30));sessionTotVal=Math.max(1,Math.min(120,parseInt(s.totVal)||15));i=Math.max(0,Math.min(Number(s.i)||0,s.Q.length-1));left=s.left;window.quizStart=s.quizStart||Date.now();IS_REDO=false;IS_ENDING=false;
         let historyWrap=document.getElementById('historyWrap');if(historyWrap)historyWrap.style.display='none';
-        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('per').value=String(sessionPerVal);$('tot').value=String(sessionTotVal);
-        setMode(mode);buildPal();draw();if(mode!=='free')startTimer();return true;
+        $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';$('spakSec').value=String(sessionSpakVal);$('per').value=String(sessionPerVal);$('tot').value=String(sessionTotVal);
+        setMode(mode);buildPal();draw();if(mode!=='read')startTimer();return true;
     }catch(e){clearActiveSession();return false;}
 }
 window.addEventListener('load',()=>{setTimeout(()=>{if(!tryResumeSession()){renderFlag();}},300)});
@@ -3286,14 +3279,9 @@ async function gen(autoRetryAttempt=0){
     if(totalRequested<=0){toast('Please fill the number of questions first.');return;}
     
     // Check time fields based on mode
-    if(mode==='spak'){
-        let perVal=parseInt($('per').value)||0;
-        if(perVal<=0){toast('Please fill the time limit per question first.');return;}
-    }
-    if(mode==='speed'){
-        let totVal=parseInt($('tot').value)||0;
-        if(totVal<=0){toast('Please fill the total exam time first.');return;}
-    }
+    if(mode==='spak'){const v=Number($('spakSec').value);if(!Number.isInteger(v)||v<1||v>90){toast('Enter 1–90 whole seconds for SPAK.');return;}}
+    if(mode==='speed'){const v=Number($('per').value);if(!Number.isInteger(v)||v<1||v>60){toast('Enter 1–60 whole seconds per question for SPEED.');return;}}
+    if(mode==='cbt'){const v=Number($('tot').value);if(!Number.isInteger(v)||v<1||v>120){toast('Enter 1–120 whole minutes for CBT.');return;}}
     
     if(totalRequested>200)totalRequested=200;
     let diff=$('diff').value||'Hard';
@@ -3497,33 +3485,28 @@ async function gen(autoRetryAttempt=0){
 
 // ===== QUIZ START =====
 function start(){
-    setSoloActiveQuizState(true);reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
-    sessionPerVal=Math.max(1,parseInt($('per').value)||30);
-    sessionTotVal=Math.max(1,parseInt($('tot').value)||15);
-    try{localStorage.setItem('esi_singleplayer_last_timing_v1',JSON.stringify({spak:sessionPerVal,speed:sessionTotVal}));}catch(_){}
-    window.quizStart=Date.now();
-    let hw=document.getElementById('historyWrap');if(hw)hw.style.display='none';
-    i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
-    $('setup').style.display='none';$('quiz').style.display='block';$('res').style.display='none';
-    let per=sessionPerVal;let tot=sessionTotVal;
-    if(mode==='spak')left=per;
-    if(mode==='speed')left=tot*60;
-    buildPal();draw();if(mode!=='free')startTimer();
-    window.scrollTo({top:0,behavior:'smooth'});saveActiveSession();
+  setSoloActiveQuizState(true);reviewMode=false;$('quiz').classList.remove('review-mode');IS_REDO=false;IS_ENDING=false;
+  sessionSpakVal=Math.max(1,Math.min(90,Number($('spakSec').value)||40));
+  sessionPerVal=Math.max(1,Math.min(60,Number($('per').value)||30));
+  sessionTotVal=Math.max(1,Math.min(120,Number($('tot').value)||15));
+  window.quizStart=Date.now();const hw=$('historyWrap');if(hw)hw.style.display='none';
+  i=0;ans=new Array(Q.length).fill(null);sc=0;flg=new Set();timedOut=new Set();sessionSpeedLogs=new Array(Q.length).fill(0);
+  $('setup').style.display='none';$('quiz').style.display='block';$('res').style.display='none';
+  if(mode==='spak')left=sessionSpakVal;if(mode==='speed')left=sessionPerVal;if(mode==='cbt')left=sessionTotVal*60;
+  buildPal();draw();if(mode!=='read')startTimer();window.scrollTo({top:0,behavior:'smooth'});saveActiveSession();
 }
-
 function buildPal(){
     let p=$('pal');if(!p)return;p.innerHTML='';
     Q.forEach((_,k)=>{
         let b=document.createElement('span');b.id='p_'+k;
-        b.style.cssText='width:24px;height:24px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid var(--border);font-size:9.5px;cursor:'+(mode==='spak'?'default':'pointer')+';background:var(--card2);color:var(--muted);flex-shrink:0';
+        b.style.cssText='width:24px;height:24px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid var(--border);font-size:9.5px;cursor:'+(['spak','speed'].includes(mode)?'default':'pointer')+';background:var(--card2);color:var(--muted);flex-shrink:0';
         b.textContent=k+1;
         b.setAttribute('aria-label','Question '+(k+1));
-        b.setAttribute('aria-disabled',mode==='spak'?'true':'false');
+        b.setAttribute('aria-disabled',['spak','speed'].includes(mode)?'true':'false');
         // Spark mode is strictly sequential: question numbers are indicators,
         // never navigation controls. This also prevents resetting the timer by
         // tapping a later number.
-        b.onclick=()=>{if(mode==='spak')return;i=k;draw();saveActiveSession();};
+        b.onclick=()=>{if(['spak','speed'].includes(mode))return;i=k;draw();saveActiveSession();};
         p.appendChild(b);
     });
     updPal();
@@ -3576,18 +3559,19 @@ function draw(){
         ex.innerHTML=`<b style="color:var(--accent)">Read Explanation:</b> ${q.explanation}`;
     }else{ex.style.display='none';}
     let isLast=i===Q.length-1;
-    $('nextBtn').style.display=isLast?'none':'inline-flex';
-    // Spark mode advances one question at a time; make its action explicit.
-    $('nextBtn').textContent=reviewMode?'Next Review →':mode==='spak'?'Skip ⏭':'Next ⏭';
-    $('submitBtn').style.display=reviewMode?'none':isLast?'inline-flex':'none';
-    const flagButton=document.querySelector('#quiz button[onclick="flag()"]');if(flagButton)flagButton.style.display=reviewMode?'none':'';
-    const previousButton=document.querySelector('#quiz button[onclick="mv(-1)"]');if(previousButton)previousButton.style.display=reviewMode&&i===0?'none':'';
+    const sequential=['spak','speed'].includes(mode);
+    $('nextBtn').style.display=reviewMode?(isLast?'none':'inline-flex'):sequential?'inline-flex':isLast?'none':'inline-flex';
+    $('nextBtn').textContent=reviewMode?'Next Review →':sequential?'Skip →':'Next →';
+    if(mode==='spak'){$('nextBtn').style.background='linear-gradient(135deg,#00c853,#008f39)';$('nextBtn').style.color='#fff';}else{$('nextBtn').style.background='';$('nextBtn').style.color='';}
+    $('submitBtn').style.display=reviewMode?'none':sequential?'none':'inline-flex';
+    const flagButton=document.querySelector('#quiz button[onclick="flag()"]');if(flagButton)flagButton.style.display=reviewMode||mode==='read'?'none':'';
+    const previousButton=document.querySelector('#quiz button[onclick="mv(-1)"]');if(previousButton)previousButton.style.display=sequential?'none':reviewMode&&i===0?'none':'';
     if(reviewMode){const reviewStatus=ans[i]===null?'SKIPPED':ans[i]===q.answer?'CORRECT':'INCORRECT';$('qc').textContent=`QUESTION REVIEW ${i+1}/${Q.length} · ${reviewStatus} · ${q.subject||'General'}${q.topic?' · '+q.topic:''}`;}
     calculateEngineTelemetry();updPal();
 }
 
 function pick(idx){
-    if(mode==='spak'&&(ans[i]!==null||timedOut.has(i)))return;
+    if(['spak','speed'].includes(mode)&&(ans[i]!==null||timedOut.has(i)))return;
     ans[i]=idx;if(idx===Q[i].answer)sc++;
     // Record only after the student actually selects an answer. This key is
     // account-scoped by ESIAccount's existing esi_* cloud-sync allowlist.
@@ -3602,18 +3586,11 @@ function pick(idx){
         }
     }
     draw();saveActiveSession();
-    if($('an').checked){
-        setTimeout(()=>{
-            if(i<Q.length-1)mv(1);
-            else{if($('autoSub')&&$('autoSub').checked)end();}
-        },700);
-    }
+    if(['spak','speed'].includes(mode)||$('an').checked){setTimeout(()=>{if(IS_ENDING)return;if(i<Q.length-1)mv(1);else if(['spak','speed'].includes(mode)||($('autoSub')&&$('autoSub').checked))end();},350);}
 }
 
 function mv(d){
-    let ni=i+d;if(ni<0||ni>=Q.length)return;
-    i=ni;if(mode==='spak'){left=parseInt($('per').value)||30;}
-    draw();saveActiveSession();
+    const seq=['spak','speed'].includes(mode);if(seq&&d<0)return;let ni=i+d;if(ni<0)return;if(ni>=Q.length){if(seq)end();return;}i=ni;if(mode==='speed')left=sessionPerVal;draw();saveActiveSession();
 }
 
 function flag(){
@@ -3632,38 +3609,13 @@ function flag(){
 }
 
 function startTimer(){
-    clearInterval(t);
-    t=setInterval(()=>{
-        left--;
-
-        let m=Math.floor(left/60), s=left%60;
-
-        $('tm').textContent = mode==='spak'
-            ? `00:${String(left).padStart(2,'0')}`
-            : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-
-        saveActiveSession();
-
-        if(left<=0){
-            toast("⏰ Time Up!");
-
-            if(mode==='spak'){
-                timedOut.add(i);
-
-                if(i < Q.length-1){
-                    i++;
-                    left = sessionPerVal;
-                    draw();
-                }else{
-                    end();
-                }
-
-            }else{
-                end();
-            }
-        }
-
-    },1000);
+ clearInterval(t);
+ const paint=()=>{const mm=Math.floor(left/60),ss=left%60;$('tm').textContent=['spak','speed'].includes(mode)?'00:'+String(left).padStart(2,'0'):String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');};
+ paint();t=setInterval(()=>{if(IS_ENDING)return;left=Math.max(0,left-1);paint();saveActiveSession();if(left>0)return;
+  if(mode==='spak')end();
+  else if(mode==='speed'){if(ans[i]===null)timedOut.add(i);if(i<Q.length-1){i++;left=sessionPerVal;draw();paint();saveActiveSession();}else end();}
+  else if(mode==='cbt')end();
+ },1000);
 }
 
 async function end(){
@@ -3695,7 +3647,7 @@ async function end(){
     // History/performance follows the canonical ESI account even if its legacy
     // leaderboard-project identity is not linked on this device.
     const historyAvailable=canUseSoloHistory();
-    const showHistoryControls=historyAvailable&&!IS_REDO&&mode!=='free';
+    const showHistoryControls=historyAvailable&&!IS_REDO;
     let completedHistory=[];
     let completedStore=getStore();
     if(historyAvailable){
@@ -3716,8 +3668,8 @@ async function end(){
             if(!Array.isArray(completedHistory))completedHistory=[];
             completedHistory.push({
                 id:completedAt,date:rec.date,score:perc,correct,total,mode,
-                perVal:sessionPerVal,totVal:sessionTotVal,
-                timerSettings:{perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},
+                spakVal:sessionSpakVal,perVal:sessionPerVal,totVal:sessionTotVal,
+                timerSettings:{spakSeconds:sessionSpakVal,perQuestionSeconds:sessionPerVal,totalMinutes:sessionTotVal},
                 qs:JSON.parse(JSON.stringify(Q)),userAns:[...ans],avgTime:avgSec,totalSec,
                 attempted:rec.attempted,incorrect:rec.attempted-correct,
                 skipped:total-rec.attempted,
@@ -3781,7 +3733,7 @@ async function end(){
     const incorrectPct=total?incorrect/total*100:0;
     const pieEndCorrect=correctPct;
     const pieEndIncorrect=correctPct+incorrectPct;
-    const timeBudgetSec=mode==='speed'?Math.max(1,(parseInt($('tot')?.value,10)||15)*60):mode==='spak'?Math.max(1,Q.length*(parseInt($('per')?.value,10)||30)):0;
+    const timeBudgetSec=mode==='spak'?sessionSpakVal:mode==='speed'?Q.length*sessionPerVal:mode==='cbt'?sessionTotVal*60:0;
     const timeUsePct=timeBudgetSec?Math.min(100,Math.round(totalSec/timeBudgetSec*100)):null;
     const timeRingStyle=timeUsePct===null?'conic-gradient(var(--accent) 0 100%)':`conic-gradient(var(--accent) 0 ${timeUsePct}%,var(--border) ${timeUsePct}% 100%)`;
     const timeDisplay=`${Math.floor(totalSec/60)}:${String(totalSec%60).padStart(2,'0')}`;
@@ -3791,7 +3743,7 @@ async function end(){
     const topicTotals={};
     Q.forEach((question,index)=>{const topic=question.topic||'Unspecified topic';if(!topicTotals[topic])topicTotals[topic]={correct:0,total:0};topicTotals[topic].total++;if(ans[index]===question.answer)topicTotals[topic].correct++;});
     const topicRows=Object.entries(topicTotals).map(([topic,value])=>`<div class="esi-result-subject"><span>${topic}</span><b>${value.correct}/${value.total} · ${Math.round(value.correct/value.total*100)}%</b></div>`).join('');
-    $('res').innerHTML=`<div class="esi-results-head"><div><h2>Performance Analysis</h2><p>${mode==='spak'?'Spak mode':mode==='speed'?'Sprint mode':'Read mode'} · ${curDiff} difficulty · ${new Date().toLocaleString()}</p></div><span class="esi-result-status">${perc>=70?'Strong performance':perc>=50?'Developing performance':'More practice recommended'}</span></div>
+    $('res').innerHTML=`<div class="esi-results-head"><div><h2>${mode.toUpperCase()} RESULTS</h2><p>${mode.toUpperCase()} MODE · ${curDiff} difficulty · ${new Date().toLocaleString()}</p></div><span class="esi-result-status">${perc>=70?'Strong performance':perc>=50?'Developing performance':'More practice recommended'}</span></div>
 <div class="esi-results-visuals">
   <section class="esi-visual-card esi-score-visual"><div class="esi-ring" role="img" aria-label="Overall score ${perc} percent" style="background:conic-gradient(var(--success) 0 ${perc}%,var(--border) ${perc}% 100%)"><div class="esi-ring-center"><strong>${perc}%</strong><small>OVERALL</small></div></div><div class="esi-visual-copy"><h3>Overall score</h3><p>${correct} correct out of ${total} questions</p><small>Unanswered questions count as not correct.</small></div></section>
   <section class="esi-visual-card"><div class="esi-ring esi-time-ring" role="img" aria-label="Time consumed ${timeDisplay}" style="background:${timeRingStyle}"><div class="esi-ring-center"><strong>${timeDisplay}</strong><small>TIME USED</small></div></div><div class="esi-visual-copy"><h3>Time consumed</h3><p>${timeUsePct===null?'Untimed session':totalSec>timeBudgetSec?'Exceeded the available time':timeUsePct+'% of available time'}</p><small>Average ${avgSec} seconds per recorded response.</small></div></section>
@@ -3822,7 +3774,7 @@ ${showHistoryControls?'<button class="btn btn-g" id="historyToggleResult" type="
     }
     updateSoloHistoryAccess();
     renderFlag();window.scrollTo({top:0,behavior:'smooth'});
-    lastSoloLeaderboardPayload=(mode!=='free'&&!IS_REDO)
+    lastSoloLeaderboardPayload=(mode!=='read'&&!IS_REDO)
         ? {id:Date.now(),score:perc,avgSpeedPerQ:avgSec,totalOps}
         : null;
     if(signedInSoloAttempt){
@@ -4353,7 +4305,7 @@ async function openLB(){
 
 // ===== SINGLE PLAYER SHARE RESULT V2 — independent receipt and share workflow =====
 const SOLO_SHARE_DIFF={Easy:'Standard Foundation',Medium:'Advanced Application',Hard:'Elite Masterclass',Olympian:'Olympian Theoretical Tier'};
-const SOLO_SHARE_MODE={spak:'Spak Mode',speed:'Sprint Mode',free:'Read Mode'};
+const SOLO_SHARE_MODE={spak:'SPAK MODE',speed:'SPEED MODE',cbt:'CBT MODE',read:'READ MODE'};
 function openSoloResultShareV2(){
   if(!lastSoloResult){toast('Complete a quiz before sharing its result.');return;}
   document.getElementById('esiSoloShareV2')?.remove();
@@ -4384,7 +4336,7 @@ function openSoloResultShareV2(){
   overlay.querySelector('#soloShareV2Close').onclick=close;
   overlay.querySelector('#soloShareV2Image').onclick=async()=>{
     close();
-    try{toast('Preparing your result summary…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'ESI-Single-Player-Result.png','Elite Scholar Institute — Single Player Result','image');}
+    try{toast('Preparing your result summary…');const canvas=await buildSoloResultCanvasV2();if(canvas)await shareSoloCanvasV2(canvas,'Elite Scholar Institute '+String(lastSoloResult.mode||'Practice').toUpperCase()+' Results.png','Elite Scholar Institute — '+String(lastSoloResult.mode||'Practice').toUpperCase()+' Results','image');}
     catch(e){console.error('[Solo share image]',e);toast('Could not prepare the result image.');}
   };
   overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{
@@ -4665,7 +4617,7 @@ async function shareSoloResultPdfV3(){
     for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);footer();}
     const blob=pdf.output('blob');
     if(!blob||!blob.size)throw new Error('The PDF report was empty.');
-    const filename='ESI-Single-Player-Performance-Intelligence-Report.pdf';
+    const filename='Elite Scholar Institute '+String(d.mode||'Practice').toUpperCase()+' Results.pdf';
     const file=new File([blob],filename,{type:'application/pdf'});
     if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
       try{await navigator.share({files:[file],title:'Elite Scholar Institute — Performance Intelligence Report'});toast('Performance intelligence PDF shared.');return;}
@@ -4690,7 +4642,8 @@ function drawGraph(canvasId, data, colorVar){
     let color='#00ff88';
     if(colorVar==='spak') color='#00ff88';
     else if(colorVar==='speed') color='#00bfff';
-    else if(colorVar==='free') color='#ffd700';
+    else if(colorVar==='cbt') color='#ffd700';
+    else if(colorVar==='read') color='#b78cff';
 
     if(data.length===1){
         // Single point - just draw the dot
@@ -4751,7 +4704,7 @@ function drawGraph(canvasId, data, colorVar){
 
 // ===== HISTORY RENDER =====
 function renderHistory(){
-    ['spak','speed','free'].forEach(m=>{
+    ['spak','speed','cbt','read'].forEach(m=>{
         let store=getStore();let d=store[m]||[];
         let cntEl=$(`cnt_${m}`);if(cntEl)cntEl.textContent=`(${d.length})`;
         if(d.length){drawGraph('g_'+m,d,m);}
@@ -4845,12 +4798,12 @@ function replayQuiz(modeName,id){
     const savedTotal=Number(savedTotalRaw);
     const hasSavedPer=savedPerRaw!==null&&savedPerRaw!==undefined&&String(savedPerRaw).trim()!==''&&Number.isFinite(savedPer)&&savedPer>0;
     const hasSavedTotal=savedTotalRaw!==null&&savedTotalRaw!==undefined&&String(savedTotalRaw).trim()!==''&&Number.isFinite(savedTotal)&&savedTotal>0;
-    if(modeName==='spak'&&!hasSavedPer){
-      toast('This older quiz has no saved Spark timer, so its original timing cannot be recovered safely.');
+    if(modeName==='speed'&&!hasSavedPer){
+      toast('This saved SPEED quiz has no saved per-question timer, so its original timing cannot be recovered safely.');
       return;
     }
-    if(modeName==='speed'&&!hasSavedTotal){
-      toast('This older quiz has no saved Speed timer, so its original timing cannot be recovered safely.');
+    if(modeName==='cbt'&&!hasSavedTotal){
+      toast('This saved CBT quiz has no saved exam timer, so its original timing cannot be recovered safely.');
       return;
     }
     sessionPerVal=hasSavedPer?savedPer:Math.max(1,Number($('per').value)||30);
@@ -4859,10 +4812,9 @@ function replayQuiz(modeName,id){
     $('tot').value=String(sessionTotVal);
 
     $('setup').style.display='none';$('res').style.display='none';$('quiz').style.display='block';
-    if(modeName==='spak')left=sessionPerVal;
-    if(modeName==='speed')left=sessionTotVal*60;
-    buildPal();draw();if(modeName!=='free')startTimer();
-    toast(modeName==='spak'?'Retake started with the original per-question timer.':'Retake started with the original session timer.');
+    sessionSpakVal=Math.max(1,Math.min(90,Number(item.spakVal||item.timerSettings&&item.timerSettings.spakSeconds)||40));
+    if(modeName==='spak')left=sessionSpakVal;if(modeName==='speed')left=sessionPerVal;if(modeName==='cbt')left=sessionTotVal*60;
+    buildPal();draw();if(modeName!=='read')startTimer();toast('Retake started with saved '+modeName.toUpperCase()+' settings.');
     window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -4932,7 +4884,7 @@ async function clrH(){
     localStorage.removeItem(STORE_KEY);
     localStorage.removeItem(FLAG_KEY);
     localStorage.removeItem(SEEN_KEY);
-    ['spak','speed','free'].forEach(m=>localStorage.removeItem(QS_KEY_PREFIX+m));
+    ['spak','speed','cbt','read'].forEach(m=>localStorage.removeItem(QS_KEY_PREFIX+m));
     renderHistory();renderFlag();
     toast(cloudCleared
         ? 'Single Player history, performance and flags permanently deleted from this account.'

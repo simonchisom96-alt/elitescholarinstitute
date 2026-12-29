@@ -309,6 +309,11 @@
     #historyWrap summary { font-size:12px !important; line-height:1.6; padding:3px 0; }
     #historyWrap #s_spak, #historyWrap #s_speed, #historyWrap #s_free, #historyWrap #h_spak, #historyWrap #h_speed, #historyWrap #h_free, #historyWrap #h_flag { font-size:11px !important; line-height:1.7; overflow-wrap:anywhere; }
     #historyWrap button { min-height:42px; font-size:11px !important; }
+#setup .mode-card{box-shadow:0 7px 0 rgba(0,0,0,.24),0 12px 24px rgba(0,0,0,.22);border:1px solid rgba(255,215,0,.22);transition:transform .16s ease,box-shadow .16s ease;background:linear-gradient(150deg,var(--card2),var(--card));}
+#setup .mode-card:active{transform:translateY(4px);box-shadow:0 3px 0 rgba(0,0,0,.25)}
+#setup .mode-card.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 7px 0 rgba(0,0,0,.24),0 12px 24px rgba(0,0,0,.22)}
+#quiz .btn{box-shadow:0 4px 0 rgba(0,0,0,.22),0 8px 16px rgba(0,0,0,.16)}
+#quiz .btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
     @media (max-width:600px) {
       #setup, #historyWrap { padding:13px; border-radius:15px; }
       #setup .mode-row { grid-template-columns:1fr; gap:8px; }
@@ -630,18 +635,10 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
         <div id="topicPickWrap" class="esi-topic-stack"></div>
 
         <div class="mode-row">
-            <div class="mode-card on" id="m_spak" onclick="setMode('spak')">
-                <div class="dots3" onclick="event.stopPropagation();infoMode('spak')">⋮</div>
-                <b>Spak Mode</b><span>Allocated time limit per Qs</span>
-            </div>
-            <div class="mode-card" id="m_speed" onclick="setMode('speed')">
-                <div class="dots3" onclick="event.stopPropagation();infoMode('speed')">⋮</div>
-                <b>Sprint Mode</b><span>Total time trial for total Qs allocated</span>
-            </div>
-            <div class="mode-card" id="m_free" onclick="setMode('free')">
-                <div class="dots3" onclick="event.stopPropagation();infoMode('free')">⋮</div>
-                <b>Read Mode</b><span>Unbounded Analysis, Zero timing</span>
-            </div>
+            <div class="mode-card on" id="m_spak" onclick="setMode('spak')"><div class="dots3" onclick="event.stopPropagation();infoMode('spak')">⋮</div><b>SPAK MODE</b><span>One session timer · up to 90 seconds</span></div>
+<div class="mode-card" id="m_speed" onclick="setMode('speed')"><div class="dots3" onclick="event.stopPropagation();infoMode('speed')">⋮</div><b>SPEED MODE</b><span>Up to 60 seconds per question</span></div>
+<div class="mode-card" id="m_cbt" onclick="setMode('cbt')"><div class="dots3" onclick="event.stopPropagation();infoMode('cbt')">⋮</div><b>CBT MODE</b><span>Standard exam · up to 120 minutes</span></div>
+<div class="mode-card" id="m_read" onclick="setMode('read')"><div class="dots3" onclick="event.stopPropagation();infoMode('read')">⋮</div><b>READ MODE</b><span>Untimed study with explanations</span></div>
         </div>
 
         <div style="margin-top:8px">
@@ -660,16 +657,9 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
 <input id="qcount" type="number" placeholder="e.g. 20 Questions" value="0" min="1" max="200" oninput="if(parseInt(this.value)>200){this.value=200; if(typeof toast==='function')toast('Maximum limit is 200 questions.');} else if(parseInt(this.value)<1 && this.value!==''){this.value=1;}">
 <div class="input-hint">Bound: 1-200 operations</div>
             </div>
-            <div id="perBox">
-                <label>Input Time Limit Per Question</label>
-                <input id="per" type="number" placeholder="e.g 10 Seconds" value="0" min="1" oninput="if(parseInt(this.value)>200){this.value=200; if(typeof toast==='function')toast('Maximum limit is 200 seconds.');} else if(parseInt(this.value)<5 && this.value!==''){this.value=1;}">
-                <div class="input-hint">Seconds Allowed Allocation</div>
-            </div>
-            <div id="totBox" style="display:none">
-                <label>Input Total Exam Time</label>
-                <input id="tot" type="number" placeholder="e.g 10 minutes" value="0" min="1" oninput="if(parseInt(this.value)>200){this.value=200; if(typeof toast==='function')toast('Maximum limit is 200 minutes.');} else if(parseInt(this.value)<1 && this.value!==''){this.value=1;}">
-                <div class="input-hint">Total Minutes Allocation</div>            
-            </div>
+            <div id="spakBox"><label>SPAK session time (seconds)</label><input id="spakSec" type="number" inputmode="numeric" step="1" min="1" max="90" value="40" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>90)this.value=90;"><div class="input-hint">1–90 whole seconds for the entire session</div></div>
+<div id="perBox" style="display:none"><label>SPEED time per question (seconds)</label><input id="per" type="number" inputmode="numeric" step="1" min="1" max="60" value="30" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>60)this.value=60;"><div class="input-hint">1–60 whole seconds for each question</div></div>
+<div id="totBox" style="display:none"><label>CBT total exam time (minutes)</label><input id="tot" type="number" inputmode="numeric" step="1" min="1" max="120" value="15" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>120)this.value=120;"><div class="input-hint">1–120 whole minutes for the full exam</div></div>
             <div>
                 <label>Choose Difficulty Level</label>
                 <select id="diff">
@@ -704,36 +694,17 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
         <div id="qt" style="font-weight:700;font-size:13px;margin:6px 0;line-height:1.5;color:var(--text);border-left:3px solid var(--accent);padding-left:8px"></div>
         <div id="op"></div>
         <div id="ex" style="display:none;margin-top:6px;padding:8px;background:var(--card2);border:1px solid var(--border);border-radius:7px;font-size:9.5px;color:var(--muted);line-height:1.4"></div>
-        <div class="row" style="margin-top:8px">
-            <button class="btn btn-g" onclick="mv(-1)">⏮ Previous</button>
-            <button class="btn btn-g" style="color:var(--flag);border-color:rgba(255,143,163,0.3)" onclick="flag()">🚩 Flag</button>
-            <button class="btn btn-p" id="nextBtn" onclick="mv(1)">Next ⏭</button>
-            <button class="btn btn-p" id="submitBtn" onclick="end()" style="display:none;background:linear-gradient(135deg,#ffd700,#ffae00);color:#000">✓ Submit Exam</button>
-        </div>
+        <div class="row" style="margin-top:8px"><button class="btn btn-g" id="previousBtn" onclick="mv(-1)">Previous</button><button class="btn btn-g" id="flagBtn" style="color:var(--flag);border-color:rgba(255,143,163,0.3)" onclick="flag()">Flag</button><button class="btn btn-p" id="nextBtn" onclick="mv(1)">Next</button><button class="btn btn-p" id="submitBtn" onclick="end()" style="display:none;background:linear-gradient(135deg,#ffd700,#ffae00);color:#000">Submit</button></div>
     </div>
 
     <div class="card" id="res" style="display:none"></div>
 
     <div class="card" id="historyWrap" style="display:none" hidden aria-hidden="true">
         <h2>📜 History &amp; Performance</h2>
-        <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_spak">
-            <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#00ff88"> ▶Spak mode history<span id="cnt_spak" style="color:var(--muted);font-weight:400"></span></summary>
-            <div class="graph-wrap"><canvas id="g_spak" height="90"></canvas></div>
-            <div id="s_spak" style="font-size:8.5px;color:var(--muted);margin-top:4px"></div>
-            <div id="h_spak" style="font-size:9.5px;margin-top:6px;color:var(--text)"></div>
-        </details>
-        <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_speed">
-            <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#00bfff">▶Sprint mode history<span id="cnt_speed" style="color:var(--muted);font-weight:400"></span></summary>
-            <div class="graph-wrap"><canvas id="g_speed" height="90"></canvas></div>
-            <div id="s_speed" style="font-size:8.5px;color:var(--muted);margin-top:4px"></div>
-            <div id="h_speed" style="font-size:9.5px;margin-top:6px;color:var(--text)"></div>
-        </details>
-        <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_free">
-            <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#ffd700">▶ Read mode history <span id="cnt_free" style="color:var(--muted);font-weight:400"></span></summary>
-            <div class="graph-wrap"><canvas id="g_free" height="90"></canvas></div>
-            <div id="s_free" style="font-size:8.5px;color:var(--muted);margin-top:4px"></div>
-            <div id="h_free" style="font-size:9.5px;margin-top:6px;color:var(--text)"></div>
-        </details>
+<details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_spak"><summary>SPAK MODE HISTORY <span id="cnt_spak"></span></summary><div class="graph-wrap"><canvas id="g_spak" height="90"></canvas></div><div id="s_spak"></div><div id="h_spak"></div></details>
+<details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_speed"><summary>SPEED MODE HISTORY <span id="cnt_speed"></span></summary><div class="graph-wrap"><canvas id="g_speed" height="90"></canvas></div><div id="s_speed"></div><div id="h_speed"></div></details>
+<details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_cbt"><summary>CBT MODE HISTORY <span id="cnt_cbt"></span></summary><div class="graph-wrap"><canvas id="g_cbt" height="90"></canvas></div><div id="s_cbt"></div><div id="h_cbt"></div></details>
+<details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_read"><summary>READ MODE HISTORY <span id="cnt_read"></span></summary><div class="graph-wrap"><canvas id="g_read" height="90"></canvas></div><div id="s_read"></div><div id="h_read"></div></details>
         <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px">
             <summary style="cursor:pointer;font-size:11px;font-weight:700;color:var(--flag)">▶ Flagged Questions 🚩 <span id="cnt_flag" style="color:var(--muted);font-weight:400"></span></summary>
             <div id="h_flag" style="font-size:9.5px;margin-top:6px;color:var(--text)">NO FLAGGED QUESTION YET</div>
@@ -758,7 +729,7 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
             <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border2);font-size:11px;color:var(--text)"><span>Shuffle Question Order</span><input type="checkbox" id="sh" checked style="width:18px;height:18px"></div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border2);font-size:11px;color:var(--text)"><span>Auto-Advance to Next Question</span><input type="checkbox" id="an" checked style="width:18px;height:18px"></div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border2);font-size:11px;color:var(--text)"><span>Auto-Submit Exam</span><input type="checkbox" id="autoSub" checked style="width:18px;height:18px"></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border2);font-size:11px;color:var(--text)"><span>Show Correct Answer Instantly</span><input type="checkbox" id="se" style="width:18px;height:18px"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border2);font-size:11px;color:var(--text)"><span>Show Correct Answer Instantly</span><input type="checkbox" id="se" checked style="width:18px;height:18px"></div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;font-size:11px;color:var(--text)"><span>Load Saved Questions First (Save Data)</span><input type="checkbox" id="cachePriority" style="width:18px;height:18px"></div>
             <button class="btn btn-p" style="margin-top:10px" onclick="closeS()">Save Settings</button>
         </div>
@@ -879,8 +850,27 @@ body * {
 
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
-<script src="./esi-account.js?v=20261225-entrance-guest-summary-3"></script>
-<script src="./singleplay.js?v=20261226-cloudflare-score-route-2"></script>
+<script src="./esi-account.js?v=20261229-four-mode-history-1"></script>
+<script src="./singleplay.js?v=20261229-four-mode-wizard-1"></script>
+<script>
+(function(){
+function install(){
+const setup=document.getElementById('setup');if(!setup||document.getElementById('esiSetupWizard'))return;
+const subject=setup.querySelector('.select-btn'),mini=document.getElementById('mini'),topics=document.getElementById('topicPickWrap'),mode=setup.querySelector('.mode-row'),sub=document.getElementById('submodeWrapper'),behavior=sub&&sub.parentElement,count=document.getElementById('qcount'),settings=count&&count.closest('.row'),go=document.getElementById('go');
+if(!subject||!mode||!behavior||!settings||!go)return;
+const make=(id,title,desc)=>{const x=document.createElement('section');x.id=id;x.className='esi-wizard-step';x.innerHTML='<h3>'+title+'</h3><p>'+desc+'</p>';return x;};
+const a=make('esiWizardSubject','1. Select subject and topic','A subject is required. Topic selection is optional.'),b=make('esiWizardStyle','2. Choose question style','Choose the kind of questions you want to practise.'),c=make('esiWizardMode','3. Select a mode','Each mode has a simple definition. Tap its information icon for details.'),d=make('esiWizardSettings','4. Confirm settings','Set your question count, time limit and difficulty before starting.');
+[subject,mini,topics].forEach(x=>x&&a.appendChild(x));b.appendChild(behavior);c.appendChild(mode);d.appendChild(settings);d.appendChild(go);setup.querySelector('h2').after(a,b,c,d);
+const nav=document.createElement('div');nav.id='esiSetupWizard';nav.innerHTML='<div id="esiWizardProgress">STEP 1 OF 4</div><div class="esi-wizard-actions"><button type="button" id="esiWizardBack" class="btn btn-g">Back</button><button type="button" id="esiWizardSkip" class="btn btn-g">Skip topic</button><button type="button" id="esiWizardNext" class="btn btn-p">Next</button></div>';setup.insertBefore(nav,setup.querySelector('#historyToggleSetup'));
+const css=document.createElement('style');css.textContent='.esi-wizard-step{display:none;padding:12px 4px;animation:esiStepIn .18s ease}.esi-wizard-step.active{display:block}.esi-wizard-step h3{font-size:14px;color:var(--accent);margin:4px 0}.esi-wizard-step p{font-size:11px;color:var(--muted);margin-bottom:12px}.esi-wizard-actions{display:flex;gap:7px;margin-top:10px}.esi-wizard-actions button{flex:1;min-height:43px;font-size:11px}@keyframes esiStepIn{from{opacity:.65;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}';document.head.appendChild(css);
+let step=1;const hasSubject=()=>!!(mini&&mini.children.length);
+const show=()=>{[a,b,c,d].forEach((x,i)=>x.classList.toggle('active',i+1===step));document.getElementById('esiWizardProgress').textContent='STEP '+step+' OF 4';document.getElementById('esiWizardBack').style.visibility=step===1?'hidden':'visible';document.getElementById('esiWizardSkip').style.display=step===1?'inline-flex':'none';document.getElementById('esiWizardNext').textContent=step===4?'Start Quiz':'Next';go.style.display='none';};
+const next=()=>{if(step===1&&!hasSubject()){if(typeof toast==='function')toast('Select at least one subject first.');return;}if(step<4){step++;show();return;}if(typeof gen==='function')gen();};
+document.getElementById('esiWizardBack').onclick=()=>{if(step>1){step--;show();}};document.getElementById('esiWizardSkip').onclick=()=>{if(!hasSubject()){if(typeof toast==='function')toast('Select at least one subject first.');return;}if(typeof selTopics!=='undefined'&&selTopics&&typeof selTopics==='object'){Object.keys(selTopics).forEach(k=>{selTopics[k]=[];});if(typeof renderTopicButtons==='function')renderTopicButtons();}step=2;show();};document.getElementById('esiWizardNext').onclick=next;show();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+})();
+</script>
 <script src="./esi-ngl-redirect.js?v=20261220-ngl-1" defer></script>
 <script src="/app.js?v=36.2522-page-independent" defer></script>
 <style id="esi-static-website-bell-style">#esi-notification-bell-v3{position:fixed!important;right:12px!important;top:calc(260px + env(safe-area-inset-top))!important;z-index:2147483647!important;width:52px!important;height:52px!important;min-width:52px!important;display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;padding:0!important;margin:0!important;border:2px solid #fff!important;border-radius:50%!important;background:linear-gradient(145deg,#164fbd,#071e58)!important;color:#fff!important;font:normal 24px/1 system-ui,sans-serif!important;text-decoration:none!important;box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 4px rgba(29,105,255,.2)!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important}#esi-notification-bell-v3-badge{position:absolute!important;right:-5px!important;top:-5px!important;min-width:19px!important;height:19px!important;box-sizing:border-box!important;padding:0 4px!important;border:2px solid #fff!important;border-radius:20px!important;display:none!important;align-items:center!important;justify-content:center!important;background:#ef233c!important;color:#fff!important;font:800 10px/15px Arial,sans-serif!important}#esi-notification-bell-v3-badge.show{display:flex!important}</style>
