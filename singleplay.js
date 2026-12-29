@@ -2787,17 +2787,18 @@ let fbHealthy=true;
                 if(snap.exists())Object.assign(merged,snap.val()||{});
             }catch(_){}
         };
-        await readWindow(rootPath,limit);
+        const reads=[readWindow(rootPath,limit)];
         if(window.ESITopics&&!ESITopics.isAllSelected(subject,selTopics[subject])){
             const topics=topicsFor(subject).slice();
             for(let i=topics.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[topics[i],topics[j]]=[topics[j],topics[i]];}
             const selectedTopics=topics.slice(0,Math.min(6,topics.length));
             const perTopic=Math.max(4,Math.ceil(limit/Math.max(1,selectedTopics.length)));
-            for(const topic of selectedTopics){
+            selectedTopics.forEach(topic=>{
                 const path=`elite_subject_database/${subject}/${subMode}/${diff}/topic/${ESITopics.sanitizeKey(topic)}/question_bank`;
-                await readWindow(path,perTopic);
-            }
+                reads.push(readWindow(path,perTopic));
+            });
         }
+        await Promise.all(reads);
         return merged;
     }
 
