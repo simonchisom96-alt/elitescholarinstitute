@@ -1984,12 +1984,22 @@ async function setCommunityMode(enabled){
 ============================================================ */
 /* Gmail-only admin settings. All ESI announcements are delivered by the
    authenticated Firebase Cloud Function using the official ESI Gmail sender. */
+function toggleSettingsAdminPasswordVisibility(button){
+  const input=$('settingsAdminPw');
+  if(!input||!button)return;
+  const reveal=input.type==='password';
+  input.type=reveal?'text':'password';
+  button.textContent=reveal?'🙈':'👁';
+  button.setAttribute('aria-label',reveal?'Hide password':'Show password');
+  button.title=reveal?'Hide password':'Show password';
+}
+
 async function refreshSettingsAdminSection(){
   const el=$('settingsAdminArea');
   if(!el)return;
   if(!isAdmin){
     if($('settingsAdminPw'))return;
-    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password"></div><button type="button" class="admin-control admin-full admin-confirm-btn" onclick="trySettingsAdminLogin()"><strong>Confirm Password & Unlock</strong><span>Tap here after entering the administrator password.</span></button><p class="admin-hint">Admin access remains active until you lock it.</p>';
+    el.innerHTML='<div class="admin-panel-title">ADMIN ACCESS</div><div class="field"><label for="settingsAdminPw">ESI administrator password</label><div style="position:relative"><input id="settingsAdminPw" type="password" autocomplete="current-password" placeholder="Enter admin password" style="padding-right:52px"><button type="button" aria-label="Show password" title="Show password" onclick="toggleSettingsAdminPasswordVisibility(this)" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--text);font-size:19px;line-height:1;padding:8px;cursor:pointer">👁</button></div></div><button type="button" class="admin-control admin-full admin-confirm-btn" onclick="trySettingsAdminLogin()"><strong>Confirm Password & Unlock</strong><span>Tap here after entering the administrator password.</span></button><p class="admin-hint">Admin access remains active until you lock it.</p>';
     return;
   }
   el.innerHTML='<div class="admin-panel-title">COMMUNITY & ADMIN CONTROLS</div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Administrator unlocked on this device</strong><span>Group is currently '+(communityOpen?'OPEN':'LOCKED')+'. This shared state survives refreshes for everyone.</span></div></div><div class="settings-row"><span><strong>Open Group</strong><br><small>When off, only authenticated admins can send. Members cannot post or reply. This setting is saved for everyone.</small></span><label class="switch"><input type="checkbox" '+(communityOpen?'checked':'')+' onchange="setCommunityMode(this.checked)"><span class="slider-tog"></span></label></div><div class="admin-status"><span class="admin-dot"></span><div class="admin-status-text"><strong>Official ESI Gmail delivery</strong><span>Administrator announcements use the official ESI sender when delivery is enabled.</span></div></div><div class="admin-grid"><button class="admin-control admin-danger admin-full" onclick="adminLogout()"><strong>Lock Admin Controls</strong><span>End admin access on this device without changing the group setting.</span></button></div>';
