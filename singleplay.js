@@ -2970,7 +2970,9 @@ function setMode(m){
   $('totBox').style.display=m==='cbt'?'block':'none';
   const questionCountField=$('qcount');
   if(questionCountField&&questionCountField.parentElement){
-    questionCountField.parentElement.style.display=m==='spak'?'none':'';
+    const hideCount=m==='spak';
+    questionCountField.parentElement.style.display=hideCount?'none':'';
+    questionCountField.disabled=hideCount;
   }
 }
 function setSubMode(sm){
@@ -2986,7 +2988,7 @@ function setSubMode(sm){
     toast('Style: '+sm);
 }
 function infoMode(m){
- const d={spak:'Answer as many questions as you can before your chosen time runs out. The quiz ends when the timer reaches zero.',speed:'You get a timer for every question. Answer before it reaches zero, and the next question opens.',cbt:'A normal exam. Move between questions, review your answers, and submit when you are ready or when time ends.',read:'Study at your own pace. Move through the questions and read the explanations.'};
+ const d={spak:'Answer as many questions as possible. Your session ends when the timer runs out.',speed:'Each question has its own timer. When time runs out, the next question opens.',cbt:'Take a timed exam. Move between questions and submit when you are ready.',read:'Answer at your own pace and read the explanations as you go.'};
  $('infoT').textContent=m.toUpperCase()+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
 }
 // ===== SUBJECT DRAWER =====
@@ -3281,7 +3283,7 @@ async function gen(autoRetryAttempt=0){
     if(!sel.size){toast('Pick a subject first.');return;}
     // SPAK is time-based, not question-count-based. Prepare a hidden question
     // pool so the student only chooses a timer and never sees a fixed target.
-    const SPAK_QUESTION_BUFFER=120;
+    const SPAK_QUESTION_BUFFER=200;
     let totalRequested=mode==='spak'?SPAK_QUESTION_BUFFER:(parseInt($('qcount').value)||0);
     if(mode!=='spak'&&totalRequested<=0){toast('Enter how many questions you want.');return;}
     

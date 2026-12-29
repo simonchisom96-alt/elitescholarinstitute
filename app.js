@@ -960,6 +960,46 @@
         html:not(.esi-motion-reduced) .btn:hover,
         html:not(.esi-motion-reduced) .mode-btn:hover{transform:translateY(-2px) translateZ(2px);filter:brightness(1.06);}
       }
+      /* Site-wide dimensional finish: subtle depth on surfaces, controls and navigation. */
+      html:not(.esi-motion-reduced) body :is(.card,.panel,.feature-card,.resource-card,.subject-card,.course-card,.topic-card,.quiz-card,.section-card,.content-card,.book-card,.textbook-card,.university-card,.result-card,.history-card,.history-item,.performance-card,.leaderboard-row,.metric-box,.hub-card,.mode-card,.room-card,.tournament-card,.friend-card,.profile-card,.notification-card,.announcement-card,.post-card,.syllabus-card,.department-box,.why-box,.contact-box,.about-box){
+        transform-style:preserve-3d;
+        backface-visibility:hidden;
+        border-top:1px solid rgba(255,255,255,.2);
+        box-shadow:0 5px 0 rgba(0,0,0,.13),0 14px 30px rgba(0,0,0,.19),inset 0 1px 0 rgba(255,255,255,.1);
+        transition:transform .34s cubic-bezier(.16,1,.3,1),box-shadow .32s ease,border-color .25s ease,filter .25s ease;
+      }
+      html:not(.esi-motion-reduced) body button,
+      html:not(.esi-motion-reduced) body [role=button],
+      html:not(.esi-motion-reduced) body input[type=button],
+      html:not(.esi-motion-reduced) body input[type=submit],
+      html:not(.esi-motion-reduced) body select,
+      html:not(.esi-motion-reduced) body summary{
+        transform-style:preserve-3d;
+        border-top-color:rgba(255,255,255,.2);
+      }
+      html:not(.esi-motion-reduced) body input:not([type=checkbox]):not([type=radio]),
+      html:not(.esi-motion-reduced) body select,
+      html:not(.esi-motion-reduced) body textarea{
+        box-shadow:inset 0 2px 5px rgba(0,0,0,.13),0 3px 0 rgba(0,0,0,.1);
+        transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;
+      }
+      html:not(.esi-motion-reduced) body input:focus,
+      html:not(.esi-motion-reduced) body select:focus,
+      html:not(.esi-motion-reduced) body textarea:focus{
+        transform:translateY(-1px);
+        box-shadow:inset 0 2px 5px rgba(0,0,0,.1),0 4px 12px rgba(212,175,55,.12),0 0 0 2px rgba(212,175,55,.16);
+      }
+      html:not(.esi-motion-reduced) body :is(button,a,[role=button],input,select,textarea,summary):focus-visible{
+        outline:2px solid rgba(255,215,0,.82);
+        outline-offset:3px;
+      }
+      @media(hover:hover) and (pointer:fine){
+        html:not(.esi-motion-reduced) body :is(.feature-card,.resource-card,.subject-card,.course-card,.topic-card,.quiz-card,.section-card,.content-card,.textbook-card,.history-card,.history-item,.performance-card,.leaderboard-row,.metric-box,.friend-card,.profile-card,.notification-card,.announcement-card,.post-card,.syllabus-card,.department-box,.contact-box):hover{
+          transform:perspective(1000px) rotateX(1.2deg) translateY(-5px) scale(1.006);
+          box-shadow:0 8px 0 rgba(0,0,0,.12),0 22px 38px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.16);
+          filter:saturate(1.045);
+        }
+      }
       html:not(.esi-motion-reduced) .modal-overlay.active .modal-box,
       html:not(.esi-motion-reduced) .modal-overlay.show .modal-box{animation:esiGlobalModalEnter .32s cubic-bezier(.16,1,.3,1) both}
       @media(prefers-reduced-motion:reduce){
