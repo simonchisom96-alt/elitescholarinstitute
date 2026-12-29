@@ -3413,6 +3413,7 @@ async function gen(autoRetryAttempt=0){
                 const cachedAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(cachedEligible,'Single Player recovered local cache'),25000,'Cached-question verification');
                 if(cachedAudit.valid.length!==cachedEligible.length) throw new Error('Cached questions failed independent validation.');
                 Q=cachedAudit.valid;
+                if(mode==='spak')Q.forEach(q=>{if(q&&q.q)spakSessionHashes.add(hashQ(q.q));});
                 toast('Recovered and re-validated optimization data matrix.');
                 start();return;
             }catch(e){}
