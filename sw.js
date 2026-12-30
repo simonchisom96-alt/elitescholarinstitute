@@ -2,7 +2,7 @@
 const CACHE_VERSION = 'esi-cache-36.2546-standalone-popup';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
-  '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/onesignal.js', '/onesignal/OneSignalSDKWorker.js', '/esi-notification-bell-v2.js', '/esi-notification-bell-v3.js', '/esi-ngl-redirect.js', '/downloader.js',
+  '/manifest.json', '/esi-install-popup.js', '/offline.html', '/reset-password.html', '/app.js', '/onesignal.js', '/onesignal/OneSignalSDKWorker.js', '/esi-notification-bell-v2.js', '/esi-notification-bell-v3.js', '/esi-ngl-redirect.js', '/downloader.js',
   '/Textbooks.html', '/uniben.html', '/crstextbook.html', '/literaturetextbook.html',
   '/postutme.html', '/buk.html', '/imsu.html', '/oou.html', '/eksu.html', '/esut.html',
   '/lautech.html', '/aaua.html', '/syllables.html', '/Grace.jpg', '/Chuka.jpg', '/325.jpg',
