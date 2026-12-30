@@ -141,7 +141,7 @@ test('round-robin tournament standings use match points and score difference, an
   assert.match(core, /a\.points\+\+;b\.points\+\+/);
   assert.match(core, /row\.diff=row\.scored-row\.conceded/);
   assert.match(core, /sameRoundRobinStanding\(row,top\)/);
-  assert.match(core, /tiedChampionUids:tiedLeaders\.length>1/);
+  assert.match(core, /tiedChampionUids:completedMatches\.length&&tiedLeaders\.length>1/);
   assert.match(core, /p1score:Math\.max\(0,Number\(scores\[match\.p1uid\]\)\|\|0\)/);
   assert.match(core, /p2score:Math\.max\(0,Number\(scores\[match\.p2uid\]\)\|\|0\)/);
 });
@@ -183,7 +183,7 @@ test('Round-robin scheduling gives each player one fixture per round and distrib
       }
       if(ids.length===1)byes[ids[0]]++;
     }
-    assert.equal(seen.size,4);
+    assert.equal(seen.size,5);
   }
   assert.deepEqual(Object.values(byes),[1,1,1,1,1]);
   const six = build(Array.from({length:6},(_,i)=>({uid:'e'+i,name:'E'+i})));
@@ -255,7 +255,7 @@ test('Tournament draws never get awarded to player one by default', () => {
   assert.doesNotMatch(core,/winnerUid=m\.p1uid/);
   assert.match(core,/const matchStatus=winnerUid\?'done':'draw'/);
   assert.match(core,/mayBreakTie=!m\.teamMode&&\(!!m\.tournamentId\|\|mode==='speed'\|\|mode==='cbt'\)/);
-  assert.match(core,/suddenDeathActive\]\]=true/);
+  assert.match(core,/suddenDeathActive`\]=true/);
 });
 
 test('Single-elimination next-round plans survive interrupted match creation', () => {
