@@ -797,7 +797,7 @@
 
   // Retired V2 dialog: the isolated esi-install-popup.js file now owns
   // the site-wide popup, independently of this controller's UI and timers.
-  function startInstallPopupV2() { scheduleInstall(15000); }
+  function startInstallPopupV2() { /* Replaced by /esi-install-popup.js. */ }
   window.addEventListener('appinstalled', updateInstallPopupV2Text);
 
   async function registerServiceWorker(){
