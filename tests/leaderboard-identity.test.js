@@ -19,7 +19,7 @@ test('Anonymous Single Player history is temporary while signed-in history persi
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.ok(soloHtml.includes('singleplay.js?v=20261230-mp-rolling-result-4'));
+  assert.ok(soloHtml.includes('singleplay.js?v=20261230-direct-solo-score-1'));
   assert.ok(solo.includes("sessionStorage.getItem('esi_guest_visit_active_v1')==='1'"));
   assert.ok(solo.includes('function isESIPermanentAccount()'));
   assert.ok(solo.includes('const historyAvailable=canUseSoloHistory();'));
@@ -189,22 +189,22 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
 
-test('Single Player scores use the central ESI identity and trusted server-side Solo writer', () => {
+test('Single Player scores use the central ESI identity and matching secondary Solo session', () => {
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
-  const route = read('functions/api/esi/submit-score.js');
   const backend = read('functions/index.js');
   assert.match(account, /soloEmail === centralEmail/);
   assert.doesNotMatch(account, /throw Object\.assign\(new Error\('Your ESI account signed in/);
   assert.match(account, /const identityReady = centralPermanentAccount/);
   assert.match(solo, /function isSoloSignedIn\(\)\{return isESIPermanentAccount\(\);\}/);
-  assert.match(solo, /fetch\('\/api\/esi\/submit-score'/);
+  assert.match(solo, /const soloUser=auth\.currentUser/);
+  assert.match(solo, /String\(soloUser\.email\|\|''\)\.trim\(\)\.toLowerCase\(\)!==String\(centralUser\.email\|\|''\)\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(solo, /rowRef\.transaction/);
+  assert.match(solo, /processedAttempts/);
   assert.match(solo, /SOLO_SCORE_OUTBOX_KEY='esi_solo_score_outbox_v1'/);
   assert.match(solo, /async function flushSoloScoreOutbox\(\)/);
   assert.doesNotMatch(solo, /await ref\.set\(me\)/);
-  assert.match(route, /SCORE_FUNCTION_URL/);
-  assert.match(route, /submitSinglePlayerScore/);
-  assert.doesNotMatch(route, /X-ESI-Solo-Authorization|leadersboard-7dacc/);
+  assert.match(solo, /db\.ref\(LB_PATH\+'\/'\+month\+'\/'\+soloUser\.uid\)/);
   assert.match(backend, /exports\.submitSinglePlayerScore/);
   assert.match(backend, /getAuth\(\)\.verifyIdToken/);
   assert.match(backend, /soloLeaderboardAdminAuth\.getUserByEmail\(email\)/);
@@ -311,18 +311,16 @@ test('The score endpoint validates the central ESI token and fixes the legacy br
 });
 
 
-test('Single Player score delivery uses only the central ESI sign-in and trusted server writer', () => {
+test('Single Player score delivery uses the central sign-in and matching secondary Firebase account', () => {
   const solo = read('singleplay.js');
-  const route = read('functions/api/esi/submit-score.js');
-  const start = solo.indexOf('async function deliverSoloScore(item){');
+    const start = solo.indexOf('async function deliverSoloScore(item){');
   const end = solo.indexOf('async function flushSoloScoreOutbox()', start);
   assert.ok(start >= 0 && end > start);
   const delivery = solo.slice(start, end);
-  assert.doesNotMatch(delivery, /soloUser|X-ESI-Solo-Authorization/);
-  assert.ok(delivery.includes('window.ESIAccount.getAuth()'));
-  assert.match(delivery, /Authorization/);
-  assert.match(route, /submitSinglePlayerScore/);
-  assert.doesNotMatch(route, /X-ESI-Solo-Authorization|leadersboard-7dacc/);
+  assert.match(delivery, /const soloUser=auth\.currentUser/);
+  assert.match(delivery, /centralUser\.email/);
+  assert.match(delivery, /rowRef\.transaction/);
+  assert.match(delivery, /processedAttempts/);
 });
 
 test('Multiplayer leaderboard repairs a missing signed-in profile row before reading the table', () => {
