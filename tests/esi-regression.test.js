@@ -158,7 +158,7 @@ test('Single Player generation retries incomplete batches without bypassing fina
 test('Single Player setup exposes a retry action after verified question generation fails', () => {
   const html = read('quiz1.html');
   const sp = read('singleplay.js');
-  assert.match(html, /Theory questions/);
+  assert.match(html, /CRITICAL THINKING/);
   assert.match(html, /button\.textContent='Try Again'/);
   assert.match(sp, /retryButton\.textContent='Try Again'/);
   assert.match(sp, /Tap Try Again/);
@@ -199,8 +199,8 @@ test('Single Player style selection and quiz indicator work through shared all-m
   assert.match(sp, /const indicator=\$\('styleIndicator'\)/);
   assert.match(sp, /function draw\(\)/);
   assert.match(sp, /STYLE_META\[subMode\]/);
-  assert.match(sp, /buildQuestionStylePlan\(subMode,SPAK_BATCH_SIZE\)/);
-  assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,batchStylePlan\)/);
+  assert.match(sp, /spakSubjectPlans=subjects\.map/);
+  assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,picked\.remainingPlan\)/);
 });
 test('Legacy untagged cached questions are not reused under new style contracts', () => {
   const sp = read('singleplay.js');
