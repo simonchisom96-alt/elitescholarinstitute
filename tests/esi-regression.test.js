@@ -355,7 +355,7 @@ test('SPAK hides per-batch subject and question counts while generating', () => 
   assert.match(sp, /mode==='spak'\?'Generating\.\.\.':`\[Processing batch/);
 });
 
-test('SPAK starts with a smaller verified pool, shows alternating progress, and replenishes in the background', () => {
+test('SPAK starts with a smaller verified pool, keeps progress stable, and replenishes in the background', () => {
   const sp = read('singleplay.js');
   assert.match(sp, /const SPAK_INITIAL_QUESTIONS=10/);
   assert.match(sp, /showLoading\?\'Loading, please wait\.\.\.'\:\'Generating\.\.\.'/);

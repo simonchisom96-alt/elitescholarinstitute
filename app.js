@@ -1,4 +1,4 @@
-/* Elite Scholar Institute — application controller 36.2530 */
+/* Elite Scholar Institute — application controller 36.2537 */
 (() => {
   'use strict';
   if (window.__esiControllerBootstrapped) return;
@@ -1077,7 +1077,7 @@
     if(installShowCount<3&&(!installBox||installBox.style.visibility!=='visible')){
         clearTimeout(installTimer);
         installTimer=null;
-        scheduleInstall(12000);
+        if(installShowCount<3)scheduleInstall(12000);
     }
 });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
