@@ -595,9 +595,9 @@
   }
   let nativeUpdateToken = '';
   const nativeDismissedUpdateKey = 'esi_native_update_dismissed_v1';
-  function showInstall() { if (isNativeAndroid() && !nativeUpdateToken) return; if(!isNativeAndroid()) installShowCount++; createInstallUI(); updateInstallText(); installBox.style.setProperty('display','block','important');installBox.style.setProperty('position','fixed','important');installBox.style.setProperty('z-index','2147483647','important');installBox.style.setProperty('opacity','1','important');installBox.style.setProperty('visibility','visible','important');installBox.style.setProperty('pointer-events','auto','important');installBox.style.setProperty('transform','translate(-50%,0)','important');clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
-  function scheduleInstall(delay=20000){ if(isNativeAndroid() || installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
-  function hideInstall(markDismissed=false){ if(!installBox)return;if(markDismissed&&isNativeAndroid()&&nativeUpdateToken){try{localStorage.setItem(nativeDismissedUpdateKey,nativeUpdateToken);}catch(_){}}installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);if(!isNativeAndroid())scheduleInstall(240000); }
+  function showInstall() { installShowCount++; createInstallUI(); updateInstallText(); installBox.style.setProperty('display','block','important');installBox.style.setProperty('position','fixed','important');installBox.style.setProperty('z-index','2147483647','important');installBox.style.setProperty('opacity','1','important');installBox.style.setProperty('visibility','visible','important');installBox.style.setProperty('pointer-events','auto','important');installBox.style.setProperty('transform','translate(-50%,0)','important');clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
+  function scheduleInstall(delay=20000){ if(installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
+  function hideInstall(markDismissed=false){ if(!installBox)return;if(markDismissed&&isNativeAndroid()&&nativeUpdateToken){try{localStorage.setItem(nativeDismissedUpdateKey,nativeUpdateToken);}catch(_){}}installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);scheduleInstall(240000); }
   window.addEventListener('esi:update-available',event=>{
     if(!isNativeAndroid()) return;
     const detail=event.detail||{};
@@ -775,7 +775,7 @@
 
   // Retired V2 dialog: the isolated esi-install-popup.js file now owns
   // the site-wide popup, independently of this controller's UI and timers.
-  function startInstallPopupV2() { esiInstallPopupV2Started = true; }
+  function startInstallPopupV2() { scheduleInstall(20000); }
   window.addEventListener('appinstalled', updateInstallPopupV2Text);
 
   async function registerServiceWorker(){
