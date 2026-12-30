@@ -374,3 +374,32 @@ button:active,a[role=button]:active,input[type=button]:active,input[type=submit]
     transition:none!important;transform:none!important;
   }
 }
+
+
+/* ESI dimensional surface layer — subtle depth, no layout or quiz-flow changes. */
+:where(.card,.panel,.book-card,.resource-card,.esi-resource-card,.mode-card,.stat-box,.about-box,.department-box,.why-box,.feature-card,.course-card,.topic-card,.subject-card,.uni-card,.content-card,details){
+  transform-style:preserve-3d;
+  box-shadow:0 1px 0 rgba(255,255,255,.045) inset,0 2px 0 rgba(0,0,0,.22),0 10px 24px rgba(0,0,0,.19);
+}
+:where(.card,.panel,.book-card,.resource-card,.esi-resource-card,.mode-card,.stat-box,.about-box,.department-box,.why-box,.feature-card,.course-card,.topic-card,.subject-card,.uni-card,.content-card) > :where(h1,h2,h3,.card-title,.section-title){
+  transform:translateZ(7px);
+}
+:where(.btn,.btn-p,.btn-g,.select-btn,.submode-chip,.back-btn,.menu-btn,.download-btn-lightbox){
+  box-shadow:0 3px 0 rgba(0,0,0,.24),0 7px 14px rgba(0,0,0,.16),0 1px 0 rgba(255,255,255,.08) inset;
+  transition:transform .2s ease,box-shadow .2s ease,filter .2s ease;
+}
+:where(.btn,.btn-p,.btn-g,.select-btn,.submode-chip,.back-btn,.menu-btn,.download-btn-lightbox):active{
+  transform:translateY(2px);
+  box-shadow:0 1px 0 rgba(0,0,0,.24),0 3px 7px rgba(0,0,0,.14);
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .card:hover,.panel:hover,.book-card:hover,.resource-card:hover,.esi-resource-card:hover,.mode-card:hover,.stat-box:hover,.about-box:hover,.department-box:hover,.why-box:hover,.feature-card:hover,.course-card:hover,.topic-card:hover,.subject-card:hover,.uni-card:hover,.content-card:hover{
+    transform:perspective(1000px) translateY(-3px) rotateX(.35deg);
+    box-shadow:0 2px 0 rgba(255,255,255,.05) inset,0 4px 0 rgba(0,0,0,.2),0 15px 30px rgba(0,0,0,.24);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  :where(.card,.panel,.book-card,.resource-card,.esi-resource-card,.mode-card,.stat-box,.about-box,.department-box,.why-box,.feature-card,.course-card,.topic-card,.subject-card,.uni-card,.content-card,details){
+    transform:none!important;
+  }
+}

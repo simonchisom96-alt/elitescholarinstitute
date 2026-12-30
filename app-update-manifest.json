@@ -110,7 +110,7 @@
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
     "manifest.json": "0fe119318386205111db98fb9687a8466bf0fd79",
     "offline.html": "55f016fa84f536df943f202bd03498aed2558a49",
-    "app.js": "3623ad7a4e0bf0bb44c6d9105fc08ea35690e985",
+    "app.js": "debeab7183fee32cfc2f56fa2034b813660bebf9",
     "downloader.js": "6df96942797aed484fe075c030f0811fff4deb80",
     "Textbooks.html": "d1b737c2859517d1d246b3bfae9166aff212e945",
     "uniben.html": "53bb4a6e2eebe00fcccd0b7ab00ca5a78c874d82",
@@ -184,13 +184,13 @@
     "password.js": "6101ea94f759da31f9ec95197084c3d41c306a0b",
     "credit.html": "8a689cf123f7bb4f2b05857ac839478aa6cbc1ef",
     "timetable1.jpg": "7640da8a3aafc40ac7b768fe3f74bce1e70e97b5",
-    "quiz1.html": "e93434c5ca4f7d934c8d796afffca62c8e342903",
+    "quiz1.html": "737d63f2e01a78c46955a48aa5e5f88c1c93a5e3",
     "quiz.html": "bfe5460bc98da2bf0ae0c539b1a1bc826661e0e5",
     "video.mp4": "e1c103a98bba37aa90b38a87867e9ae96e19aeca",
     "firebase-config.js": "95590839452e5419d30eb9b3229875a052cbe178",
     "multiplayer.js": "df788d65c84a57cc441169fa74ae4e5caf9ce690",
     "multiplayer-core.js": "c2d6a27b52c2ab67ea21fadfbde8fbeb090f7105",
-    "singleplay.js": "66faf0920d10c7c2940629ca0787e897f60a4b5a",
+    "singleplay.js": "2cc2a8bc29fda448c58076c9d87ddf34f9265713",
     "esi-question-validator.js": "c4f10f75cbc7b0da8b78f3e58918a43db65c17a8",
     "esi-account.js": "54f60bc4e784834d3f06b9f6f7ab1381755e8515",
     "sw.js": "432bae072a6a35451612462eb4a8fda0822be2cf",
@@ -200,6 +200,6 @@
     "reset-password.html": "a32011a242596387bfe22e8e446363504a8fd222",
     "esi-notification-bell-v2.js": "1ece9d8e68887625f22dd45c556d7ffab69ddb91",
     "esi-notification-bell-v3.js": "10d38cea28963586d21fff7a0bb96ccbc31973b8",
-    "esi-calm-motion.css": "76acc3a547771345a3f9da8e3e3d36b8d93bde37"
+    "esi-calm-motion.css": "2f985340f3ed13c62410309e0ccc9b3f29656570"
   }
 }

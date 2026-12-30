@@ -259,3 +259,52 @@ test('Install popup is retained and scheduled 12 seconds after page boot', () =>
   assert.match(app, /data-install.*installNow/s);
   assert.match(app, /if\(isAndroid&&!isInstalled\(\)\)\{window\.location\.assign\(APK_URL\);return;\}/);
 });
+
+
+test('Single Player keeps style ratios internal while showing style and question kind', () => {
+  const sp = read('singleplay.js');
+  const html = read('quiz1.html');
+  assert.match(sp, /styleLabel=\(STYLE_META\[subMode\]\|\|STYLE_META\.standard\)\.label/);
+  assert.match(sp, /class="style-kind"/);
+  assert.doesNotMatch(sp, /styleMeta\.ratio/);
+  assert.doesNotMatch(html, /class="style-ratio"/);
+  assert.doesNotMatch(html, /✓ SELECTED/);
+  assert.match(html, /content:'✓'/);
+});
+
+test('Single Player image and PDF exports use the exact same result canvas', () => {
+  const sp = read('singleplay.js');
+  const pdfClick = sp.slice(sp.indexOf("overlay.querySelector('#soloShareV2Pdf')"), sp.indexOf('function loadSoloShareLogoV2'));
+  assert.match(pdfClick, /buildSoloResultCanvasV2\(\)/);
+  assert.match(pdfClick, /shareSoloCanvasV2\(canvas,[\s\S]*?'pdf'\)/);
+  assert.doesNotMatch(pdfClick, /shareSoloResultPdfV3\(\)/);
+  assert.match(sp, /if\(kind==='pdf'\)[\s\S]*?canvas\.toDataURL\('image\/jpeg',\.9\)/);
+});
+
+test('Multiplayer image and PDF exports use the same result canvas builders', () => {
+  const mp = read('multiplayer-core.js');
+  const share = mp.slice(mp.indexOf('function openShareFormatChoice'), mp.indexOf('async function buildSoloResultCanvas'));
+  assert.match(share, /buildMatchResultCanvas\(\)/);
+  assert.match(share, /buildTournamentResultCanvas\(\)/);
+  assert.match(share, /shareOrDownloadCanvasAsPDF\(cv/);
+  assert.match(share, /shareOrDownloadCanvas\(cv/);
+});
+
+test('Install popup appears after 12 seconds for installed and uninstalled visitors', () => {
+  const app = read('app.js');
+  assert.match(app, /function showInstall\(\) \{ if \(installShowCount >= 3\) return;/);
+  assert.match(app, /function scheduleInstall\(delay=12000\)/);
+  assert.doesNotMatch(app, /function scheduleInstall\(delay=12000\)\{ if\(isNativeAndroid\(\) \|\| isInstalled\(\)/);
+  assert.match(app, /createInstallUI\(\);\s*scheduleInstall\(12000\)/);
+  assert.match(app, /if \(isInstalled\(\)\)\{[\s\S]*?registration\.update\(\)/);
+  assert.match(app, /if\(installShowCount<3\)scheduleInstall\(12000\)/);
+});
+
+test('Shared 3D stylesheet is loaded across pages and provides dimensional surfaces', () => {
+  const app = read('app.js');
+  const css = read('esi-calm-motion.css');
+  assert.match(app, /function ensureCalmMotionStylesheet\(\)/);
+  assert.match(app, /ensureCalmMotionStylesheet\(\)/);
+  assert.match(css, /transform-style:preserve-3d/);
+  assert.match(css, /perspective\(1000px\)/);
+});

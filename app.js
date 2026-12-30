@@ -1,10 +1,10 @@
-/* Elite Scholar Institute — application controller 36.2513 */
+/* Elite Scholar Institute — application controller 36.2530 */
 (() => {
   'use strict';
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2529';
+  const BUILD = '36.2530';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
@@ -555,6 +555,13 @@
     window.addEventListener('resize', fixHorizontalTouchTargets, { passive: true });
   }
 
+  function ensureCalmMotionStylesheet(){
+    const href='/esi-calm-motion.css?v=20261230-3d';
+    let link=document.querySelector('link[rel="stylesheet"][href*="esi-calm-motion.css"]');
+    if(!link){link=document.createElement('link');link.rel='stylesheet';document.head.appendChild(link);}
+    if(link.getAttribute('href')!==href)link.setAttribute('href',href);
+  }
+
   function releaseInitialLoader() { const loader = document.getElementById('loader'); if (loader) loader.classList.add('fade-out'); }
   function scheduleInitialLoaderFallback() { setTimeout(releaseInitialLoader, 6000); }
 
@@ -574,25 +581,32 @@
     if (!installBox) return;
     const text = installBox.querySelector('[data-install-text]');
     const button = installBox.querySelector('[data-install]');
-    text.textContent = isNativeAndroid() ? 'Check your installed ESI app for updates. Only files that have changed are refreshed; your saved progress stays on this device.' : isAndroid && !isInstalled() ? 'Install ESI once. Future app updates can refresh changed files without reinstalling the whole app.' : isIOS ? 'Add Elite Scholar Institute to your Home Screen.' : 'Add Elite Scholar Institute to your device.';
-    button.textContent = isNativeAndroid() ? 'CHECK FOR ESI UPDATES' : isAndroid ? 'INSTALL THE ESI APP' : 'INSTALL THE ELITE SCHOLAR APP';
+    if (isNativeAndroid()) {
+      text.textContent = 'Your ESI app is installed. Check for the latest website files without reinstalling the app; your saved progress stays on this device.';
+      button.textContent = 'CHECK FOR ESI UPDATES';
+    } else if (isInstalled()) {
+      text.textContent = 'Elite Scholar Institute is already installed on this device. Check for the latest version or continue using your installed app.';
+      button.textContent = 'CHECK FOR UPDATES';
+    } else {
+      text.textContent = isAndroid ? 'Install ESI once. Future app updates can refresh changed files without reinstalling the whole app.' : isIOS ? 'Add Elite Scholar Institute to your Home Screen.' : 'Add Elite Scholar Institute to your device.';
+      button.textContent = isAndroid ? 'INSTALL THE ESI APP' : 'INSTALL THE ELITE SCHOLAR APP';
+    }
   }
   let nativeUpdateToken = '';
   const nativeDismissedUpdateKey = 'esi_native_update_dismissed_v1';
-  function showInstall() { if (isNativeAndroid() ? !nativeUpdateToken : (isInstalled() || installShowCount >= 3)) return; if(!isNativeAndroid()) installShowCount++; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
-  function scheduleInstall(delay=12000){ if(isNativeAndroid() || isInstalled() || installShowCount>=3 || installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
-  function hideInstall(markDismissed=false){ if(!installBox)return;if(markDismissed&&isNativeAndroid()&&nativeUpdateToken){try{localStorage.setItem(nativeDismissedUpdateKey,nativeUpdateToken);}catch(_){}}installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);if(!isNativeAndroid()&&!isInstalled()&&installShowCount<3)scheduleInstall(240000); }
+  function showInstall() { if (installShowCount >= 3) return; installShowCount++; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
+  function scheduleInstall(delay=12000){ if(installShowCount>=3 || installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
+  function hideInstall(markDismissed=false){ if(!installBox)return;if(markDismissed&&isNativeAndroid()&&nativeUpdateToken){try{localStorage.setItem(nativeDismissedUpdateKey,nativeUpdateToken);}catch(_){}}installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);if(installShowCount<3)scheduleInstall(240000); }
   window.addEventListener('esi:update-available',event=>{
     if(!isNativeAndroid()) return;
     const detail=event.detail||{};
     const count=Number(detail.count||0);
     const token=String(detail.token||'');
-    if(count<=0||!token){nativeUpdateToken='';hideInstall(false);return;}
+    if(count<=0||!token){nativeUpdateToken='';updateInstallText();return;}
     nativeUpdateToken=token;
     let dismissed='';
     try{dismissed=localStorage.getItem(nativeDismissedUpdateKey)||'';}catch(_){}
     if(dismissed===token) return;
-    showInstall();
     const text=installBox&&installBox.querySelector('[data-install-text]');
     const button=installBox&&installBox.querySelector('[data-install]');
     if(text) text.textContent=count===1?'A website update is available. Update ESI to refresh the changed file only. Your saved progress stays on this device.':count+' website files have changed. Update ESI to refresh only those files. Your saved progress stays on this device.';
@@ -631,7 +645,15 @@
       }
       return;
     }
-    if(isAndroid&&!isInstalled()){window.location.assign(APK_URL);return;}
+    if(isInstalled()){
+      try{
+        const registration=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration('/');
+        if(registration){await registration.update();toast('ESI update check completed. Any available browser update will be applied automatically.','#12345a');}
+        else toast('ESI is already installed. Reopen the app later to receive the latest version.','#12345a');
+      }catch(error){console.warn('[ESI installed-app update check]',error);toast('ESI is installed, but the update check could not complete. Try again shortly.','#7f1d1d');}
+      return;
+    }
+    if(isAndroid){window.location.assign(APK_URL);return;}
     if(deferredInstall){const event=deferredInstall;deferredInstall=null;try{event.prompt();await event.userChoice;}catch(_){}return;}
     if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
     toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
@@ -1031,20 +1053,23 @@
   async function boot(){
     // Notifications must never depend on the install UI, manifest, or service-worker setup.
     try{setupFloatingNotificationBell();}catch(error){console.error('[ESI bell] initial setup failed:',error);try{ensureBell();}catch(fallbackError){console.error('[ESI bell] direct fallback failed:',fallbackError);}}
+    // Load the shared dimensional surface layer on every ESI page, including pages
+    // that did not previously link the motion stylesheet directly.
+    try{ensureCalmMotionStylesheet();}catch(error){console.warn('[ESI motion layer]',error);}
     // Do not run install/theme/PWA setup over the standalone password-reset form.
     if(location.pathname.toLowerCase().endsWith('/reset-password.html'))return;
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
       createInstallUI();
-      if(!isNativeAndroid()) scheduleInstall(12000);
-      else if(window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
+      scheduleInstall(12000);
+      if(isNativeAndroid()&&window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
         window.ESIAndroid.checkForWebsiteUpdates();
       }
     }catch(error){console.error('[ESI install UI]',error);}
     try{scheduleInitialLoaderFallback();}catch(error){console.error('[ESI loader]',error);}
     try{await registerServiceWorker();}catch(error){console.error('[ESI service worker]',error);}
   }
-  addEventListener('pageshow',()=>{repairMobileCompatibilityCSS();if(!isNativeAndroid()&&!isInstalled()&&installShowCount<3)scheduleInstall(12000);});
+  addEventListener('pageshow',()=>{repairMobileCompatibilityCSS();if(installShowCount<3)scheduleInstall(12000);});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();

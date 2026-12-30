@@ -3786,10 +3786,10 @@ function draw(){
     const progressTrack=$('pr')&&$('pr').parentElement;
     if(progressTrack)progressTrack.style.display=mode==='spak'?'none':'block';
     $('pr').style.width=((i+1)/Q.length*100)+'%';
-    const styleMeta=STYLE_META[subMode]||STYLE_META.standard;
+    const styleLabel=(STYLE_META[subMode]||STYLE_META.standard).label;
     const kindLabel=({calculation:'CALCULATION QUESTION',reasoning:'CRITICAL-THINKING QUESTION',standard:'STANDARD QUESTION',theory:'ABOVE-AVERAGE THEORY'})[q.esiKind]||'VERIFIED QUESTION';
     const indicator=$('styleIndicator');
-    if(indicator)indicator.innerHTML='<span class="style-main">'+styleMeta.label+'</span><span class="style-ratio">'+styleMeta.ratio+'</span><span class="style-kind">'+kindLabel+'</span>';
+    if(indicator)indicator.innerHTML='<span class="style-main">'+styleLabel+'</span><span class="style-kind">'+kindLabel+'</span>';
     $('qt').innerHTML=q.q;
     let opDiv=$('op');opDiv.innerHTML='';
     let currentQTimeStart=Date.now();
@@ -4600,8 +4600,11 @@ function openSoloResultShareV2(){
   };
   overlay.querySelector('#soloShareV2Pdf').onclick=async()=>{
     close();
-    try{toast('Building your performance PDF…');await shareSoloResultPdfV3();}
-    catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}
+    try{
+      toast('Preparing your result PDF…');
+      const canvas=await buildSoloResultCanvasV2();
+      if(canvas)await shareSoloCanvasV2(canvas,'Elite Scholar Institute '+String(lastSoloResult.mode||'Practice').toUpperCase()+' Results.pdf','Elite Scholar Institute — '+String(lastSoloResult.mode||'Practice')+' Results','pdf');
+    }catch(e){console.error('[Solo share PDF]',e);toast('Could not prepare the result PDF. Please try again.');}
   };
 }
 function loadSoloShareLogoV2(){
