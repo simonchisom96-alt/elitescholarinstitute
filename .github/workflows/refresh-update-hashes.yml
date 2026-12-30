@@ -21,37 +21,55 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Regenerate Git blob hashes for installed app assets
+      - name: Discover every deployable ESI page and asset, then hash it
         shell: bash
         run: |
           set -euo pipefail
           node <<'NODE'
           const fs = require('fs');
+          const path = require('path');
           const crypto = require('crypto');
           const manifestPath = 'app-update-manifest.json';
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-          const listedFiles = Array.isArray(manifest.files)
-            ? manifest.files
-            : Object.entries(manifest.files || {})
-                .filter(([key]) => /^\d+$/.test(key))
-                .map(([, value]) => value);
-          if (!listedFiles.length) throw new Error('Update manifest files list is missing');
-          const hashes = {};
-          for (const rawPath of listedFiles) {
-            const path = String(rawPath || '').replace(/^\/+/, '');
-            if (!path || path === manifestPath || path.includes('..') || path.includes('?') || path.includes('#')) continue;
-            if (!fs.existsSync(path) || !fs.statSync(path).isFile()) {
-              throw new Error('Manifest references a missing file: ' + path);
+          const ignored = new Set(['.git', '.github', 'android', 'node_modules', 'dist', 'build', 'coverage']);
+          const allowed = new Set([
+            '.html','.htm','.js','.mjs','.css','.json','.webmanifest','.xml',
+            '.jpg','.jpeg','.png','.gif','.webp','.avif','.svg','.ico',
+            '.mp4','.webm','.mov','.mp3','.m4a','.wav','.ogg',
+            '.woff','.woff2','.ttf','.otf','.eot','.wasm','.pdf'
+          ]);
+          const files = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
+              if (entry.isDirectory()) {
+                if (!ignored.has(entry.name)) walk(path.join(dir, entry.name));
+              } else if (entry.isFile()) {
+                const rel = path.relative('.', path.join(dir, entry.name)).split(path.sep).join('/');
+                const ext = path.extname(entry.name).toLowerCase();
+                if (allowed.has(ext) && rel !== manifestPath && !rel.startsWith('android/')) files.push(rel);
+              }
             }
-            const bytes = fs.readFileSync(path);
-            const header = Buffer.from('blob ' + bytes.length + '\0', 'utf8');
-            hashes[path] = crypto.createHash('sha1').update(header).update(bytes).digest('hex');
           }
+          walk('.');
+          files.sort();
+          if (!files.includes('index.html')) throw new Error('index.html was not discovered');
+          if (!files.includes('esi-install-popup.js')) throw new Error('Standalone install/update controller was not discovered');
+          const hashes = {};
+          for (const file of files) {
+            const bytes = fs.readFileSync(file);
+            const header = Buffer.from('blob ' + bytes.length + '\0', 'utf8');
+            hashes[file] = crypto.createHash('sha1').update(header).update(bytes).digest('hex');
+          }
+          manifest.files = files;
           manifest.fileHashes = hashes;
+          manifest.strategy = 'complete-static-site-per-file-git-blob-sha1';
           fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-          console.log('Refreshed ' + Object.keys(hashes).length + ' per-file hashes.');
+          console.log('Discovered and hashed ' + files.length + ' ESI website pages/assets.');
+          console.log('HTML pages: ' + files.filter(f => /\\.html?$/i.test(f)).length);
+          console.log('Images: ' + files.filter(f => /\\.(jpg|jpeg|png|gif|webp|avif|svg|ico)$/i.test(f)).length);
+          console.log('Video/audio: ' + files.filter(f => /\\.(mp4|webm|mov|mp3|m4a|wav|ogg)$/i.test(f)).length);
           NODE
-      - name: Commit refreshed hashes when changed
+      - name: Commit refreshed complete-site manifest when changed
         shell: bash
         run: |
           set -euo pipefail
@@ -59,8 +77,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app-update-manifest.json
           if git diff --cached --quiet; then
-            echo "All update hashes are already current."
+            echo "The complete ESI website manifest and hashes are already current."
             exit 0
           fi
-          git commit -m "[update-hashes] Refresh ESI per-file update hashes"
+          git commit -m "[update-hashes] Refresh complete ESI website asset manifest"
           git push origin HEAD:main
