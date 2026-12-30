@@ -347,3 +347,10 @@ test('SPAK always prepares a fresh initial pool instead of using the optional ca
   const sp = read('singleplay.js');
   assert.match(sp, /if\(mode!=='spak'&&\$\('cachePriority'\)\.checked\)/);
 });
+
+
+test('SPAK hides per-batch subject and question counts while generating', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /mode==='spak'\?'Generating\.\.\.'/);
+  assert.match(sp, /mode==='spak'\?'Generating\.\.\.':`\[Processing batch/);
+});

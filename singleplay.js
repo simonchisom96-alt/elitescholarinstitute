@@ -3313,7 +3313,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
         const chunkStylePlan=remainingStylePlan.splice(0,chunkCount);
         let pendingStylePlan=chunkStylePlan.slice();
         let randomSeed = Math.floor(Math.random()*1000000);
-        $('stat').textContent = `[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
+        $('stat').textContent = mode==='spak'?'Generating...':`[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
 
         // Randomly assign ONE topic per question index off the rotation queue,
         // instead of handing Puter the entire topic bank to wander through.
