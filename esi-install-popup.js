@@ -64,9 +64,8 @@
         }
         .head { display:flex; align-items:center; gap:11px; padding-right:28px; }
         .mark {
-          display:grid; place-items:center; flex:0 0 44px; width:44px; height:44px;
+          display:block; flex:0 0 44px; width:44px; height:44px; object-fit:cover;
           border:1px solid rgba(212,175,55,.75); border-radius:12px;
-          background:#102b50; color:#f5d778; font-size:17px; font-weight:900;
         }
         .brand { display:block; color:#f5d778; font-size:12px; font-weight:900; letter-spacing:.35px; }
         .message { display:block; margin-top:4px; color:#e5e7eb; font-size:12px; line-height:1.45; }
@@ -87,7 +86,7 @@
       <section class="card">
         <button class="close" type="button" aria-label="Close popup">×</button>
         <div class="head">
-          <div class="mark" aria-hidden="true">ESI</div>
+          <img class="mark" src="/logo.jpg" alt="Elite Scholar Institute">
           <div>
             <strong class="brand">ELITE SCHOLAR INSTITUTE</strong>
             <span class="message"></span>
