@@ -63,12 +63,12 @@ jobs:
             }
             // The original app.js popup engine is the single source of truth.
             // Remove any previously injected standalone popup scripts from every page.
-            html = html.replace(/<script\\b[^>]*\\bsrc\\s*=\\s*(["'])[^"']*esi-install-popup\\.js(?:[?#][^"']*)?\\1[^>]*>\\s*<\\/script>/gi, '');
+            html = html.replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*esi-install-popup\.js(?:[?#][^"']*)?\1[^>]*>\s*<\/script>/gi, '');
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
           const manifestPath = 'app-update-manifest.json';
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-          const listedFilesRaw = Array.isArray(manifest.files) ? manifest.files : Object.entries(manifest.files || {}).filter(([key]) => /^\\d+$/.test(key)).map(([, value]) => value);
+          const listedFilesRaw = Array.isArray(manifest.files) ? manifest.files : Object.entries(manifest.files || {}).filter(([key]) => /^\d+$/.test(key)).map(([, value]) => value);
           const listedFiles = listedFilesRaw.filter(file => String(file) !== 'esi-install-popup.js');
           manifest.files = listedFiles;
           const hashes = {};
