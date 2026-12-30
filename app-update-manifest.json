@@ -201,6 +201,7 @@
     "reset-password.html": "2cf12df4b3b65b6e918e1f3f0b88b8ba14626a68",
     "esi-notification-bell-v2.js": "1ece9d8e68887625f22dd45c556d7ffab69ddb91",
     "esi-notification-bell-v3.js": "10d38cea28963586d21fff7a0bb96ccbc31973b8",
-    "esi-calm-motion.css": "2f985340f3ed13c62410309e0ccc9b3f29656570"
+    "esi-calm-motion.css": "2f985340f3ed13c62410309e0ccc9b3f29656570",
+    "esi-install-popup.js": "7f5755463f1d30c77c310e371a99a24067fca88c"
   }
 }
