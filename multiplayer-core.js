@@ -4886,10 +4886,11 @@ function mpQuestionHashes(questions){
     return new Set(mpQuestionList(questions).map(q=>q&&q.q?hashQ(q.q):'').filter(Boolean));
 }
 function mpTargetQuestionCount(match){
-    return Math.max(mpQuestionList(match&&match.questions).length,Math.min(200,Number(match&&match.questionTargetCount)||(Number(match&&match.settings&&match.settings.qcount)||0)));
+    const loaded=mpQuestionList(match&&match.questions).length;
+    return Math.max(loaded,mpConfiguredQuestionTarget(match&&match.settings,match&&match.questionTargetCount));
 }
 function mpInitialPoolSettings(settings){
-    const target=Math.max(1,Math.min(200,Number(settings&&settings.qcount)||10));
+    const target=mpConfiguredQuestionTarget(settings,10);
     return {...settings,qcount:Math.min(MP_INITIAL_QUESTION_POOL,target),forceFresh:true};
 }
 async function ensureMatchQuestionQueue(matchId,match){
@@ -6548,7 +6549,7 @@ async function beginMatchForRoom(roomId, settings, playersArr, teamNames, status
         roomId, settings, teamMode:!!settings.teamMode, hostUid:playersArr[0].uid,
         teamNames: settings.teamMode ? (teamNames||{A:'Team A',B:'Team B'}) : null,
         playerCount:playersArr.length, players, questions:questionsPublic, answerKey,
-        questionTargetCount:Math.max(1,Math.min(200,Number(settings.qcount)||questionsPublic.length)),
+        questionTargetCount:mpConfiguredQuestionTarget(settings,questionsPublic.length),
         questionGeneration:{status:'idle',sequence:0,lock:null},
         state:'active', currentQ:0, qStartedAt:firebase.database.ServerValue.TIMESTAMP,
         matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
@@ -6587,7 +6588,7 @@ async function tryStartWaitingMatch(matchId, m){
         questions.forEach((q,i)=>{ answerKey[i]={answer:q.answer, explanation:q.explanation||''}; });
         await mdb.ref('mp_matches/'+matchId).update({
             questions:questionsPublic, answerKey,
-            questionTargetCount:Math.max(1,Math.min(200,Number(m.settings&&m.settings.qcount)||questionsPublic.length)),
+            questionTargetCount:mpConfiguredQuestionTarget(m.settings,questionsPublic.length),
             questionGeneration:{status:'idle',sequence:0,lock:null},
             state:'active', currentQ:0,
             qStartedAt:firebase.database.ServerValue.TIMESTAMP,
@@ -6679,7 +6680,7 @@ async function hostStartTeamWaitingMatch(matchId, m){
         questions.forEach((q,i)=>{ answerKey[i]={answer:q.answer, explanation:q.explanation||''}; });
         await mdb.ref('mp_matches/'+matchId).update({
             questions:questionsPublic, answerKey,
-            questionTargetCount:Math.max(1,Math.min(200,Number(m.settings&&m.settings.qcount)||questionsPublic.length)),
+            questionTargetCount:mpConfiguredQuestionTarget(m.settings,questionsPublic.length),
             questionGeneration:{status:'idle',sequence:0,lock:null},
             state:'active', currentQ:0,
             qStartedAt:firebase.database.ServerValue.TIMESTAMP,
@@ -6943,7 +6944,7 @@ const POWERUP_DEFS={
 function scoreForAnswer(m, qIdx, elapsedMs){
     let s=m.settings;
     if(s.mode==='free') return 500;
-    let capMs = s.mode==='spak' ? (s.perQ||20)*1000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
+    let capMs = s.mode==='speed' ? (s.perQ||30)*1000 : s.mode==='spak' ? 30000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
     let frac = Math.max(0, 1 - (elapsedMs/capMs));
     return Math.round(200 + 800*frac);
 }
@@ -7277,59 +7278,69 @@ async function forceTimedQuestionAdvance(matchId,qIdx,totalQ){
     }
 }
 
-function startOrUpdateTimer(matchId, m, qIdx){
+async function finishMatchAtSessionDeadline(matchId){
+    if(!matchId)return;
+    try{
+        const stateRef=mdb.ref('mp_matches/'+matchId+'/state');
+        const claim=await stateRef.transaction(value=>value==='active'?'ending':undefined,undefined,false);
+        if(!claim.committed)return;
+        await new Promise(resolve=>setTimeout(resolve,350));
+        const snap=await mdb.ref('mp_matches/'+matchId).get();
+        const fresh=snap.val();
+        if(fresh&&fresh.state==='ending')await endMatch(matchId,fresh);
+    }catch(error){console.warn('[Match] session deadline finalization retry:',error);}
+}
+function startOrUpdateTimer(matchId,m,qIdx){
     clearInterval(matchLocalState.timerHandle);
-    let s=m.settings;
-    if(s.mode==='free'){ $('mTimer').textContent='∞ No Timer'; return; }
-    let tick=()=>{
-        let now=serverNow();
+    const s=m.settings||{},mode=s.mode;
+    if(mode==='free'){$('mTimer').textContent='∞ No Timer';return;}
+    const perQuestion=mode==='speed';
+    const sessionTimer=mode==='spak'||mode==='cbt';
+    const tick=()=>{
+        const now=serverNow();
         let remainMs;
-        if(s.mode==='spak'){
-            let cap=(s.perQ||20)*1000;
-            // `currentQ` advances via a transaction, then qStartedAt is written in a SEPARATE
-            // follow-up call — there's a real gap where a client can render the new question
-            // while qStartedAt still points at the PREVIOUS one (already ~cap ms old), which
-            // computes as negative time left and instantly force-forfeits the new question
-            // (the "15s -> 0s -> 15s" flicker). matchLocalState.qRenderStart is this client's
-            // own clock, stamped the moment it first drew this exact question, so it can never
-            // be stale that way — using whichever elapsed reading is SMALLER means a lagging
-            // server timestamp can only ever grant extra time, never falsely burn it.
-            let elapsedServer = now - (m.qStartedAt||now);
-            let elapsedLocal = now - (matchLocalState.qRenderStart||now);
-            let elapsed = Math.max(0, Math.min(elapsedServer, elapsedLocal));
-            remainMs = cap - elapsed;
-        }else{
-            let cap=(s.totalMinutes||10)*60000;
-            remainMs = cap - (now - (m.matchStartedAt||now));
-        }
-        let frozenByOpp = m.freezes && m.freezes[qIdx] && m.freezes[qIdx][MY_UID];
-        if(frozenByOpp && !matchLocalState.freezeApplied) matchLocalState.freezeApplied={};
-        if(frozenByOpp && !matchLocalState.freezeApplied[qIdx]){
+        if(perQuestion){
+            const cap=Math.max(1,Number(s.perQ)||30)*1000;
+            const elapsedServer=now-(m.qStartedAt||now);
+            const elapsedLocal=now-(matchLocalState.qRenderStart||now);
+            remainMs=cap-Math.max(0,Math.min(elapsedServer,elapsedLocal));
+        }else if(sessionTimer){
+            const cap=Math.max(1,Number(s.totalMinutes)||10)*60000;
+            remainMs=cap-(now-(m.matchStartedAt||now));
+        }else{$('mTimer').textContent='∞ No Timer';return;}
+        const frozenByOpp=!!(m.freezes&&m.freezes[qIdx]&&m.freezes[qIdx][MY_UID]);
+        if(frozenByOpp&&!matchLocalState.freezeApplied)matchLocalState.freezeApplied={};
+        if(frozenByOpp&&!matchLocalState.freezeApplied[qIdx]){
             matchLocalState.freezeApplied[qIdx]=true;
             matchLocalState.freezeExtraMs=(matchLocalState.freezeExtraMs||0)+5000;
         }
-        remainMs -= (matchLocalState.freezeExtraMs||0);
-        if(matchLocalState.captainExtraForQIdx===qIdx) remainMs += 3000;
-        let secs=Math.max(0,Math.ceil(remainMs/1000));
-        $('mTimer').textContent=secs+'s'+(frozenByOpp?' ❄️':'');
-        $('mTimer').style.color = secs<=5 ? 'var(--error)' : 'var(--accent)';
-        if(!isSpectating && secs>0 && secs<=5 && matchLocalState.lastTickSec!==secs && !(m.answers&&m.answers[qIdx]&&m.answers[qIdx][MY_UID])){
-            matchLocalState.lastTickSec=secs;
-            playSfx('tick');
+        if(perQuestion)remainMs-=(matchLocalState.freezeExtraMs||0);
+        if(perQuestion&&m.teamMode&&m.questionGeneration&&m.questionGeneration.teamTimeBonus&&m.questionGeneration.teamTimeBonus[qIdx])remainMs+=3000;
+        const secs=Math.max(0,Math.ceil(remainMs/1000));
+        $('mTimer').textContent=sessionTimer?String(Math.floor(secs/60))+':'+String(secs%60).padStart(2,'0'):secs+'s';
+        $('mTimer').style.color=secs<=5?'var(--error)':'var(--accent)';
+        if(!isSpectating&&secs>0&&secs<=5&&matchLocalState.lastTickSec!==secs&&!(m.answers&&m.answers[qIdx]&&m.answers[qIdx][MY_UID])){
+            matchLocalState.lastTickSec=secs;playSfx('tick');
         }
         if(remainMs<=0){
             clearInterval(matchLocalState.timerHandle);
             if(isSpectating)return;
-            matchLocalState.timeoutHandled=matchLocalState.timeoutHandled||{};
-            if(!matchLocalState.timeoutHandled[qIdx]){
-                matchLocalState.timeoutHandled[qIdx]=true;
-                forceTimedQuestionAdvance(matchId,qIdx,(m.questions||[]).length);
+            if(sessionTimer){
+                if(!matchLocalState.sessionDeadlineHandled){
+                    matchLocalState.sessionDeadlineHandled=true;
+                    finishMatchAtSessionDeadline(matchId);
+                }
+            }else{
+                matchLocalState.timeoutHandled=matchLocalState.timeoutHandled||{};
+                if(!matchLocalState.timeoutHandled[qIdx]){
+                    matchLocalState.timeoutHandled[qIdx]=true;
+                    forceTimedQuestionAdvance(matchId,qIdx,(m.questions||[]).length);
+                }
             }
-            return;
         }
     };
     tick();
-    if(!(matchLocalState.timeoutHandled&&matchLocalState.timeoutHandled[qIdx]))
+    if(!matchLocalState.sessionDeadlineHandled&&!(matchLocalState.timeoutHandled&&matchLocalState.timeoutHandled[qIdx]))
         matchLocalState.timerHandle=setInterval(tick,500);
 }
 
@@ -7522,7 +7533,7 @@ async function resolveEndOrSuddenDeath(matchId, fromQIdx, totalQ){
     try{
         let snap=await mdb.ref('mp_matches/'+matchId).get();
         let m=snap.val(); if(!m || m.state==='ended') return;
-        if(!m.teamMode){
+        if(!m.teamMode&&!['spak','free'].includes(m.settings&&m.settings.mode)){
             let uids=Object.keys(m.players||{});
             if(uids.length===2){
                 let s0=m.scores[uids[0]]||0, s1=m.scores[uids[1]]||0;
