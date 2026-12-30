@@ -462,8 +462,9 @@
       const resultHidden=!result || getComputedStyle(result).display==='none';
       return quizIdle && resultHidden;
     }
-    // Never reload the live Multiplayer arena; updated files apply next entry.
-    return false;
+    // Keep an active Multiplayer arena and any non-idle Single Player quiz intact.
+    if(path.endsWith('/quiz.html')) return false;
+    return true;
   }
   function applyPendingNativeUpdate(){
     if(!window.__esiNativeUpdatePending || document.visibilityState==='hidden' || !canSafelyApplyNativeUpdate()) return;
