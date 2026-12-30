@@ -155,7 +155,7 @@ test('Single Player generation retries incomplete batches without bypassing fina
   assert.match(sp, /ESI_QUESTION_SET_INCOMPLETE/);
   assert.match(sp, /autoRetryAttempt<2/);
   assert.match(sp, /ESIQuestionGate\.validateBatch\(Q,'Single Player final publication gate'\)/);
-  assert.match(sp, /if\(!publicationAudit\.complete \|\| Q\.length!==totalRequested\)/);
+  assert.match(sp, /if\(Q\.length!==totalRequested \|\| !questionStylePlanMatches\(Q,sessionExpectedStylePlan\)\)/);
 });
 test('Single Player setup exposes a retry action after verified question generation fails', () => {
   const html = read('quiz1.html');
