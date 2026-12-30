@@ -349,8 +349,9 @@ test('SPAK always prepares a fresh initial pool instead of using the optional ca
 
 test('SPAK hides per-batch subject and question counts while generating', () => {
   const sp = read('singleplay.js');
-  assert.match(sp, /mode==='spak'\?'Generating questions, please wait\.\.\.'/);
-  assert.match(sp, /mode==='spak'\?'Generating questions, please wait\.\.\.':/);
+  assert.match(sp, /mode==='spak'\?\(spakStatusPhase==='generating'\?/);
+  assert.match(sp, /spakStatusPhase='loading'/);
+  assert.match(sp, /if\(spakStatusPhase==='generating'\)\$\('stat'\)\.textContent='Generating questions, please wait\.\.\.'/);
 });
 
 test('SPAK starts with a smaller verified pool, keeps progress stable, and replenishes in the background', () => {
