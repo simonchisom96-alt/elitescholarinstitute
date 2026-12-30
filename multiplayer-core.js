@@ -6512,8 +6512,8 @@ async function cancelQuickMatchSearch(silent=false){
 // a guarantee against a determined attacker reading network traffic directly — that would
 // need a real server / Cloud Function to fully close.
 
-async function beginMatchForRoom(roomId, settings, playersArr, teamNames, statusEl, requireReady, explicitHostUid, additionalExcludeHashes){
-    let matchRef = mdb.ref('mp_matches').push();
+async function beginMatchForRoom(roomId, settings, playersArr, teamNames, statusEl, requireReady, explicitHostUid, additionalExcludeHashes, tournamentId, explicitMatchId){
+    let matchRef = explicitMatchId ? mdb.ref('mp_matches/'+explicitMatchId) : mdb.ref('mp_matches').push();
     let matchId = matchRef.key;
     let players={}; let scores={}; let streaks={};
     playersArr.forEach(p=>{ players[p.uid]={name:p.name, team:p.team||null, uid:p.uid, isBot:!!p.isBot, avatarEmoji:p.avatarEmoji||null}; scores[p.uid]=0; streaks[p.uid]=0; });
@@ -6524,6 +6524,7 @@ async function beginMatchForRoom(roomId, settings, playersArr, teamNames, status
         // tap Start (hostStartTeamWaitingMatch) since the host keeps starting authority there.
         await matchRef.set({
             roomId, settings, teamMode:!!settings.teamMode, hostUid: explicitHostUid||playersArr[0].uid,
+            tournamentId:tournamentId||null,
             teamNames: settings.teamMode ? (teamNames||{A:'Team A',B:'Team B'}) : null,
             playerCount:playersArr.length, players, ready:{},
             state:'waiting', scores, streaks,
@@ -6547,6 +6548,7 @@ async function beginMatchForRoom(roomId, settings, playersArr, teamNames, status
     questions.forEach((q,i)=>{ answerKey[i]={answer:q.answer, explanation:q.explanation||''}; });
     await matchRef.set({
         roomId, settings, teamMode:!!settings.teamMode, hostUid:playersArr[0].uid,
+        tournamentId:tournamentId||null,
         teamNames: settings.teamMode ? (teamNames||{A:'Team A',B:'Team B'}) : null,
         playerCount:playersArr.length, players, questions:questionsPublic, answerKey,
         questionTargetCount:mpConfiguredQuestionTarget(settings,questionsPublic.length),
@@ -9796,7 +9798,7 @@ async function checkTournamentAutoStart(tid, t){
             let gapSeconds=fresh.roundGapSeconds||10800,gl=gapLabel(gapSeconds);
             let teamAName=fresh.teamNames?fresh.teamNames.A:'Team A',teamBName=fresh.teamNames?fresh.teamNames.B:'Team B';
             if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership expired.');
-            let matchId=await beginMatchForRoom(null,fresh.settings,[...a.map(p=>({uid:p.uid,name:p.name,team:'A'})),...b.map(p=>({uid:p.uid,name:p.name,team:'B'}))],fresh.teamNames,undefined,true,fresh.hostUid);
+            let matchId=await beginMatchForRoom(null,fresh.settings,[...a.map(p=>({uid:p.uid,name:p.name,team:'A'})),...b.map(p=>({uid:p.uid,name:p.name,team:'B'}))],fresh.teamNames,undefined,true,fresh.hostUid,undefined,tid);
             let roundDeadline=serverNow()+gapSeconds*1000;
             let infoText='📢 '+teamAName+' vs '+teamBName+' is up now — ⏱ everyone must be ready and the host must start the match within '+gl+', or the whole tournament ends with no champion.';
             const claim=await mdb.ref('mp_tournaments/'+tid+'/status').transaction(v=>v==='registration'?'active':undefined);
@@ -9915,22 +9917,30 @@ function gapLabel(gapSeconds){
     let h=gapSeconds/3600;
     return h>=1 ? (Number.isInteger(h)?h+'h':h.toFixed(1)+'h') : Math.round(gapSeconds/60)+'m';
 }
-async function createTournamentMatch(tid, tagExtra, p1, p2, settings, gapSeconds){
+async function createTournamentMatch(tid,tagExtra,p1,p2,settings,gapSeconds,stableIds){
     if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership was lost; another participant may take over safely.');
-    let roomId=mdb.ref('mp_rooms').push().key;
-    let players={};
-    players[p1.uid]={name:p1.name, ready:true, team:'A', uid:p1.uid};
-    players[p2.uid]={name:p2.name, ready:true, team:'B', uid:p2.uid};
-    await mdb.ref('mp_rooms/'+roomId).set(Object.assign({
-        hostUid:p1.uid, hostName:p1.name, type:'tournament', visibility:'private',
-        settings, teamMode:false, maxPlayers:2, powerups:true,
-        status:'starting', players, tournamentId:tid, createdAt:firebase.database.ServerValue.TIMESTAMP
-    }, tagExtra));
-    let gl=gapLabel(gapSeconds);
-    if(gl) pushRoomOrMatchNote(roomId, `⏱️ Time-gap rule: both players must be ready and finish this match within ${gl} of this room opening — if it isn't, both ${p1.name} and ${p2.name} are automatically disqualified from the tournament.`);
-    let matchId=await beginMatchForRoom(roomId, settings, [{uid:p1.uid,name:p1.name,team:'A'},{uid:p2.uid,name:p2.name,team:'B'}], undefined, undefined, true);
-    await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress', matchId});
-    return {matchId, roomId};
+    const roomId=stableIds&&stableIds.roomId||mdb.ref('mp_rooms').push().key;
+    const matchId=stableIds&&stableIds.matchId||mdb.ref('mp_matches').push().key;
+    const roomRef=mdb.ref('mp_rooms/'+roomId),matchRef=mdb.ref('mp_matches/'+matchId);
+    const players={};
+    players[p1.uid]={name:p1.name,ready:true,team:'A',uid:p1.uid};
+    players[p2.uid]={name:p2.name,ready:true,team:'B',uid:p2.uid};
+    const roomSnap=await roomRef.get();
+    if(!roomSnap.exists()){
+        await roomRef.set(Object.assign({
+            hostUid:p1.uid,hostName:p1.name,type:'tournament',visibility:'private',
+            settings,teamMode:false,maxPlayers:2,powerups:true,
+            status:'starting',players,tournamentId:tid,createdAt:firebase.database.ServerValue.TIMESTAMP
+        },tagExtra));
+    }
+    const matchSnap=await matchRef.get();
+    if(!matchSnap.exists()){
+        const gl=gapLabel(gapSeconds);
+        if(gl)pushRoomOrMatchNote(roomId,`⏱️ Time-gap rule: both players must be ready and finish this match within ${gl} of this room opening — if it isn't, both ${p1.name} and ${p2.name} are automatically disqualified from the tournament.`);
+        await beginMatchForRoom(roomId,settings,[{uid:p1.uid,name:p1.name,team:'A'},{uid:p2.uid,name:p2.name,team:'B'}],undefined,undefined,true,p1.uid,undefined,tid,matchId);
+    }
+    await roomRef.update({status:'in_progress',matchId,tournamentId:tid});
+    return {matchId,roomId};
 }
 
 async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlreadyClaimed){
@@ -9961,7 +9971,7 @@ async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlre
             }
             if(teamA.length<1||teamB.length<1)throw new Error('Both teams need at least one player.');
             const tn=t.teamNames||{A:'Team A',B:'Team B'};
-            const matchId=await beginMatchForRoom(null,t.settings,[...teamA.map(p=>({uid:p.uid,name:p.name,team:'A'})),...teamB.map(p=>({uid:p.uid,name:p.name,team:'B'}))],tn,undefined,true,t.hostUid);
+            const matchId=await beginMatchForRoom(null,t.settings,[...teamA.map(p=>({uid:p.uid,name:p.name,team:'A'})),...teamB.map(p=>({uid:p.uid,name:p.name,team:'B'}))],tn,undefined,true,t.hostUid,undefined,targetTournamentId);
             const roundDeadline=Date.now()+gapSeconds*1000;
             const infoText='📢 '+tn.A+' vs '+tn.B+' is live — everyone must be ready and the host must start the match within '+gl+'.';
             await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active',teamMatchId:matchId,roundDeadline,nextMatchInfo:{text:infoText,deadline:roundDeadline,ts:Date.now()}});
