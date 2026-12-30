@@ -1,0 +1,79 @@
+name: Apply ESI global install popup to every HTML page
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: esi-global-popup-html-main
+  cancel-in-progress: false
+
+jobs:
+  inject-global-controller:
+    if: ${{ !contains(github.event.head_commit.message, '[global-popup-pages]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Add the shared controller to every HTML page
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const version = '20261230-global-popup-v3';
+          const ignored = new Set(['.git', '.github', 'node_modules']);
+          const htmlFiles = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
+              if (ignored.has(entry.name)) continue;
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(full);
+              else if (entry.isFile() && entry.name.toLowerCase().endsWith('.html')) htmlFiles.push(full);
+            }
+          }
+          walk('.');
+          let changed = 0;
+          for (const file of htmlFiles) {
+            let html = fs.readFileSync(file, 'utf8');
+            const tags = [...html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*(["'])([^"']+)\\1[^>]*>\\s*<\\/script>/gi)];
+            const matches = tags.filter(match => {
+              const clean = match[2].split(/[?#]/)[0].replace(/\\\\/g,'/');
+              return clean.split('/').pop().toLowerCase() === 'app.js';
+            });
+            if (matches.length) {
+              const first = matches[0];
+              const updated = first[0].replace(/(\\bsrc\\s*=\\s*)(["'])[^"']*\\2/i, '$1"/app.js?v=' + version + '"');
+              html = html.replace(first[0], updated);
+              for (const duplicate of matches.slice(1)) html = html.replace(duplicate[0], '');
+            } else {
+              const tag = '<script src="/app.js?v=' + version + '"></script>';
+              if (/<\\/body\\s*>/i.test(html)) html = html.replace(/<\\/body\\s*>/i, tag + '\\n</body>');
+              else html += '\\n' + tag + '\\n';
+            }
+            const original = fs.readFileSync(file, 'utf8');
+            if (html !== original) { fs.writeFileSync(file, html); changed++; }
+          }
+          console.log('Scanned ' + htmlFiles.length + ' HTML files; updated ' + changed + '.');
+          if (!htmlFiles.length) throw new Error('No HTML files found');
+          NODE
+      - name: Commit and push global page coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.html'
+          if git diff --cached --quiet; then
+            echo "All HTML pages already load the shared controller."
+            exit 0
+          fi
+          git commit -m "[global-popup-pages] Load ESI controller on every HTML page"
+          git push origin HEAD:main
