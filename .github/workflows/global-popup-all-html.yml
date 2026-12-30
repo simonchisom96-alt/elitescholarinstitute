@@ -61,14 +61,11 @@ jobs:
               if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, appTag + '\n</body>');
               else html += '\n' + appTag + '\n';
             }
-            // Inject the independent popup on every HTML page, after existing app scripts.
-            html = html.replace(/<script\\b[^>]*\\bsrc\\s*=\\s*([\"'])[^\"']*esi-install-popup\\.js(?:[?#][^\"']*)?\\1[^>]*>\\s*<\\/script>/gi, '');
-            const popupTag = '<script src="/esi-install-popup.js?v=' + version + '" defer></script>';
-            if (/<\\/body\\s*>/i.test(html)) html = html.replace(/<\\/body\\s*>/i, popupTag + '\\n</body>');
-            else html += '\\n' + popupTag + '\\n';
-            // The original app.js popup engine is the single source of truth.
-            // Remove any previously injected standalone popup scripts from every page.
+            // Remove stale copies and inject exactly one standalone popup on every HTML page.
             html = html.replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*esi-install-popup\.js(?:[?#][^"']*)?\1[^>]*>\s*<\/script>/gi, '');
+            const popupTag = '<script src="/esi-install-popup.js?v=' + version + '" defer></script>';
+            if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, popupTag + '\n</body>');
+            else html += '\n' + popupTag + '\n';
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
           const manifestPath = 'app-update-manifest.json';
