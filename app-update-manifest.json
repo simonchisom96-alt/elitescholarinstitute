@@ -100,7 +100,8 @@
     "reset-password.html",
     "esi-notification-bell-v2.js",
     "esi-notification-bell-v3.js",
-    "esi-calm-motion.css"
+    "esi-calm-motion.css",
+    "esi-install-popup.js"
   ],
   "fileHashes": {
     "index.html": "2b7bbf4ea0adf7855588d2e9be594c2a090a546f",
