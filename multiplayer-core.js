@@ -7493,13 +7493,17 @@ async function processMatchTick(matchId, m, qIdx){
         const allAnswered=teammates.length>0&&teammates.every(p=>answeredMap[p.uid]);
         const allCorrect=allAnswered&&teammates.every(p=>answeredMap[p.uid].selected===keyEntry.answer);
         if(allCorrect){
-            const awardRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/teamBonusAwards/${MY_UID}/${qIdx}`);
-            awardRef.transaction(value=>value?undefined:{awardedAt:firebase.database.ServerValue.TIMESTAMP},undefined,false)
-                .then(result=>{
-                    if(result.committed)return mdb.ref(`mp_matches/${matchId}/scores/${MY_UID}`).transaction(cur=>(Number(cur)||0)+150);
-                })
-                .then(result=>{if(result&&result.committed){toast('🌟 Team Bonus! Everyone got it right — +150 pts!');playSfx('powerup');}})
-                .catch(error=>console.warn('[Team] bonus award retry required:',error));
+            teammates.forEach(player=>{
+                const awardRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/teamBonusAwards/${player.uid}/${qIdx}`);
+                awardRef.transaction(value=>value?undefined:{awardedAt:firebase.database.ServerValue.TIMESTAMP},undefined,false)
+                    .then(result=>{
+                        if(result.committed)return mdb.ref(`mp_matches/${matchId}/scores/${player.uid}`).transaction(cur=>(Number(cur)||0)+150);
+                    })
+                    .then(result=>{
+                        if(player.uid===MY_UID&&result&&result.committed){toast('🌟 Team Bonus! Everyone got it right — +150 pts!');playSfx('powerup');}
+                    })
+                    .catch(error=>console.warn('[Team] bonus award retry required for',player.uid,error));
+            });
         }
     }
     if(alreadyRevealed || answeredCount>=m.playerCount){
