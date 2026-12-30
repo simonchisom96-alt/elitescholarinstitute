@@ -3257,7 +3257,7 @@ function buildQuestionStylePlan(style,count,subject){
     return shuffleArr(plan);
 }
 function questionStyleMatches(q,slot){
-    return !!q&&!!slot&&q.esiKind===slot.kind&&q.esiDepth===slot.depth;
+    return !!q&&!!slot&&q.esiKind===slot.kind&&q.esiDepth===slot.depth&&(!slot.subject||!q.subject||q.subject===slot.subject);
 }
 function takeBankQuestionsForPlan(bankItems,plan,excluded,topicAllowed){
     const remaining=plan.slice(),picked=[];
@@ -3274,7 +3274,7 @@ function takeBankQuestionsForPlan(bankItems,plan,excluded,topicAllowed){
 }
 function questionStylePlanMatches(questions,plan){
     if(!Array.isArray(questions)||questions.length!==plan.length)return false;
-    const count=list=>list.reduce((map,item)=>{const key=(item.esiKind||item.kind)+'|'+(item.esiDepth||item.depth);map[key]=(map[key]||0)+1;return map;},{});
+    const count=list=>list.reduce((map,item)=>{const key=(item.subject||'')+'|'+(item.esiKind||item.kind)+'|'+(item.esiDepth||item.depth);map[key]=(map[key]||0)+1;return map;},{});
     const actual=count(questions),expected=count(plan);
     return Object.keys(expected).every(key=>actual[key]===expected[key])&&Object.keys(actual).every(key=>actual[key]===expected[key]);
 }
@@ -3348,7 +3348,6 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
                     if(!q.q || !q.options || q.options.length < 4) return;
                     const styleIndex=pendingStylePlan.findIndex(slot=>questionStyleMatches(q,slot));
                     if(styleIndex<0)return;
-                    pendingStylePlan.splice(styleIndex,1);
                     q.subject = subject;
                     q.topic = chunkTopics[result.length] || chunkTopics[0] || '';
                     q.options = q.options.map(o => String(o).replace(/^\s*[A-D]\s*[\.\)\-]\s*/i, '').trim()).slice(0, 4);
@@ -3358,6 +3357,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
                     let h = hashQ(q.q);
                     if(!avoidHashes.has(h)){
                         avoidHashes.add(h);
+                        pendingStylePlan.splice(styleIndex,1);
                         result.push(q);
                     }
                 });
@@ -3595,19 +3595,22 @@ async function gen(autoRetryAttempt=0){
         // more unique questions can be found, the quiz simply runs shorter than
         // requested rather than ever repeating one.
         let fillAttempts = 0;
-        while(Q.length < totalRequested && Q.length > 0 && fillAttempts < 2){
+        const maxFillAttempts=Math.max(2,Math.min(10,subs.length*2));
+        while(Q.length < totalRequested && Q.length > 0 && fillAttempts < maxFillAttempts){
+            const allMissingPlan=remainingQuestionStylePlan(sessionExpectedStylePlan,Q);
+            if(!allMissingPlan.length)break;
+            const subjectForFill=allMissingPlan[0].subject||subs[fillAttempts%subs.length]||subs[0];
+            const missingPlan=allMissingPlan.filter(slot=>!slot.subject||slot.subject===subjectForFill);
+            if(!missingPlan.length)break;
             fillAttempts++;
-            let stillNeeded = totalRequested - Q.length;
             // Preserve the full account-wide exclusion set during top-ups too.
-            let alreadyTakenHashes = new Set([...seenHashes, ...sessionTakenHashes, ...Q.map(q => hashQ(q.q))]);
-            const missingPlan=remainingQuestionStylePlan(sessionExpectedStylePlan,Q);
-            let subjectForFill = missingPlan[0]?.subject || subs[fillAttempts % subs.length] || subs[0];
-            $('stat').textContent = `[Topping up... ${stillNeeded} more unique question(s) needed]`;
-            let extra = await fetchViaPuter(subjectForFill, subMode, diff, stillNeeded, alreadyTakenHashes,missingPlan);
-            if(extra && extra.length){
-                Q = Q.concat(extra);
+            const alreadyTakenHashes=new Set([...seenHashes,...sessionTakenHashes,...Q.map(q=>hashQ(q.q))]);
+            $('stat').textContent=`[Topping up... ${missingPlan.length} more ${subjectForFill} question(s) needed]`;
+            const extra=await fetchViaPuter(subjectForFill,subMode,diff,missingPlan.length,alreadyTakenHashes,missingPlan);
+            if(extra&&extra.length){
+                Q=Q.concat(extra);
                 extra.forEach(q=>{if(q&&q.q)generatedQuestionHashes.add(hashQ(q.q));});
-            } else {
+            }else{
                 break;
             }
         }

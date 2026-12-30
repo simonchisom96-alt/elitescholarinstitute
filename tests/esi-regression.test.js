@@ -222,3 +222,12 @@ test('SPAK rolling batches allocate style ratios per selected subject', () => {
   assert.match(sp, /subjectStylePlan=spakSubjectPlans/);
   assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,picked\.remainingPlan\)/);
 });
+
+
+test('Style allocation is subject-aware and duplicate questions do not consume missing style slots', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /\(!slot\.subject\|\|!q\.subject\|\|q\.subject===slot\.subject\)/);
+  assert.match(sp, /const key=\(item\.subject\|\|''\)\+'\|'\+\(item\.esiKind\|\|item\.kind\)/);
+  assert.match(sp, /pendingStylePlan\.splice\(styleIndex,1\);\s*result\.push\(q\)/);
+  assert.match(sp, /const maxFillAttempts=Math\.max\(2,Math\.min\(10,subs\.length\*2\)\)/);
+});
