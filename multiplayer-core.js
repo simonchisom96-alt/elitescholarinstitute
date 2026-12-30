@@ -4873,6 +4873,10 @@ async function fetchQuestionsForMatch(settings,onStatus,additionalExcludeHashes)
 
 const MP_INITIAL_QUESTION_POOL=30;
 const MP_ROLLING_BATCHES=[20,15,10,10,10];
+function mpConfiguredQuestionTarget(settings,fallback){
+    const cap=String(settings&&settings.mode||'')==='spak'?1000:200;
+    return Math.max(1,Math.min(cap,Number(settings&&settings.qcount)||Number(fallback)||10));
+}
 function mpQuestionList(value){
     if(Array.isArray(value))return value.filter(Boolean);
     if(value&&typeof value==='object')return Object.keys(value).sort((a,b)=>Number(a)-Number(b)).map(k=>value[k]).filter(Boolean);
