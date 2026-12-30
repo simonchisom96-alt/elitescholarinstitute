@@ -43,6 +43,7 @@ android {
         }
         release {
             // ESI keyless builds use Android's debug certificate; permanent installs retain their certificate.
+            // APK release pipeline publishes after package and signature validation.
             // Preserve the permanent certificate when available. Otherwise build
             // a debug-signed APK so the release artifact still installs without secrets.
             signingConfig = if (esiSigningReady) {
