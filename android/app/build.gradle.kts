@@ -20,8 +20,8 @@ android {
         applicationId = "com.elitescholarinstitute.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 362433
-        versionName = "4.33"
+        versionCode = 362434
+        versionName = "4.34"
     }
 
     signingConfigs {
@@ -42,8 +42,12 @@ android {
             }
         }
         release {
-            if (esiSigningReady) {
-                signingConfig = signingConfigs.getByName("esiPermanent")
+            // Preserve the permanent certificate when available. Otherwise build
+            // a debug-signed APK so the release artifact still installs without secrets.
+            signingConfig = if (esiSigningReady) {
+                signingConfigs.getByName("esiPermanent")
+            } else {
+                signingConfigs.getByName("debug")
             }
             isMinifyEnabled = false
             proguardFiles(
