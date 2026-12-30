@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'app.js'
+      - 'esi-install-popup.js'
       - 'onesignal.js'
       - 'password.js'
       - 'notification-room.js'
@@ -56,6 +57,7 @@ jobs:
       - name: Validate application and multiplayer JavaScript
         run: |
           node --check app.js
+          node --check esi-install-popup.js
           node --check esi-ngl-redirect.js
           node --check onesignal.js
           node --check password.js
