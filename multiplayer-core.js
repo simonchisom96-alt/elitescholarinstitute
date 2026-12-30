@@ -4464,7 +4464,8 @@ async function sendChallenge(){
         fromUid:MY_UID,fromName:ME.username,toUid:challengeTargetUid,toName:challengeTargetName,
         hostUid:MY_UID,settings,status:'pending',createdAt:firebase.database.ServerValue.TIMESTAMP
     });
-    sendNotif(challengeTargetUid,'challenge', `${ME.username} challenged you to a ${settings.qcount}-question ${settings.subjects.join('/')} duel!`, {challengeId:cRef.key});
+    const challengeFormat=mode==='spak'?settings.totalMinutes+'-minute SPAK session':mode==='speed'?settings.qcount+'-question SPEED duel':mode==='cbt'?settings.qcount+'-question CBT exam':'untimed READ MODE duel';
+    sendNotif(challengeTargetUid,'challenge', `${ME.username} challenged you to a ${challengeFormat} in ${settings.subjects.join('/')}!`, {challengeId:cRef.key});
     toast('Challenge sent to '+challengeTargetName+'!');
     closeModal('challengeModal');
     attachOutgoingChallengeListener();
@@ -6975,7 +6976,7 @@ function scheduleBotAnswer(matchId, m, qIdx){
     if(matchLocalState.botSchedFor[qIdx])return;
     matchLocalState.botSchedFor[qIdx]=true;
     let s=m.settings;
-    let capMs = s.mode==='free' ? 15000 : s.mode==='spak' ? (s.perQ||20)*1000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
+    let capMs = s.mode==='free' ? 15000 : s.mode==='speed' ? (s.perQ||30)*1000 : s.mode==='spak' ? 30000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
     let delay=Math.max(1200, Math.min(capMs-600, Math.round(capMs*(0.25+Math.random()*0.5))));
     setTimeout(async ()=>{
         if(currentMatchId!==matchId || matchLocalState.botUid!==botUid)return;
