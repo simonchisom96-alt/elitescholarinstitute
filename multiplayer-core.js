@@ -7037,15 +7037,8 @@ function scheduleBotAnswer(matchId, m, qIdx){
         else{ let wrong=[...Array(optCount).keys()].filter(i=>i!==correctIdx); selected=wrong[Math.floor(Math.random()*wrong.length)]||0; }
         try{
             await mdb.ref(`mp_matches/${matchId}/answers/${qIdx}/${botUid}`).set({selected, ts:firebase.database.ServerValue.TIMESTAMP});
-            let correct=correctIdx!==undefined && selected===correctIdx;
-            let newStreak=correct?(matchLocalState.botStreak||0)+1:0;
-            matchLocalState.botStreak=newStreak;
-            if(correct){
-                let pts=scoreForAnswer(m, qIdx, delay);
-                let mult=newStreak>=5?1.5:newStreak>=3?1.2:1;
-                pts=Math.round(pts*mult);
-                mdb.ref(`mp_matches/${matchId}/scores/${botUid}`).transaction(cur=>(cur||0)+pts);
-            }
+            // The shared reveal/scoring listener awards this bot answer through the same
+            // idempotent score ledger as every human answer; never score it a second time here.
         }catch(e){ console.warn('[Bot] answer submit failed', e); }
     }, delay);
 }
