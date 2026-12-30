@@ -8484,52 +8484,83 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
         contribPct = teamTotalCorrect>0 ? Math.round((myCorrect/teamTotalCorrect)*100) : 0;
     }
 
-    let bestStreak=Math.max(ME.bestStreak||0, m.streaks[MY_UID]||0);
-    let xpGain=30 + (iWon?50:isDraw?20:10) + myCorrect*3;
-    let coinGain=iWon?7:isDraw?3:2;
-    let newXP=(ME.xp||0)+xpGain;
-    let newLevel=Math.max(1, Math.floor(newXP/500)+1);
-    let newTotalMatches=(ME.totalMatches||0)+1;
-    let newWinStreak = iWon ? (ME.currentWinStreak||0)+1 : 0;
-
-    // ---- Achievements — deliberately harder to earn than a single lucky match; most now need
-    // sustained performance, a genuinely tough opponent, or a tough difficulty, not just showing up.
-    let ach=Object.assign({}, ME.achievements||{});
-    let newlyEarned=[];
-    function earn(key,label){ if(!ach[key]){ ach[key]=true; newlyEarned.push(label); } }
-    let newWinsTotal=(ME.wins||0)+(iWon?1:0);
-    let hardDiff = m.settings && (m.settings.difficulty==='Hard' || m.settings.difficulty==='Olympian');
-    let newPerfectCount=(ME.perfectCount||0) + (perfect && hardDiff ? 1 : 0);
-    let eloGap = oppEloForAch - (ME.elo||0);
-    if(iWon && newWinsTotal>=3) earn('first_win','🥇 3 Ranked Wins');
-    if(iWon && newWinStreak>=5) earn('win_streak_5','🔥 5-Win Streak');
-    if(iWon && newWinStreak>=10) earn('win_streak_10','🔥 10-Win Streak — Unstoppable');
-    if(perfect && hardDiff) earn('perfect_match','💯 Flawless Round — every question right on Hard/Olympian');
-    if(newPerfectCount>=5) earn('flawless_five','🏵️ 5 Flawless Rounds on Hard/Olympian');
-    if(ranked && iWon && eloGap>=200) earn('giant_slayer','⚔️ Giant Slayer — beat an opponent 200+ Elo above you');
-    if(newTotalMatches>=25) earn('ten_matches','🎖️ 25 Matches Played');
-    if(newTotalMatches>=100) earn('fifty_matches','🎖️ 100 Matches Played — Veteran');
-    if(newTotalMatches>=300) earn('hundred_matches','🎖️ 300 Matches Played — Legend');
-    if(iWon && m.teamMode) earn('team_player','🛡️ Team Player');
-    if(contribPct>=65) earn('mvp_teammate','⭐ MVP — 65%+ of your team\'s correct answers');
-    if(tierFor(newElo)[1]!==tierFor(ME.elo||0)[1] && ELO_TIERS.findIndex(x=>x[1]===tierFor(newElo)[1])>ELO_TIERS.findIndex(x=>x[1]===tierFor(ME.elo||0)[1])) earn('tier_up_'+tierFor(newElo)[1].toLowerCase().replace(/\s+/g,'_'), tierFor(newElo)[3]+' Reached '+tierFor(newElo)[1]+' tier');
-    if(bestStreak>=12) earn('answer_streak_8','⚡ 12-Answer Streak in one match');
-    if((ME.coins||0)+coinGain>=5000) earn('coin_collector','🪙 Earned 5000+ coins');
-    if(!(ME.firstEverMatchAt)) earn('welcome_aboard','🎉 Played your first multiplayer match');
-
-    let updates={
-        elo:newElo, wins:(ME.wins||0)+(iWon?1:0), losses:(ME.losses||0)+((!iWon&&!isDraw)?1:0),
-        draws:(ME.draws||0)+(isDraw?1:0), totalMatches:newTotalMatches, perfectCount:newPerfectCount,
-        bestStreak, xp:newXP, level:newLevel, coins:(ME.coins||0)+coinGain,
-        achievements:ach, currentWinStreak:newWinStreak,
-        teamContribSum:(ME.teamContribSum||0)+(m.teamMode?contribPct:0),
-        teamContribCount:(ME.teamContribCount||0)+(m.teamMode?1:0),
-        firstEverMatchAt: ME.firstEverMatchAt || firebase.database.ServerValue.TIMESTAMP
-    };
-    let oldTier=tierFor(ME.elo||0);
-    let oldElo=ME.elo||0;
-    await mdb.ref('mp_users/'+MY_UID).update(updates);
-    Object.assign(ME, updates);
+    const xpGainBase=30+(iWon?50:isDraw?20:10)+myCorrect*3;
+    const coinGainBase=iWon?7:isDraw?3:2;
+    const hardDiff=!!(m.settings&&(m.settings.difficulty==='Hard'||m.settings.difficulty==='Olympian'));
+    const profileRef=mdb.ref('mp_users/'+MY_UID);
+    const transactionMeta={};
+    const profileTx=await profileRef.transaction(current=>{
+        if(!current)return;
+        const processed=Object.assign({},current.processedMatches||{});
+        if(processed[matchId])return;
+        const currentElo=Number(current.elo)||0;
+        let eloDeltaValue=0;
+        let nextElo=currentElo;
+        if(ranked){
+            const expected=1/(1+Math.pow(10,(oppElo-currentElo)/400));
+            const actual=iWon?1:isDraw?0.5:0;
+            eloDeltaValue=Math.round(32*(actual-expected));
+            nextElo=Math.max(0,currentElo+eloDeltaValue);
+        }
+        const wins=(Number(current.wins)||0)+(iWon?1:0);
+        const losses=(Number(current.losses)||0)+((!iWon&&!isDraw)?1:0);
+        const draws=(Number(current.draws)||0)+(isDraw?1:0);
+        const totalMatches=(Number(current.totalMatches)||0)+1;
+        const currentWinStreak=iWon?(Number(current.currentWinStreak)||0)+1:0;
+        const bestStreak=Math.max(Number(current.bestStreak)||0,Number(m.streaks&&m.streaks[MY_UID])||0);
+        const perfectCount=(Number(current.perfectCount)||0)+(perfect&&hardDiff?1:0);
+        const xp=(Number(current.xp)||0)+xpGainBase;
+        const coins=(Number(current.coins)||0)+coinGainBase;
+        const achievements=Object.assign({},current.achievements||{});
+        const newlyEarned=[];
+        const earn=(key,label)=>{if(!achievements[key]){achievements[key]=true;newlyEarned.push(label);}};
+        const eloGap=oppEloForAch-currentElo;
+        if(iWon&&wins>=3)earn('first_win','🥇 3 Ranked Wins');
+        if(iWon&&currentWinStreak>=5)earn('win_streak_5','🔥 5-Win Streak');
+        if(iWon&&currentWinStreak>=10)earn('win_streak_10','🔥 10-Win Streak — Unstoppable');
+        if(perfect&&hardDiff)earn('perfect_match','💯 Flawless Round — every question right on Hard/Olympian');
+        if(perfectCount>=5)earn('flawless_five','🏵️ 5 Flawless Rounds on Hard/Olympian');
+        if(ranked&&iWon&&eloGap>=200)earn('giant_slayer','⚔️ Giant Slayer — beat an opponent 200+ Elo above you');
+        if(totalMatches>=25)earn('ten_matches','🎖️ 25 Matches Played');
+        if(totalMatches>=100)earn('fifty_matches','🎖️ 100 Matches Played — Veteran');
+        if(totalMatches>=300)earn('hundred_matches','🎖️ 300 Matches Played — Legend');
+        if(iWon&&m.teamMode)earn('team_player','🛡️ Team Player');
+        if(contribPct>=65)earn('mvp_teammate','⭐ MVP — 65%+ of your team\'s correct answers');
+        const oldTier=tierFor(currentElo),newTier=tierFor(nextElo);
+        if(newTier[1]!==oldTier[1]&&nextElo>currentElo)earn('tier_up_'+newTier[1].toLowerCase().replace(/\s+/g,'_'),newTier[3]+' Reached '+newTier[1]+' tier');
+        if(bestStreak>=12)earn('answer_streak_8','⚡ 12-Answer Streak in one match');
+        if(coins>=5000)earn('coin_collector','🪙 Earned 5000+ coins');
+        if(!current.firstEverMatchAt)earn('welcome_aboard','🎉 Played your first multiplayer match');
+        processed[matchId]=Date.now();
+        transactionMeta.oldElo=currentElo;
+        transactionMeta.newElo=nextElo;
+        transactionMeta.eloDelta=eloDeltaValue;
+        transactionMeta.newlyEarned=newlyEarned;
+        transactionMeta.xpGain=xpGainBase;
+        transactionMeta.coinGain=coinGainBase;
+        return Object.assign({},current,{
+            elo:nextElo,wins,losses,draws,totalMatches,perfectCount,bestStreak,
+            xp,level:Math.max(1,Math.floor(xp/500)+1),coins,achievements,currentWinStreak,
+            teamContribSum:(Number(current.teamContribSum)||0)+(m.teamMode?contribPct:0),
+            teamContribCount:(Number(current.teamContribCount)||0)+(m.teamMode?1:0),
+            firstEverMatchAt:current.firstEverMatchAt||Date.now(),
+            processedMatches:processed
+        });
+    },undefined,false);
+    if(profileTx.committed&&profileTx.snapshot.exists()){
+        Object.assign(ME,profileTx.snapshot.val());
+    }else{
+        const latestProfile=await profileRef.get();
+        if(latestProfile.exists())Object.assign(ME,latestProfile.val());
+    }
+    let xpGain=profileTx.committed?xpGainBase:0;
+    let coinGain=profileTx.committed?coinGainBase:0;
+    let eloDelta=profileTx.committed?(transactionMeta.eloDelta||0):0;
+    let oldElo=profileTx.committed?(transactionMeta.oldElo||0):(Number(ME.elo)||0);
+    let newElo=Number(ME.elo)||0;
+    let oldTier=tierFor(oldElo);
+    let newTier=tierFor(newElo);
+    let newlyEarned=profileTx.committed?(transactionMeta.newlyEarned||[]):[];
     renderHubProfileHeader();renderProfileScreen();
     let newTier=tierFor(newElo);
     if(ranked && newTier[1]!==oldTier[1] && newElo>oldElo){
@@ -8545,7 +8576,7 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
     // the player can review right/wrong per question, or redo the exact same set solo later.
     let qArr=qids.map(qi=>({q:m.questions[qi].q, options:m.questions[qi].options, subject:m.questions[qi].subject}));
     let keyArr=qids.map(qi=>({answer:m.answerKey[qi].answer, explanation:m.answerKey[qi].explanation||''}));
-    await mdb.ref('mp_match_history/'+MY_UID).push({
+    await mdb.ref('mp_match_history/'+MY_UID+'/'+matchId).set({
         matchId, opponentUid:myOpponentUid(m), result: isDraw?'draw':(iWon?'win':'loss'),
         score:m.scores[MY_UID]||0, subjects:m.settings.subjects, topics:m.settings.topics||{}, mode:m.settings.mode,
         teamMode:!!m.teamMode, contribPct, correct:myCorrect, total:myTotal,
