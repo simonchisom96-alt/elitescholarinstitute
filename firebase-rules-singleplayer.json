@@ -1,0 +1,53 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "leaderboard": {
+      "$month": {
+        ".read": true,
+        "$uid": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $uid",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 25"
+          },
+          "quizCount": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "totalScore": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "totalSpeed": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "totalOps": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "avgScore": {
+            ".validate": "newData.isNumber()"
+          },
+          "avgSpeed": {
+            ".validate": "newData.isNumber()"
+          },
+          "rankScore": {
+            ".validate": "newData.isNumber()"
+          },
+          "lastSeen": {
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+    "leaderboard_names": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 25"
+        }
+      }
+    }
+  }
+}
