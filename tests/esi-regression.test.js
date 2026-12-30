@@ -248,17 +248,14 @@ test('Single Player replaces rejected or duplicate final-audit questions before 
 });
 
 
-test('Isolated ESI popup uses the exact delay, visibility and repeat schedule', () => {
-  const popup = read('esi-install-popup.js');
-  assert.match(popup, /const DELAY_MS = 15000/);
-  assert.match(popup, /const VISIBLE_MS = 10000/);
-  assert.match(popup, /const REPEAT_MS = 240000/);
-  assert.match(popup, /setTimeout\(showPopup, DELAY_MS\)/);
-  assert.match(popup, /setTimeout\(hidePopup, VISIBLE_MS\)/);
-  assert.match(popup, /setTimeout\(showPopup, REPEAT_MS\)/);
-  assert.match(popup, /setAttribute\('popover', 'manual'\)/);
-  assert.match(popup, /attachShadow\(\{ mode: 'open' \}\)/);
-  assert.match(popup, /else if \(installed\(\)\)/);
+test('Original app.js install popup uses the restored timing, logo and installed-app action', () => {
+  const app = read('app.js');
+  assert.match(app, /function startInstallPopupV2\(\) \{ scheduleInstall\(20000\); \}/);
+  assert.match(app, /function scheduleInstall\(delay=20000\)\{ if\(installTimer\)return;/);
+  assert.match(app, /hideTimer=setTimeout\(\(\)=>hideInstall\(false\),15000\)/);
+  assert.match(app, /scheduleInstall\(240000\)/);
+  assert.match(app, /img src="\/logo\.jpg"/);
+  assert.match(app, /function installNow\(\)/);
 });
 
 test('Single Player keeps style ratios internal while showing style and question kind', () => {
@@ -290,12 +287,11 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
   assert.match(share, /shareOrDownloadCanvas\(cv/);
 });
 
-test('Legacy popup is retired and the isolated popup action uses the shared install handler', () => {
+test('Restored app.js popup routes its action through the original install/update handler', () => {
   const app = read('app.js');
-  assert.match(app, /function startInstallPopupV2\(\) \{ esiInstallPopupV2Started = true; \}/);
-  assert.match(app, /addEventListener\('esi:install-popup-action'/);
+  assert.match(app, /function startInstallPopupV2\(\) \{ scheduleInstall\(20000\); \}/);
   assert.match(app, /function installNow\(\)/);
-  assert.doesNotMatch(app, /scheduleInstallPopupV2\(ESI_INSTALL_V2_DELAY_MS\)/);
+  assert.match(app, /if\(isNativeAndroid\(\)\)[\s\S]*?bridge\.checkForUpdates\(\)/);
   assert.match(app, /if\(isInstalled\(\)\)[\s\S]*?registration\.update\(\)/);
 });
 
@@ -376,17 +372,18 @@ test('SPAK mode keeps its generation message stable before the final loading sta
   assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
 });
 
-test('Isolated popup is injected into all HTML pages and included in both update shells', () => {
+test('All HTML pages use app.js only for the installation popup', () => {
   const globalWorkflow = read('.github/workflows/global-popup-all-html.yml');
   const sw = read('sw.js');
   const apkWorkflow = read('.github/workflows/build-android-apk.yml');
   const manifest = JSON.parse(read('app-update-manifest.json'));
   const listed = Array.isArray(manifest.files) ? manifest.files : Object.values(manifest.files || {});
+  assert.match(globalWorkflow, /app\.js/);
   assert.match(globalWorkflow, /esi-install-popup\.js/);
-  assert.match(globalWorkflow, /popupTag/);
-  assert.ok(listed.includes('esi-install-popup.js'));
-  assert.match(sw, /'\/esi-install-popup\.js'/);
-  assert.match(apkWorkflow, /esi-install-popup\.js/);
+  assert.doesNotMatch(globalWorkflow, /const popupTag/);
+  assert.ok(!listed.includes('esi-install-popup.js'));
+  assert.doesNotMatch(sw, /esi-install-popup\.js/);
+  assert.doesNotMatch(apkWorkflow, /esi-install-popup\.js/);
 });
 
 test('Android updater queues overlapping checks and checks on launch, navigation and resume', () => {
