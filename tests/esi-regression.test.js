@@ -253,11 +253,11 @@ test('Install popup is retained and scheduled 12 seconds after page boot', () =>
   assert.match(app, /function updateInstallText\(\)/);
   assert.match(app, /function installNow\(\)/);
   assert.match(app, /function scheduleInstall\(delay=12000\)/);
-  assert.match(app, /if\(!isNativeAndroid\(\)\) scheduleInstall\(12000\)/);
+  assert.match(app, /scheduleInstall\(12000\)/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
   assert.match(app, /data-install.*installNow/s);
-  assert.match(app, /if\(isAndroid&&!isInstalled\(\)\)\{window\.location\.assign\(APK_URL\);return;\}/);
+  assert.match(app, /if\(isAndroid\)\{window\.location\.assign\(APK_URL\);return;\}/);
 });
 
 
@@ -296,7 +296,7 @@ test('Install popup appears after 12 seconds for installed and uninstalled visit
   assert.match(app, /function scheduleInstall\(delay=12000\)/);
   assert.doesNotMatch(app, /function scheduleInstall\(delay=12000\)\{ if\(isNativeAndroid\(\) \|\| isInstalled\(\)/);
   assert.match(app, /createInstallUI\(\);\s*scheduleInstall\(12000\)/);
-  assert.match(app, /if \(isInstalled\(\)\)\{[\s\S]*?registration\.update\(\)/);
+  assert.match(app, /if\(isInstalled\(\)\)\{[\s\S]*?registration\.update\(\)/);
   assert.match(app, /if\(installShowCount<3\)scheduleInstall\(12000\)/);
 });
 
