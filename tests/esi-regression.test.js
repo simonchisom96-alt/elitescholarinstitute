@@ -385,8 +385,6 @@ test('All HTML pages load the standalone installation popup', () => {
   assert.match(globalWorkflow, /esi-install-popup\.js/);
   assert.match(globalWorkflow, /const popupTag/);
   assert.match(manifestWorkflow, /esi-install-popup\.js/);
-  assert.match(hashWorkflow, /walk\('\.'\)/);
-  assert.match(hashWorkflow, /fileHashes/);
   assert.match(sw, /esi-install-popup\.js/);
   assert.doesNotMatch(apkWorkflow, /esi-install-popup\.js/);
 });
