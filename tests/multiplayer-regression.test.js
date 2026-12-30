@@ -267,43 +267,43 @@ test('Single-elimination next-round plans survive interrupted match creation', (
 
 test('Answer scores are recorded once in shared match data and reconciled before results', () => {
   const core=read('multiplayer-core.js');
-  assert.match(core,/questionGeneration\\/scoreLedger\\/\\$\\{uid\\}/);
-  assert.match(core,/Object\\.prototype\\.hasOwnProperty\\.call\\(entries,entryKey\\)/);
+  assert.match(core,/questionGeneration\/scoreLedger\/\$\{uid\}/);
+  assert.match(core,/Object\.prototype\.hasOwnProperty\.call\(entries,entryKey\)/);
   assert.match(core,/async function syncMatchScoreMirror/);
   assert.match(core,/async function applyMatchScoreDeltaOnce/);
-  assert.match(core,/await syncMatchScoreMirror\\(matchId,uid,ledger\\.total\\)/);
-  assert.doesNotMatch(core,/matchLocalState\\.scoredQ\\[qIdx\\]/);
+  assert.match(core,/await syncMatchScoreMirror\(matchId,uid,ledger\.total\)/);
+  assert.doesNotMatch(core,/matchLocalState\.scoredQ\[qIdx\]/);
   assert.match(core,/score ledger reconciliation before result/);
 });
 
 test('Power-ups are one-use per match and double/steal effects are scoped to the selected question', () => {
   const core=read('multiplayer-core.js');
-  assert.match(core,/const powerRef=mdb\\.ref/);
-  assert.match(core,/question\\[type\\]=true;armed\\[qIdx\\]=question/);
-  assert.match(core,/const armed=\\(powerups\\.armed&&powerups\\.armed\\[qIdx\\]\\)\\|\\|\\{\\}/);
-  assert.match(core,/powerups\\.stealTarget\\|\\|null/);
+  assert.match(core,/const powerRef=mdb\.ref/);
+  assert.match(core,/question\[type\]=true;armed\[qIdx\]=question/);
+  assert.match(core,/const armed=\(powerups\.armed&&powerups\.armed\[qIdx\]\)\|\|\{\}/);
+  assert.match(core,/powerups\.stealTarget\|\|null/);
   assert.match(core,/Every opponent is protected by a shield/);
-  assert.match(core,/if\\(!shielded\\)\\{/);
+  assert.match(core,/if\(!shielded\)\{/);
 });
 
 test('Question clocks survive refresh and never grant a fresh full timer to an already-started question', () => {
   const core=read('multiplayer-core.js');
   assert.match(core,/qStartedAtForQ:0/);
-  assert.match(core,/const clockReady=Number\\(m\\.qStartedAtForQ\\)===Number\\(qIdx\\)/);
+  assert.match(core,/const clockReady=Number\(m\.qStartedAtForQ\)===Number\(qIdx\)/);
   assert.match(core,/qStartedAtForQ:nextQ/);
   assert.match(core,/qStartedAtForQ.*newIdx/);
-  assert.match(core,/questionClockReady=Number\\(m\\.qStartedAtForQ\\)===Number\\(qIdx\\)/);
+  assert.match(core,/questionClockReady=Number\(m\.qStartedAtForQ\)===Number\(qIdx\)/);
 });
 
 test('Bot answers cannot arrive late and alter a question after the match has advanced', () => {
   const core=read('multiplayer-core.js');
-  assert.match(core,/Number\\(liveMatch\\.currentQ\\)!==Number\\(qIdx\\)/);
-  assert.doesNotMatch(core,/mp_matches\\/\\$\\{matchId\\}\\/scores\\/\\$\\{botUid\\}/);
+  assert.match(core,/Number\(liveMatch\.currentQ\)!==Number\(qIdx\)/);
+  assert.doesNotMatch(core,/mp_matches\/\$\{matchId\}\/scores\/\$\{botUid\}/);
 });
 
 test('Team power-ups apply to opponents consistently and shields block the full steal effect', () => {
   const core=read('multiplayer-core.js');
-  assert.match(core,/filter\\(\\(\\[uid,player\\]\\)=>uid!==MY_UID&&player\\.team!==myTeam\\)/);
-  assert.match(core,/points\\+=150;\\s*await applyMatchScoreDeltaOnce/);
-  assert.match(core,/const shielded=!!\\(m\\.shields&&m\\.shields\\[targetUid\\]&&m\\.shields\\[targetUid\\]\\[qIdx\\]\\)/);
+  assert.match(core,/filter\(\(\[uid,player\]\)=>uid!==MY_UID&&player\.team!==myTeam\)/);
+  assert.match(core,/points\+=150;\s*await applyMatchScoreDeltaOnce/);
+  assert.match(core,/const shielded=!!\(m\.shields&&m\.shields\[targetUid\]&&m\.shields\[targetUid\]\[qIdx\]\)/);
 });
