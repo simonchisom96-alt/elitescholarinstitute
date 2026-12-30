@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   inject-global-controller:
-    if: ${{ !contains(github.event.head_commit.message, '[global-popup-pages]') }}
+    if: \${{ !contains(github.event.head_commit.message, '[global-popup-pages]') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -42,23 +42,23 @@ jobs:
           walk('.');
           let changed = 0;
           for (const file of htmlFiles) {
-            let html = fs.readFileSync(file, 'utf8');
-            const tags = [...html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*(["'])([^"']+)\\1[^>]*>\\s*<\\/script>/gi)];
+            const original = fs.readFileSync(file, 'utf8');
+            let html = original;
+            const tags = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>\s*<\/script>/gi)];
             const matches = tags.filter(match => {
-              const clean = match[2].split(/[?#]/)[0].replace(/\\\\/g,'/');
+              const clean = match[2].split(/[?#]/)[0].replace(/\\/g,'/');
               return clean.split('/').pop().toLowerCase() === 'app.js';
             });
             if (matches.length) {
               const first = matches[0];
-              const updated = first[0].replace(/(\\bsrc\\s*=\\s*)(["'])[^"']*\\2/i, '$1"/app.js?v=' + version + '"');
+              const updated = first[0].replace(/(\bsrc\s*=\s*)(["'])[^"']*\2/i, '$1"/app.js?v=' + version + '"');
               html = html.replace(first[0], updated);
               for (const duplicate of matches.slice(1)) html = html.replace(duplicate[0], '');
             } else {
               const tag = '<script src="/app.js?v=' + version + '"></script>';
-              if (/<\\/body\\s*>/i.test(html)) html = html.replace(/<\\/body\\s*>/i, tag + '\\n</body>');
-              else html += '\\n' + tag + '\\n';
+              if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, tag + '\n</body>');
+              else html += '\n' + tag + '\n';
             }
-            const original = fs.readFileSync(file, 'utf8');
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
           console.log('Scanned ' + htmlFiles.length + ' HTML files; updated ' + changed + '.');
@@ -70,7 +70,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- '*.html'
+          git add -A -- '*.html'
           if git diff --cached --quiet; then
             echo "All HTML pages already load the shared controller."
             exit 0
