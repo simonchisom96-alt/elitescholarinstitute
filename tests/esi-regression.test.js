@@ -248,16 +248,17 @@ test('Single Player replaces rejected or duplicate final-audit questions before 
 });
 
 
-test('Install popup preserves the original 20-second install scheduling', () => {
+test('Brand-new install popup appears after 15 seconds and stays visible for 10 seconds', () => {
   const app = read('app.js');
-  assert.match(app, /function createInstallUI\(\)/);
-  assert.match(app, /function updateInstallText\(\)/);
+  assert.match(app, /function createInstallPopupV2\(\)/);
+  assert.match(app, /ESI_INSTALL_V2_DELAY_MS = 15000/);
+  assert.match(app, /ESI_INSTALL_V2_VISIBLE_MS = 10000/);
+  assert.match(app, /ESI_INSTALL_V2_REPEAT_MS = 240000/);
+  assert.match(app, /scheduleInstallPopupV2\(ESI_INSTALL_V2_DELAY_MS\)/);
   assert.match(app, /function installNow\(\)/);
-  assert.match(app, /function scheduleInstall\(delay=20000\)/);
-  assert.match(app, /scheduleInstall\(20000\)/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
-  assert.match(app, /data-install.*installNow/s);
+  assert.match(app, /await installNow\(\)/);
   assert.match(app, /if\(isAndroid\)\{window\.location\.assign\(APK_URL\);return;\}/);
 });
 
@@ -290,15 +291,16 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
   assert.match(share, /shareOrDownloadCanvas\(cv/);
 });
 
-test('Install popup repeats for browser visitors whether ESI is installed or not', () => {
+test('New install popup repeats for installed and uninstalled sessions without legacy popup timers', () => {
   const app = read('app.js');
-  assert.match(app, /function showInstall\(\) \{ if \(isNativeAndroid\(\) \&\& !nativeUpdateToken\) return;/);
-  assert.match(app, /function scheduleInstall\(delay=20000\)\{ if\(isNativeAndroid\(\) \|\| installTimer\)return;/);
-  assert.match(app, /hideTimer=setTimeout\(\(\)=>hideInstall\(false\),15000\)/);
-  assert.match(app, /if\(!isNativeAndroid\(\)\)scheduleInstall\(240000\)/);
-  assert.match(app, /createInstallUI\(\);\s*if\(!isNativeAndroid\(\)\) scheduleInstall\(20000\)/);
+  assert.match(app, /function showInstallPopupV2\(\)/);
+  assert.match(app, /function scheduleInstallPopupV2\(delay\)/);
+  assert.match(app, /function hideInstallPopupV2\(\)/);
+  assert.match(app, /ESI_INSTALL_V2_REPEAT_MS = 240000/);
+  assert.match(app, /else if \(isInstalled\(\)\)/);
+  assert.match(app, /startInstallPopupV2\(\)/);
+  assert.doesNotMatch(app, /createInstallUI\(\);\s*if\(!isNativeAndroid\(\)\) scheduleInstall\(20000\)/);
   assert.match(app, /if\(isInstalled\(\)\)\{[\s\S]*?registration\.update\(\)/);
-  assert.doesNotMatch(app, /isInstalled\(\) \|\| installShowCount >= 3/);
 });
 
 test('Shared 3D stylesheet is loaded across pages and provides dimensional surfaces', () => {
@@ -378,18 +380,19 @@ test('SPAK mode keeps its generation message stable before the final loading sta
   assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
 });
 
-test('Install popup keeps its initial delay when the browser page returns', () => {
+test('New install popup arms its independent 15-second timer when the page returns', () => {
   const app = read('app.js');
-  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\)scheduleInstall\(20000\)/);
-  assert.match(app, /function createInstallUI\(\)/);
+  assert.match(app, /pageshow[\s\S]*?startInstallPopupV2\(\)/);
+  assert.match(app, /function createInstallPopupV2\(\)/);
+  assert.match(app, /ESI_INSTALL_V2_DELAY_MS = 15000/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
 });
 
-test('Install popup re-arms on page return for installed and uninstalled browser sessions', () => {
+test('New install popup re-arms on page return for installed and uninstalled sessions', () => {
   const app = read('app.js');
-  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\)scheduleInstall\(20000\)/);
-  assert.match(app, /function createInstallUI\(\)/);
-  assert.match(app, /beforeinstallprompt/);
-  assert.match(app, /appinstalled/);
+  assert.match(app, /pageshow[\s\S]*?startInstallPopupV2\(\)/);
+  assert.match(app, /function createInstallPopupV2\(\)/);
+  assert.match(app, /else if \(isInstalled\(\)\)/);
+  assert.match(app, /ESI_INSTALL_V2_VISIBLE_MS = 10000/);
 });
