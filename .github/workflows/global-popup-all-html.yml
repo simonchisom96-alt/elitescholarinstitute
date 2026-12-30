@@ -28,7 +28,7 @@ jobs:
           node <<'NODE'
           const fs = require('fs');
           const path = require('path');
-          const version = '20261230-global-popup-v8-popup-15s';
+          const version = '20261230-global-popup-v9-standalone';
           const ignored = new Set(['.git', '.github', 'node_modules']);
           const htmlFiles = [];
           function walk(dir) {
@@ -61,6 +61,11 @@ jobs:
               if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, appTag + '\n</body>');
               else html += '\n' + appTag + '\n';
             }
+            // Inject the independent popup on every HTML page, after existing app scripts.
+            html = html.replace(/<script\\b[^>]*\\bsrc\\s*=\\s*([\"'])[^\"']*esi-install-popup\\.js(?:[?#][^\"']*)?\\1[^>]*>\\s*<\\/script>/gi, '');
+            const popupTag = '<script src="/esi-install-popup.js?v=' + version + '" defer></script>';
+            if (/<\\/body\\s*>/i.test(html)) html = html.replace(/<\\/body\\s*>/i, popupTag + '\\n</body>');
+            else html += '\\n' + popupTag + '\\n';
             // The original app.js popup engine is the single source of truth.
             // Remove any previously injected standalone popup scripts from every page.
             html = html.replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*esi-install-popup\.js(?:[?#][^"']*)?\1[^>]*>\s*<\/script>/gi, '');
