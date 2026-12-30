@@ -1181,8 +1181,8 @@
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
-      if(isNativeAndroid()&&window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
-        window.ESIAndroid.checkForWebsiteUpdates();
+      if(isNativeAndroid()&&window.ESIAndroid&&typeof window.ESIAndroid.checkForUpdates==='function') {
+        window.ESIAndroid.checkForUpdates();
       }
     }catch(error){console.error('[ESI install UI]',error);}
     try{scheduleInitialLoaderFallback();}catch(error){console.error('[ESI loader]',error);}
