@@ -1,10 +1,10 @@
-/* Elite Scholar Institute — application controller 36.2539 */
+/* Elite Scholar Institute — application controller 36.2540 */
 (() => {
   'use strict';
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2539';
+  const BUILD = '36.2540';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
