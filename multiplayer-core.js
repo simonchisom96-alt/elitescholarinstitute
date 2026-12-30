@@ -7755,6 +7755,7 @@ function sendReaction(emoji){
 // ============================================================================================
 let lastMatchMeta=null;
 let resultAppliedFor=null;
+let resultApplyingFor=null;
 
 async function endMatch(matchId,m){
     if(m.state==='ended')return;
@@ -7927,9 +7928,15 @@ function showResultsScreen(matchId, m){
             }
         }
     }).catch(()=>{});
-    if(!isSpectating && resultAppliedFor!==matchId){
-        resultAppliedFor=matchId;
-        applyMyResultToProfile(matchId, m, iWon, isDraw);
+    if(!isSpectating&&resultAppliedFor!==matchId&&resultApplyingFor!==matchId){
+        resultApplyingFor=matchId;
+        applyMyResultToProfile(matchId,m,iWon,isDraw).then(()=>{
+            resultAppliedFor=matchId;
+            resultApplyingFor=null;
+        }).catch(error=>{
+            resultApplyingFor=null;
+            console.warn('[MP-Result] durable result application will retry on next match refresh:',error);
+        });
     }
 }
 let lastResultsRenderData=null;
