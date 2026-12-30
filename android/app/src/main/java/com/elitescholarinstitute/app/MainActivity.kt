@@ -56,14 +56,6 @@ class MainActivity : ComponentActivity() {
     private val shareDir by lazy { File(cacheDir, "shared").apply { mkdirs() } }
     private val fileChooserRequestCode = 41001
     @Volatile private var updateScanRunning = false
-    private val updateCheckIntervalMs = 5L * 60L * 1000L
-    private val updateHandler = Handler(Looper.getMainLooper())
-    private val periodicUpdateCheck = object : Runnable {
-        override fun run() {
-            if (::webView.isInitialized) scanAndUpdateSiteFiles()
-            updateHandler.postDelayed(this, updateCheckIntervalMs)
-        }
-    }
 
     private fun mimeType(path: String): String {
         val ext = path.substringAfterLast('.', "").lowercase()
@@ -172,8 +164,6 @@ class MainActivity : ComponentActivity() {
         synchronized(this) {
             if (updateScanRunning) return
             val preferences = getSharedPreferences("esi_site_updates", MODE_PRIVATE)
-            val lastCheck = preferences.getLong("lastSuccessfulCheck", 0L)
-            if (!forceCheck && System.currentTimeMillis() - lastCheck < updateCheckIntervalMs) return
             updateScanRunning = true
         }
         Thread {
@@ -600,7 +590,8 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun checkForWebsiteUpdates() {
-            scanAndUpdateSiteFiles(downloadUpdates = false, forceCheck = true)
+            // Download and verify changed website assets automatically; no prompt or polling delay.
+            scanAndUpdateSiteFiles(downloadUpdates = true, forceCheck = true)
         }
 
         @JavascriptInterface
@@ -751,14 +742,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
-            scanAndUpdateSiteFiles()
-            updateHandler.removeCallbacks(periodicUpdateCheck)
-            updateHandler.postDelayed(periodicUpdateCheck, updateCheckIntervalMs)
+            scanAndUpdateSiteFiles(downloadUpdates = true, forceCheck = true)
         }
     }
 
     override fun onPause() {
-        updateHandler.removeCallbacks(periodicUpdateCheck)
         super.onPause()
     }
 
@@ -847,7 +835,13 @@ class MainActivity : ComponentActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = localOrCachedAsset(request) ?: super.shouldInterceptRequest(view, request)
-            override fun onPageFinished(view: WebView, url: String?) { super.onPageFinished(view, url); injectAppJs() }
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                injectAppJs()
+                if (url?.startsWith(onlineOrigin) == true || url?.startsWith("https://appassets.androidplatform.net/") == true) {
+                    scanAndUpdateSiteFiles(downloadUpdates = true, forceCheck = true)
+                }
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (openTelegramLink(uri)) return true
