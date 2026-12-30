@@ -4674,7 +4674,7 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
     // both work; anonymous mode falls back to this installation if cloud auth is off.
     const accountAnsweredHashes=new Set(await window.ESIAccount.getAnsweredQuestionIds());
     let subs=settings.subjects && settings.subjects.length ? settings.subjects : ['Mathematics'];
-    let totalRequested=Math.max(3, Math.min(50, settings.qcount||10));
+    let totalRequested=Math.max(1, Math.min(200, settings.qcount||10));
     let diff=settings.difficulty||'Hard';
     let subMode=settings.subMode||'standard';
     let n=subs.length;
@@ -4837,6 +4837,71 @@ async function fetchQuestionsForMatch(settings,onStatus,additionalExcludeHashes)
     throw new Error('The verified match question set could not be completed.');
 }
 
+
+const MP_INITIAL_QUESTION_POOL=30;
+const MP_ROLLING_BATCHES=[20,15,10,10,10];
+function mpQuestionList(value){
+    if(Array.isArray(value))return value.filter(Boolean);
+    if(value&&typeof value==='object')return Object.keys(value).sort((a,b)=>Number(a)-Number(b)).map(k=>value[k]).filter(Boolean);
+    return [];
+}
+function mpQuestionHashes(questions){
+    return new Set(mpQuestionList(questions).map(q=>q&&q.q?hashQ(q.q):'').filter(Boolean));
+}
+function mpTargetQuestionCount(match){
+    return Math.max(mpQuestionList(match&&match.questions).length,Math.min(200,Number(match&&match.questionTargetCount)||(Number(match&&match.settings&&match.settings.qcount)||0)));
+}
+function mpInitialPoolSettings(settings){
+    const target=Math.max(1,Math.min(200,Number(settings&&settings.qcount)||10));
+    return {...settings,qcount:Math.min(MP_INITIAL_QUESTION_POOL,target)};
+}
+async function ensureMatchQuestionQueue(matchId,match){
+    if(!matchId||!match||match.state!=='active'||isSpectating||!MY_UID||!match.players||!match.players[MY_UID])return;
+    const loaded=mpQuestionList(match.questions).length,target=mpTargetQuestionCount(match);
+    const current=Math.max(0,Number(match.currentQ)||0);
+    if(loaded>=target||loaded<1)return;
+    const threshold=loaded<=MP_INITIAL_QUESTION_POOL?13:Math.max(0,loaded-8);
+    if(current<threshold)return;
+    const generationRef=mdb.ref('mp_matches/'+matchId+'/questionGeneration'),lockRef=generationRef.child('lock'),now=Date.now();
+    const claim=await lockRef.transaction(lock=>!lock||!Number(lock.expiresAt)||Number(lock.expiresAt)<now?{uid:MY_UID,expiresAt:now+180000}:undefined,undefined,false).catch(()=>null);
+    if(!claim||!claim.committed)return;
+    try{
+        const snap=await mdb.ref('mp_matches/'+matchId).get(),fresh=snap.val();
+        if(!fresh||fresh.state!=='active')return;
+        const existing=mpQuestionList(fresh.questions),freshTarget=mpTargetQuestionCount(fresh);
+        if(existing.length>=freshTarget)return;
+        const sequence=Math.max(0,Number(fresh.questionGeneration&&fresh.questionGeneration.sequence)||0);
+        const batchSize=Math.min(MP_ROLLING_BATCHES[Math.min(sequence,MP_ROLLING_BATCHES.length-1)],freshTarget-existing.length);
+        if(batchSize<1)return;
+        await generationRef.update({status:'generating',sequence,startedAt:firebase.database.ServerValue.TIMESTAMP});
+        const batch=await fetchQuestionsForMatch({...fresh.settings,qcount:batchSize},()=>{},[...mpQuestionHashes(existing)]);
+        if(!Array.isArray(batch)||batch.length!==batchSize)throw new Error('Incomplete verified batch.');
+        if(!window.ESIQuestionGate)throw new Error('Question verification unavailable.');
+        const audit=await ESIQuestionGate.validateBatch(batch,'Multiplayer rolling question batch');
+        const approved=Array.isArray(audit&&audit.valid)?audit.valid:[];
+        if(approved.length!==batchSize)throw new Error('Batch verification incomplete.');
+        const hashes=mpQuestionHashes(existing);
+        for(const q of approved){if(!q||!q.q)throw new Error('Invalid question in rolling batch.');const h=hashQ(q.q);if(hashes.has(h))throw new Error('Duplicate question in rolling batch.');hashes.add(h);}
+        const held=(await lockRef.get()).val();
+        if(!held||held.uid!==MY_UID)throw new Error('Generation claim expired.');
+        const base=existing.length;
+        for(let i=0;i<approved.length;i++){
+            const q=approved[i],idx=base+i;
+            await mdb.ref('mp_matches/'+matchId+'/answerKey/'+idx).set({answer:q.answer,explanation:q.explanation||''});
+            await mdb.ref('mp_matches/'+matchId+'/questions/'+idx).set({subject:q.subject||'',topic:q.topic||'',q:q.q,options:q.options.slice()});
+        }
+        if(Array.isArray(LAST_FULL_QUESTIONS))LAST_FULL_QUESTIONS=LAST_FULL_QUESTIONS.concat(approved);
+        await generationRef.update({status:'idle',sequence:sequence+1,lastBatchSize:approved.length,updatedAt:firebase.database.ServerValue.TIMESTAMP});
+    }catch(error){
+        console.warn('[Match] Background question replenishment will retry:',error&&error.message);
+        await generationRef.update({status:'retry',lastError:'Question replenishment will retry.',updatedAt:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{});
+        setTimeout(()=>{if(currentMatchId===matchId)mdb.ref('mp_matches/'+matchId).get().then(x=>{if(x.val())ensureMatchQuestionQueue(matchId,x.val());}).catch(()=>{});},2500);
+    }finally{
+        const lock=await lockRef.get().catch(()=>null);
+        if(lock&&lock.val()&&lock.val().uid===MY_UID)await lockRef.remove().catch(()=>{});
+    }
+}
+
 // ============================================================================================
 // ===== ROOMS / LOBBY ========================================================================
 // ============================================================================================
@@ -4913,7 +4978,7 @@ async function createRoom(){
     const timeValue=parseInt($('crTime').value,10);
     const selectedTeamSize=parseInt($('crTeamSize').value,10)||2;
     if(!selSubjects.cr.size){toast('Choose at least one subject before creating a room.');return;}
-    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>50){toast('Questions must be between 3 and 50.');return;}
+    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>200){toast('Questions must be between 3 and 200.');return;}
     if(crMode!=='free'&&(!Number.isFinite(timeValue)||timeValue<5||timeValue>120)){toast('Enter a timer between 5 and 120.');return;}
     if(crContext==='team'&&(selectedTeamSize<2||selectedTeamSize>5)){toast('Choose a valid team size from 2v2 to 5v5.');return;}
     const roomRef=mdb.ref('mp_rooms').push();
@@ -6102,7 +6167,7 @@ async function runQuickMatchSearch(){
     const questionCount=parseInt($('qmCount').value,10);
     const timeValue=parseInt($('qmTime').value,10);
     if(!selSubjects.qm.size){toast('Choose at least one subject for Quick Match.');$('qmSearchStatus').textContent='Select one or more subjects to continue.';return;}
-    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>30){toast('Choose between 3 and 30 questions.');return;}
+    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>200){toast('Choose between 3 and 200 questions.');return;}
     if(!Number.isFinite(timeValue)||timeValue<5||timeValue>120){toast('Enter a timer between 5 and 120.');return;}
     // Start the visible search state synchronously on the tap. Network cleanup,
     // identity history and the room guard run concurrently instead of serially.
@@ -6409,15 +6474,18 @@ async function beginMatchForRoom(roomId, settings, playersArr, teamNames, status
         else if(splashTxt) splashTxt.textContent=t;
         if(currentScreen==='lobby'){ let b=$('hostStartBtn'); if(b) b.textContent=t; }
     };
-    let questions = await fetchQuestionsForMatch(settings, onStatus, additionalExcludeHashes);
+    const initialSettings=mpInitialPoolSettings(settings);
+    let questions = await fetchQuestionsForMatch(initialSettings, t=>onStatus(/Loading verified/i.test(t)?'Loading, please wait...':'Generating...'), additionalExcludeHashes);
     if(!target && splash) splash.style.display='none';
-    let questionsPublic = questions.map(q=>({subject:q.subject, q:q.q, options:q.options}));
+    let questionsPublic = questions.map(q=>({subject:q.subject,topic:q.topic||'',q:q.q,options:q.options}));
     let answerKey={};
     questions.forEach((q,i)=>{ answerKey[i]={answer:q.answer, explanation:q.explanation||''}; });
     await matchRef.set({
         roomId, settings, teamMode:!!settings.teamMode, hostUid:playersArr[0].uid,
         teamNames: settings.teamMode ? (teamNames||{A:'Team A',B:'Team B'}) : null,
         playerCount:playersArr.length, players, questions:questionsPublic, answerKey,
+        questionTargetCount:Math.max(1,Math.min(200,Number(settings.qcount)||questionsPublic.length)),
+        questionGeneration:{status:'idle',sequence:0,lock:null},
         state:'active', currentQ:0, qStartedAt:firebase.database.ServerValue.TIMESTAMP,
         matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
         answers:{}, scores, streaks, powerupsUsed:{}, shields:{}, freezes:{},
@@ -6448,12 +6516,16 @@ async function tryStartWaitingMatch(matchId, m){
         const claim=await stateRef.transaction(value=>value==='waiting'?'generating':undefined);
         if(!claim.committed){matchLocalState.startingMatch=false;return;}
         let onStatus = t=>{ if(target) target.textContent='🔎 '+t; };
-        let questions = await fetchQuestionsForMatch(m.settings, onStatus);
+        const initialSettings=mpInitialPoolSettings(m.settings);
+        let questions = await fetchQuestionsForMatch(initialSettings, t=>onStatus(/Loading verified/i.test(t)?'Loading, please wait...':'Generating...'));
         let questionsPublic = questions.map(q=>({subject:q.subject, q:q.q, options:q.options}));
         let answerKey={};
         questions.forEach((q,i)=>{ answerKey[i]={answer:q.answer, explanation:q.explanation||''}; });
         await mdb.ref('mp_matches/'+matchId).update({
-            questions:questionsPublic, answerKey, state:'active', currentQ:0,
+            questions:questionsPublic, answerKey,
+            questionTargetCount:Math.max(1,Math.min(200,Number(m.settings&&m.settings.qcount)||questionsPublic.length)),
+            questionGeneration:{status:'idle',sequence:0,lock:null},
+            state:'active', currentQ:0,
             qStartedAt:firebase.database.ServerValue.TIMESTAMP,
             matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
             answers:{}, powerupsUsed:{}, shields:{}, freezes:{},
@@ -6536,12 +6608,16 @@ async function hostStartTeamWaitingMatch(matchId, m){
         const claim=await stateRef.transaction(value=>value==='waiting'?'generating':undefined);
         if(!claim.committed){matchLocalState.startingMatch=false;return;}
         // Every participant sees the shared generating state from the transaction.
-        let questions = await fetchQuestionsForMatch(m.settings, null);
+        const initialSettings=mpInitialPoolSettings(m.settings);
+        let questions = await fetchQuestionsForMatch(initialSettings, t=>{const status=$('mWaitStatus');if(status)status.textContent=/Loading verified/i.test(t)?'Loading, please wait...':'Generating...';});
         let questionsPublic = questions.map(q=>({subject:q.subject, q:q.q, options:q.options}));
         let answerKey={};
         questions.forEach((q,i)=>{ answerKey[i]={answer:q.answer, explanation:q.explanation||''}; });
         await mdb.ref('mp_matches/'+matchId).update({
-            questions:questionsPublic, answerKey, state:'active', currentQ:0,
+            questions:questionsPublic, answerKey,
+            questionTargetCount:Math.max(1,Math.min(200,Number(m.settings&&m.settings.qcount)||questionsPublic.length)),
+            questionGeneration:{status:'idle',sequence:0,lock:null},
+            state:'active', currentQ:0,
             qStartedAt:firebase.database.ServerValue.TIMESTAMP,
             matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
             answers:{}, powerupsUsed:{}, shields:{}, freezes:{},
@@ -6662,6 +6738,7 @@ function joinExistingMatch(matchId, roomId, asSpectator){
         if(tbox) tbox.style.display='none';
         if(qcard) qcard.style.display='';
         renderMatchScreen(matchId, m);
+        ensureMatchQuestionQueue(matchId,m).catch(error=>console.warn('[Match] Queue refill check skipped:',error&&error.message));
         if(!isSpectating && !m.teamMode && !matchPresenceUnsub){
             let oppUid=myOpponentUid(m);
             if(oppUid){
@@ -6802,7 +6879,7 @@ const POWERUP_DEFS={
 function scoreForAnswer(m, qIdx, elapsedMs){
     let s=m.settings;
     if(s.mode==='free') return 500;
-    let capMs = s.mode==='spak' ? (s.perQ||20)*1000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questions.length||10));
+    let capMs = s.mode==='spak' ? (s.perQ||20)*1000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
     let frac = Math.max(0, 1 - (elapsedMs/capMs));
     return Math.round(200 + 800*frac);
 }
@@ -6823,7 +6900,7 @@ function scheduleBotAnswer(matchId, m, qIdx){
     if(matchLocalState.botSchedFor[qIdx])return;
     matchLocalState.botSchedFor[qIdx]=true;
     let s=m.settings;
-    let capMs = s.mode==='free' ? 15000 : s.mode==='spak' ? (s.perQ||20)*1000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questions.length||10));
+    let capMs = s.mode==='free' ? 15000 : s.mode==='spak' ? (s.perQ||20)*1000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
     let delay=Math.max(1200, Math.min(capMs-600, Math.round(capMs*(0.25+Math.random()*0.5))));
     setTimeout(async ()=>{
         if(currentMatchId!==matchId || matchLocalState.botUid!==botUid)return;
@@ -6999,8 +7076,8 @@ function renderMatchScreen(matchId, m){
         let swWrap2=$('matchSwitchWrap'); if(swWrap2) swWrap2.style.display='none';
     }
     // ---- progress + timer ----
-    $('mQc').textContent=`${isSpectating?'👁 SPECTATING • ':''}Question ${qIdx+1} / ${m.questions.length}${q.subject?(' • '+q.subject):''}${(()=>{ const shown=(window.ESITopics && m.settings && m.settings.topics)?ESITopics.displayable(m.settings.topics,5):[]; if(shown.length && q.topic) return ' • '+q.topic; if(shown.length) return ' • '+shown.join(' · '); return ''; })()}`;
-    $('mProg').style.width=Math.round((qIdx/(m.questions.length||1))*100)+'%';
+    $('mQc').textContent=`${isSpectating?'👁 SPECTATING • ':''}Question ${qIdx+1} / ${m.questionTargetCount||m.settings.qcount||m.questions.length}${q.subject?(' • '+q.subject):''}${(()=>{ const shown=(window.ESITopics && m.settings && m.settings.topics)?ESITopics.displayable(m.settings.topics,5):[]; if(shown.length && q.topic) return ' • '+q.topic; if(shown.length) return ' • '+shown.join(' · '); return ''; })()}`;
+    $('mProg').style.width=Math.round((qIdx/(m.questionTargetCount||m.settings.qcount||m.questions.length||1))*100)+'%';
     // ---- question + options ----
     $('mQt').textContent=q.q;
     let keyEntryForFlag = m.answerKey && m.answerKey[qIdx];
@@ -7332,7 +7409,7 @@ async function processMatchTick(matchId, m, qIdx){
             matchLocalState.advanceScheduled[qIdx]=true;
             // Last question goes to results fast (just long enough to register the reveal) —
             // mid-match questions keep a bit more breathing room before the next one loads.
-            let isLastQ = qIdx>=m.questions.length-1;
+            let isLastQ = qIdx>=(m.questionTargetCount||m.settings.qcount||m.questions.length)-1;
             setTimeout(()=>attemptAdvanceQuestion(matchId, qIdx, m.questions.length), isLastQ?900:1800);
         }
     }
@@ -7341,9 +7418,21 @@ async function processMatchTick(matchId, m, qIdx){
 async function attemptAdvanceQuestion(matchId, fromQIdx, totalQ){
     let nextQ=fromQIdx+1;
     if(nextQ>=totalQ){
-        // Last question just finished — DON'T jump currentQ to a not-yet-real index and leave
-        // it dangling while we figure out sudden death vs game-over (that's what caused the
-        // freeze/glitch right after the final question). Resolve first, move the pointer after.
+        const liveSnap=await mdb.ref('mp_matches/'+matchId).get().catch(()=>null);
+        const live=liveSnap&&liveSnap.val();
+        if(live&&live.state==='active'){
+            const loaded=mpQuestionList(live.questions).length,target=mpTargetQuestionCount(live);
+            if(loaded>nextQ){
+                const advanced=await mdb.ref('mp_matches/'+matchId+'/currentQ').transaction(cur=>cur===fromQIdx?nextQ:undefined);
+                if(advanced.committed)await mdb.ref('mp_matches/'+matchId+'/qStartedAt').set(firebase.database.ServerValue.TIMESTAMP);
+                return;
+            }
+            if(loaded<target){
+                ensureMatchQuestionQueue(matchId,live).catch(()=>{});
+                setTimeout(()=>attemptAdvanceQuestion(matchId,fromQIdx,loaded),900);
+                return;
+            }
+        }
         await resolveEndOrSuddenDeath(matchId, fromQIdx, totalQ);
         return;
     }
@@ -8977,7 +9066,7 @@ async function createTournament(){
     const gapInput=parseInt($('ctGapMinutes').value,10);
     if(!selSubjects.ct.size){toast('Select at least one subject before creating the tournament.');return;}
     if(!Number.isFinite(scheduledStart)||scheduledStart<Date.now()+60000){toast('Choose a valid start time at least one minute from now.');return;}
-    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>30){toast('Questions per match must be between 3 and 30.');return;}
+    if(!Number.isFinite(questionCount)||questionCount<3||questionCount>200){toast('Questions per match must be between 3 and 200.');return;}
     if(ctMode!=='free'&&(!Number.isFinite(timeValue)||timeValue<(ctMode==='spak'?5:1)||timeValue>(ctMode==='spak'?120:200))){toast('Enter a valid match time within the displayed limits.');return;}
     if(!Number.isFinite(gapInput)||gapInput<30||gapInput>1440){toast('The match time limit must be between 30 minutes and 24 hours.');return;}
     if(teamMode&&(!Number.isFinite(teamSize)||teamSize<2||teamSize>5)){toast('Choose a valid team size (2v2 to 5v5).');return;}

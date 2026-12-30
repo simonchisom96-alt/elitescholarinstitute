@@ -92,3 +92,36 @@ test('Temporary Multiplayer guests receive visit-only ELO without permanent hist
   assert.match(guestBranch, /isTemporary:true/);
   assert.doesNotMatch(guestBranch, /mp_match_history|MP_LB_PREFIX|updateMPLeaderboard/);
 });
+
+test('Multiplayer uses a shared rolling pool for Quick Match, rooms, duels and tournaments', () => {
+  const core = read('multiplayer-core.js');
+  const html = read('quiz.html');
+  assert.match(core, /MP_INITIAL_QUESTION_POOL=30/);
+  assert.match(core, /MP_ROLLING_BATCHES=\[20,15,10,10,10\]/);
+  assert.match(core, /async function ensureMatchQuestionQueue/);
+  assert.match(core, /ESIQuestionGate\.validateBatch\(batch,'Multiplayer rolling question batch'\)/);
+  assert.match(core, /ensureMatchQuestionQueue\(matchId,m\)/);
+  assert.match(core, /questionTargetCount/);
+  assert.match(html, /id="qmCount"[^>]*max="200"/);
+  assert.match(html, /id="crCount"[^>]*max="200"/);
+  assert.match(html, /id="ctCount"[^>]*max="200"/);
+});
+test('Multiplayer waits for appended questions instead of ending at the temporary pool boundary', () => {
+  const core = read('multiplayer-core.js');
+  assert.match(core, /if\(loaded<target\)\{/);
+  assert.match(core, /setTimeout\(\(\)=>attemptAdvanceQuestion\(matchId,fromQIdx,loaded\),900\)/);
+});
+test('Multiplayer question append rules are restricted to authenticated match participants', () => {
+  const rules = JSON.parse(read('database.rules.json')).rules;
+  assert.match(rules.mp_matches.$matchId.questions.$qIdx['.write'], /players/);
+  assert.match(rules.mp_matches.$matchId.questionGeneration['.write'], /players/);
+  assert.match(rules.mp_matches.$matchId.questionTargetCount['.write'], /!data\.exists/);
+  assert.match(rules.mp_matches.$matchId.answerKey.$qIdx['.write'], /players/);
+});
+test('Single Player and Multiplayer export PDF from the same canvas used by their result image', () => {
+  const sp = read('singleplay.js');
+  const mp = read('multiplayer-core.js');
+  assert.match(sp, /buildSoloResultCanvasV2\(\);if\(canvas\)await shareSoloCanvasV2\(canvas/);
+  assert.match(mp, /buildMatchResultCanvas\(\).*shareOrDownloadCanvas\(cv/);
+  assert.match(mp, /buildMatchResultCanvas\(\).*shareOrDownloadCanvasAsPDF\(cv/);
+});

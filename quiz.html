@@ -1592,7 +1592,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div><label>Mode</label><select id="qmMode"><option value="spak" selected>Spak (per-Q timer)</option><option value="speed">Sprint (total timer)</option></select></div>
             </div>
             <div class="row" style="margin-top:8px">
-                <div><label>Questions</label><input id="qmCount" type="number" value="10" min="3" max="30"></div>
+                <div><label>Questions</label><input id="qmCount" type="number" value="10" min="3" max="200"></div>
                 <div><label id="qmTimeLbl">Seconds / Question</label><input id="qmTime" type="number" value="20" min="5" max="120"></div>
             </div>
             <button class="btn btn-blue" style="margin-top:14px" onclick="startQuickMatchSearch()">🔎 Find Opponent</button>
@@ -1618,7 +1618,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <label for="crRaceMode" style="margin:0;text-transform:none;font-size:10.5px;color:var(--text);cursor:pointer">⚡ Race variant — First to answer correctly wins the round and it moves on immediately (instead of waiting for everyone)</label>
             </div>
             <div class="row" style="margin-top:8px">
-                <div><label>Questions</label><input id="crCount" type="number" value="10" min="3" max="50"></div>
+                <div><label>Questions</label><input id="crCount" type="number" value="10" min="3" max="200"></div>
                 <div id="crTimeBox"><label id="crTimeLbl">Seconds / Question</label><input id="crTime" type="number" value="20" min="5" max="120"></div>
             </div>
             <div class="row" style="margin-top:8px">
@@ -1667,7 +1667,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div><label>Mode</label><select id="chMode"><option value="spak" selected>Spak</option><option value="speed">Sprint</option><option value="free">Casual</option></select></div>
             </div>
             <div class="row" style="margin-top:8px">
-                <div><label>Questions</label><input id="chCount" type="number" value="10" min="3" max="50"></div>
+                <div><label>Questions</label><input id="chCount" type="number" value="10" min="3" max="200"></div>
                 <div><label id="chTimeLbl">Seconds / Question</label><input id="chTime" type="number" value="20" min="5" max="120"></div>
             </div>
             <button class="btn btn-gold" style="margin-top:14px" onclick="sendChallenge()">🚀 Send Challenge</button>
@@ -1746,7 +1746,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="ctDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Questions/Match</label><input id="ctCount" type="number" value="8" min="3" max="30"></div>
+                <div><label>Questions/Match</label><input id="ctCount" type="number" value="8" min="3" max="200"></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div id="ctTimeBox"><label id="ctTimeLbl">Seconds/Question</label><input id="ctTime" type="number" value="20" min="5" max="120"></div>

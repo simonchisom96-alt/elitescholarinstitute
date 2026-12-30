@@ -105,6 +105,306 @@
           ".validate": "newData.hasChildren(['opt','name','ts','uid','revision']) && newData.child('uid').val() === $uid && newData.child('opt').isNumber() && newData.child('ts').isNumber() && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && newData.child('name').isString() && newData.child('name').val().length <= 60"
         }
       }
+    },
+    "mp_users": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "mp_usernames": {
+      "$lower": {
+        ".read": true,
+        ".write": "(!data.exists() && auth != null && newData.val() === auth.uid) || (data.exists() && data.val() === auth.uid)"
+      }
+    },
+    "mp_presence": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "mp_friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$friendUid": {
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $friendUid)"
+        }
+      }
+    },
+    "mp_friend_requests": {
+      "$toUid": {
+        ".read": "auth != null && auth.uid === $toUid",
+        "$fromUid": {
+          ".read": "auth != null && (auth.uid === $toUid || auth.uid === $fromUid)",
+          ".write": "auth != null && (auth.uid === $toUid || auth.uid === $fromUid)"
+        }
+      }
+    },
+    "mp_friend_requests_sent": {
+      "$fromUid": {
+        ".read": "auth != null && auth.uid === $fromUid",
+        "$toUid": {
+          ".read": "auth != null && (auth.uid === $fromUid || auth.uid === $toUid)",
+          ".write": "auth != null && (auth.uid === $fromUid || auth.uid === $toUid)"
+        }
+      }
+    },
+    "mp_notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$notifId": {
+          ".write": "auth != null && (auth.uid === $uid || (!data.exists() && newData.child('text').exists()))"
+        }
+      }
+    },
+    "mp_chats": {
+      "$chatId": {
+        ".read": "auth != null && $chatId.contains(auth.uid)",
+        ".write": "auth != null && $chatId.contains(auth.uid)"
+      }
+    },
+    "mp_rooms": {
+      ".read": true,
+      ".indexOn": [
+        "visibility"
+      ],
+      "$roomId": {
+        ".write": "auth != null"
+      }
+    },
+    "mp_room_codes": {
+      ".read": true,
+      "$code": {
+        ".write": "auth != null"
+      }
+    },
+    "mp_matches": {
+      "$matchId": {
+        ".read": true,
+        ".write": "auth != null && !data.exists()",
+        "players": {
+          ".write": "auth != null && !data.exists()"
+        },
+        "ready": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+          }
+        },
+        "questions": {
+          ".write": "auth != null && !data.exists()",
+          "$qIdx": {
+            ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists() && !data.exists()"
+          }
+        },
+        "answers": {
+          "$qIdx": {
+            "$uid": {
+              ".write": "auth != null && !data.exists() && (auth.uid === $uid || (root.child('mp_matches/'+$matchId+'/players/'+$uid+'/isBot').val() === true && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()))"
+            }
+          }
+        },
+        "scores": {
+          "$uid": {
+            ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists() && root.child('mp_matches/'+$matchId+'/players/'+$uid).exists() && ((!data.exists() && newData.val() >= 0 && newData.val() <= 3500) || (data.exists() && (newData.val() - data.val()) >= -200 && (newData.val() - data.val()) <= 3500))"
+          }
+        },
+        "streaks": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "powerupsUsed": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "shields": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "freezes": {
+          "$qIdx": {
+            "$uid": {
+              ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+            }
+          }
+        },
+        "reveal": {
+          "$qIdx": {
+            ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+          }
+        },
+        "currentQ": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "qStartedAt": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "matchStartedAt": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "suddenDeathRounds": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "answerKey": {
+          "$qIdx": {
+            ".read": "root.child('mp_matches/'+$matchId+'/reveal/'+$qIdx).val() === true || root.child('mp_matches/'+$matchId+'/state').val() === 'ended'",
+            ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists() && !data.exists()"
+          }
+        },
+        "state": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "questionTargetCount": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists() && !data.exists()"
+        },
+        "questionGeneration": {
+          ".read": true,
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "winner": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "forfeitBy": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "endedAt": {
+          ".write": "auth != null && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+        },
+        "reactions": {
+          "$reactId": {
+            ".write": "auth != null && newData.child('uid').val() === auth.uid"
+          }
+        },
+        "tabSwitches": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('mp_matches/'+$matchId+'/players/'+auth.uid).exists()"
+          }
+        },
+        "typing": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "predictions": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "chat": {
+          "$msgId": {
+            ".write": "auth != null && newData.child('from').val() === auth.uid && !data.exists()"
+          }
+        }
+      }
+    },
+    "mp_matchmaking_queue": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || (newData.exists() && newData.child('claimedBy').val() === auth.uid) || (data.exists() && data.child('claimedBy').val() === auth.uid))"
+      }
+    },
+    "mp_challenges": {
+      ".read": true,
+      ".indexOn": [
+        "toUid"
+      ],
+      "$challengeId": {
+        ".write": "auth != null && (!data.exists() ? newData.child('fromUid').val() === auth.uid : (data.child('fromUid').val() === auth.uid || data.child('toUid').val() === auth.uid))"
+      }
+    },
+    "mp_tournaments": {
+      ".read": true,
+      ".indexOn": [
+        "code"
+      ],
+      "$tid": {
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || data.child('players').child(auth.uid).exists() || newData.child('players').child(auth.uid).exists())",
+        "spectators": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "chat": {
+          "$msgId": {
+            ".write": "auth != null && ((!data.exists() && newData.child('from').val() === auth.uid) || (data.exists() && (data.child('from').val() === auth.uid || root.child('mp_tournaments/'+$tid+'/hostUid').val() === auth.uid) && !newData.exists()))"
+          }
+        }
+      }
+    },
+    "mp_match_history": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "mp_lb_hof": {
+      ".read": true,
+      ".write": "auth != null"
+    },
+    "mp_global_lb": {
+      "$month": {
+        ".read": true,
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "esi_account_data": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "leaderboard": {
+      "$month": {
+        ".read": true,
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 25"
+          },
+          "quizCount": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "totalScore": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "totalSpeed": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "totalOps": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "avgScore": {
+            ".validate": "newData.isNumber()"
+          },
+          "avgSpeed": {
+            ".validate": "newData.isNumber()"
+          },
+          "rankScore": {
+            ".validate": "newData.isNumber()"
+          },
+          "lastSeen": {
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+    "leaderboard_names": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid)",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 25"
+        }
+      }
     }
   }
 }
