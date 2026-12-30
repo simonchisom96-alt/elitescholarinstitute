@@ -4451,12 +4451,13 @@ async function sendChallenge(){
     if(!selSubjects.ch.size){toast('Choose at least one subject for the challenge.');return;}
     if(mode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Choose between 3 and 200 questions.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[mode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 minutes.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[mode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     let settings={
         subjects:[...selSubjects.ch],topics:packTopicsForKey('ch'),difficulty:$('chDiff').value,subMode:'standard',
         mode,qcount:mode==='spak'?1000:questionCount,
         perQ:mode==='speed'?timeValue:null,
-        totalMinutes:['spak','cbt'].includes(mode)?timeValue:null,
+        totalSeconds:mode==='spak'?timeValue:null,
+        totalMinutes:mode==='cbt'?timeValue:null,
         teamMode:false
     };
     let cRef=mdb.ref('mp_challenges').push();
@@ -4464,7 +4465,7 @@ async function sendChallenge(){
         fromUid:MY_UID,fromName:ME.username,toUid:challengeTargetUid,toName:challengeTargetName,
         hostUid:MY_UID,settings,status:'pending',createdAt:firebase.database.ServerValue.TIMESTAMP
     });
-    const challengeFormat=mode==='spak'?settings.totalMinutes+'-minute SPAK session':mode==='speed'?settings.qcount+'-question SPEED duel':mode==='cbt'?settings.qcount+'-question CBT exam':'untimed READ MODE duel';
+    const challengeFormat=mode==='spak'?settings.totalSeconds+'-second SPAK session':mode==='speed'?settings.qcount+'-question SPEED duel':mode==='cbt'?settings.qcount+'-question CBT exam':'untimed READ MODE duel';
     sendNotif(challengeTargetUid,'challenge', `${ME.username} challenged you to a ${challengeFormat} in ${settings.subjects.join('/')}!`, {challengeId:cRef.key});
     toast('Challenge sent to '+challengeTargetName+'!');
     closeModal('challengeModal');
@@ -4482,7 +4483,7 @@ function attachIncomingChallengeListener(){
         $('incomingChallengeSettings').innerHTML=`
             <div><b>Subjects:</b> ${subjectsWithIcons(s.subjects)}</div>
             <div><b>Difficulty:</b> ${esc(s.difficulty)} • <b>Mode:</b> ${esc(s.mode)}</div>
-            <div><b>Format:</b> ${s.mode==='spak'?'SPAK • '+s.totalMinutes+' min session':s.mode==='speed'?s.qcount+' questions • '+s.perQ+'s/question':s.mode==='cbt'?s.qcount+' questions • '+s.totalMinutes+' min exam':s.qcount+' questions • untimed'}</div>`;
+            <div><b>Format:</b> ${s.mode==='spak'?'SPAK • '+s.totalSeconds+' sec session':s.mode==='speed'?s.qcount+' questions • '+s.perQ+'s/question':s.mode==='cbt'?s.qcount+' questions • '+s.totalMinutes+' min exam':s.qcount+' questions • untimed'}</div>`;
         openModal('incomingChallengeModal');
     });
 }
@@ -5025,7 +5026,7 @@ async function createRoom(){
     if(!selSubjects.cr.size){toast('Choose at least one subject before creating a room.');return;}
     if(crMode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Questions must be between 3 and 200.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[crMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[crMode][0]||timeValue>timeLimits[crMode][1])){toast(crMode==='spak'?'Choose a SPAK session between 1 and 90 minutes.':crMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[crMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[crMode][0]||timeValue>timeLimits[crMode][1])){toast(crMode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':crMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     if(crContext==='team'&&(selectedTeamSize<2||selectedTeamSize>5)){toast('Choose a valid team size from 2v2 to 5v5.');return;}
     const roomRef=mdb.ref('mp_rooms').push();
     const roomId=roomRef.key;
@@ -5038,7 +5039,8 @@ async function createRoom(){
         subjects:[...selSubjects.cr], topics:packTopicsForKey('cr'), difficulty:$('crDiff').value, subMode:$('crSubMode').value,
         mode:crMode, qcount:crMode==='spak'?1000:(parseInt($('crCount').value)||10),
         perQ:crMode==='speed'?timeValue:null,
-        totalMinutes:['spak','cbt'].includes(crMode)?timeValue:null,
+        totalSeconds:crMode==='spak'?timeValue:null,
+        totalMinutes:crMode==='cbt'?timeValue:null,
         raceMode: crMode==='spak' ? !!$('crRaceMode').checked : false,
         teamMode, powerups, showExplanations
     };
@@ -5481,11 +5483,11 @@ function getESIInviteDetails(record, kind){
         ? [Math.floor(estimatedSeconds/60)>0?Math.floor(estimatedSeconds/60)+' min':'',estimatedSeconds%60>0?(estimatedSeconds%60)+' sec':''].filter(Boolean).join(' ')
         : '';
     const time=mode==='speed'
-        ? ((Number(settings.totalMinutes)||0)>0 ? (Number(settings.totalMinutes)+' min total') : 'Total timer')
+        ? ((Number(settings.perQ)||30)+' sec/question'+(estimatedTotal?' (~'+estimatedTotal+' total)':''))
         : mode==='cbt'
             ? ((Number(settings.totalMinutes)||60)+' min exam')
             : mode==='spak'
-                ? (perQ>0 ? (perQ+' sec/question'+(estimatedTotal?' (~'+estimatedTotal+' total)':'')) : 'Per-question timer')
+                ? ((Number(settings.totalSeconds)||Number(settings.totalMinutes)||40)+' sec session')
                 : (mode==='free' ? 'Untimed' : '');
     const scheduledStart=Number(record && record.scheduledStart)||0;
     return {
@@ -5784,7 +5786,7 @@ function renderLobby(roomId, room){
         <span class="chip-mini">${esc(s.mode)}${s.raceMode?' ⚡Race':''}</span>
         <span class="chip-mini">${s.qcount} Qs</span>
         ${s.perQ?`<span class="chip-mini">${s.perQ}s/Q</span>`:''}
-        ${s.totalMinutes?`<span class="chip-mini">${s.totalMinutes} min total</span>`:''}
+        ${s.totalSeconds?`<span class="chip-mini">${s.totalSeconds} sec session</span>`:''}${s.totalMinutes?`<span class="chip-mini">${s.totalMinutes} min exam</span>`:''}
         ${room.powerups?`<span class="chip-mini">⚡ Power-ups ON</span>`:'<span class="chip-mini">Power-ups OFF</span>'}
         ${room.settings.showExplanations===false?'<span class="chip-mini">🙈 Explanations Hidden</span>':'<span class="chip-mini">💡 Explanations Shown</span>'}
     `;
@@ -6220,11 +6222,11 @@ function configureMPModeInputs(mode,countId,timeId,labelId,timeBoxId){
     if(countBox)countBox.style.display=mode==='spak'?'none':'block';
     if(!time)return;
     const config={
-        spak:{label:'Session Minutes',min:1,max:90,value:40},
+        spak:{label:'Session Seconds',min:1,max:90,value:40},
         speed:{label:'Seconds / Question',min:1,max:60,value:30},
         cbt:{label:'Exam Minutes',min:1,max:120,value:60},
         free:{label:'No timer',min:1,max:120,value:60}
-    }[mode]||{label:'Session Minutes',min:1,max:90,value:40};
+    }[mode]||{label:'Session Seconds',min:1,max:90,value:40};
     if(labelId&&$(labelId))$(labelId).textContent=config.label;
     time.min=String(config.min);time.max=String(config.max);
     const current=Number(time.value);
@@ -6254,6 +6256,7 @@ function quickMatchSettingsEqual(a,b){
     return a.mode===b.mode&&a.difficulty===b.difficulty&&
         Number(a.qcount||0)===Number(b.qcount||0)&&
         Number(a.perQ||0)===Number(b.perQ||0)&&
+        Number(a.totalSeconds||0)===Number(b.totalSeconds||0)&&
         Number(a.totalMinutes||0)===Number(b.totalMinutes||0)&&
         !!a.raceMode===!!b.raceMode&&!!a.teamMode===!!b.teamMode&&
         topicFingerprint(a)===topicFingerprint(b);
@@ -6266,7 +6269,7 @@ async function runQuickMatchSearch(){
     if(!selSubjects.qm.size){toast('Choose at least one subject for Quick Match.');$('qmSearchStatus').textContent='Select one or more subjects to continue.';return;}
     if(mode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Choose between 3 and 200 questions.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[mode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 minutes.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[mode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     // Start the visible search state synchronously on the tap. Network cleanup,
     // identity history and the room guard run concurrently instead of serially.
     const startSequence=++qmStartSequence;
@@ -6331,7 +6334,8 @@ async function runQuickMatchSearch(){
         subjects:[...selSubjects.qm],topics:packTopicsForKey('qm'),difficulty:$('qmDiff').value,subMode:'standard',
         mode,qcount:mode==='spak'?1000:(parseInt($('qmCount').value)||10),
         perQ:mode==='speed'?timeValue:null,
-        totalMinutes:['spak','cbt'].includes(mode)?timeValue:null,
+        totalSeconds:mode==='spak'?timeValue:null,
+        totalMinutes:mode==='cbt'?timeValue:null,
         teamMode:false
     };
     qmSearching=true;
@@ -7403,7 +7407,7 @@ function startOrUpdateTimer(matchId,m,qIdx){
             const elapsed=clockReady?now-(m.qStartedAt||now):now-(matchLocalState.qRenderStart||now);
             remainMs=cap-Math.max(0,elapsed);
         }else if(sessionTimer){
-            const cap=Math.max(1,Number(s.totalMinutes)||10)*60000;
+            const cap=mode==='spak'?Math.max(1,Number(s.totalSeconds)||Number(s.totalMinutes)||40)*1000:Math.max(1,Number(s.totalMinutes)||10)*60000;
             remainMs=cap-(now-(m.matchStartedAt||now));
         }else{$('mTimer').textContent='∞ No Timer';return;}
         const frozenByOpp=!!(m.freezes&&m.freezes[qIdx]&&m.freezes[qIdx][MY_UID]);
@@ -9355,7 +9359,7 @@ async function createTournament(){
     if(!Number.isFinite(scheduledStart)||scheduledStart<serverNow()+60000){toast('Choose a valid start time at least one minute from now.');return;}
     if(ctMode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Questions per match must be between 3 and 200.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[ctMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[ctMode][0]||timeValue>timeLimits[ctMode][1])){toast(ctMode==='spak'?'Choose a SPAK session between 1 and 90 minutes.':ctMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[ctMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[ctMode][0]||timeValue>timeLimits[ctMode][1])){toast(ctMode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':ctMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     if(!Number.isFinite(gapInput)||gapInput<30||gapInput>1440){toast('The match time limit must be between 30 minutes and 24 hours.');return;}
     if(teamMode&&(!Number.isFinite(teamSize)||teamSize<2||teamSize>5)){toast('Choose a valid team size (2v2 to 5v5).');return;}
     const roundGapSeconds=gapInput*60;
@@ -9363,7 +9367,8 @@ async function createTournament(){
         subjects:[...selSubjects.ct],topics:packTopicsForKey('ct'),difficulty:$('ctDiff').value,subMode:'standard',
         mode:ctMode,qcount:ctMode==='spak'?1000:questionCount,
         perQ:ctMode==='speed'?timeValue:null,
-        totalMinutes:['spak','cbt'].includes(ctMode)?timeValue:null,
+        totalSeconds:ctMode==='spak'?timeValue:null,
+        totalMinutes:ctMode==='cbt'?timeValue:null,
         raceMode:ctMode==='spak'?!!$('ctRaceMode').checked:false,
         teamMode
     };
