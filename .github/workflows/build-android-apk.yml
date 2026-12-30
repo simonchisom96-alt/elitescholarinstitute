@@ -63,8 +63,8 @@ jobs:
           grep -m1 "CACHE_VERSION" sw.js
           grep -m1 "CACHE_NAME" downloader.js
           grep -E "versionCode|versionName" android/app/build.gradle.kts
-          grep -q 'versionCode = 362436' android/app/build.gradle.kts
-          grep -q 'versionName = "4.36"' android/app/build.gradle.kts
+          grep -q 'versionCode = 362437' android/app/build.gradle.kts
+          grep -q 'versionName = "4.37"' android/app/build.gradle.kts
           test -f Englishtextbook.html
 
       - name: Bundle defined ESI offline shell
@@ -82,6 +82,7 @@ jobs:
           manifest.json
           offline.html
           app.js
+          esi-install-popup.js
           downloader.js
           Textbooks.html
           uniben.html
@@ -278,7 +279,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ESI-APK-v4.36
+          name: ESI-APK-v4.37
           path: release/ESI.apk
           if-no-files-found: error
           retention-days: 30
@@ -289,8 +290,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="esi-v4.36-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          TAG="esi-v4.37-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
           gh release create "$TAG" release/ESI.apk \
-            --title "ESI Android APK v4.36" \
-            --notes "ESI Android APK v4.36. Built from commit ${GITHUB_SHA}." \
+            --title "ESI Android APK v4.37" \
+            --notes "ESI Android APK v4.37. Built from commit ${GITHUB_SHA}." \
             --latest
