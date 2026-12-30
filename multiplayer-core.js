@@ -6559,7 +6559,7 @@ async function beginMatchForRoom(roomId, settings, playersArr, teamNames, status
         playerCount:playersArr.length, players, questions:questionsPublic, answerKey,
         questionTargetCount:mpConfiguredQuestionTarget(settings,questionsPublic.length),
         questionGeneration:{status:'idle',sequence:0,lock:null},
-        state:'active', currentQ:0, qStartedAt:firebase.database.ServerValue.TIMESTAMP,
+        state:'active', currentQ:0, qStartedAt:firebase.database.ServerValue.TIMESTAMP,qStartedAtForQ:0,
         matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
         answers:{}, scores, streaks, powerupsUsed:{}, shields:{}, freezes:{},
         powerups: settings.powerups!==false, showExplanations: settings.showExplanations!==false,
@@ -6599,7 +6599,7 @@ async function tryStartWaitingMatch(matchId, m){
             questionTargetCount:mpConfiguredQuestionTarget(m.settings,questionsPublic.length),
             questionGeneration:{status:'idle',sequence:0,lock:null},
             state:'active', currentQ:0,
-            qStartedAt:firebase.database.ServerValue.TIMESTAMP,
+            qStartedAt:firebase.database.ServerValue.TIMESTAMP,qStartedAtForQ:0,
             matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
             answers:{}, powerupsUsed:{}, shields:{}, freezes:{},
             powerups: m.settings.powerups!==false, showExplanations: m.settings.showExplanations!==false
@@ -6692,7 +6692,7 @@ async function hostStartTeamWaitingMatch(matchId,m){
             questionTargetCount:mpConfiguredQuestionTarget(m.settings,questionsPublic.length),
             questionGeneration:{status:'idle',sequence:0,lock:null},
             state:'active', currentQ:0,
-            qStartedAt:firebase.database.ServerValue.TIMESTAMP,
+            qStartedAt:firebase.database.ServerValue.TIMESTAMP,qStartedAtForQ:0,
             matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
             answers:{}, powerupsUsed:{}, shields:{}, freezes:{},
             powerups: m.settings.powerups!==false, showExplanations: m.settings.showExplanations!==false
@@ -7377,9 +7377,9 @@ function startOrUpdateTimer(matchId,m,qIdx){
         let remainMs;
         if(perQuestion){
             const cap=Math.max(1,Number(s.perQ)||30)*1000;
-            const elapsedServer=now-(m.qStartedAt||now);
-            const elapsedLocal=now-(matchLocalState.qRenderStart||now);
-            remainMs=cap-Math.max(0,Math.min(elapsedServer,elapsedLocal));
+            const clockReady=Number(m.qStartedAtForQ)===Number(qIdx);
+            const elapsed=clockReady?now-(m.qStartedAt||now):now-(matchLocalState.qRenderStart||now);
+            remainMs=cap-Math.max(0,elapsed);
         }else if(sessionTimer){
             const cap=Math.max(1,Number(s.totalMinutes)||10)*60000;
             remainMs=cap-(now-(m.matchStartedAt||now));
@@ -7498,7 +7498,8 @@ async function processMatchTick(matchId,m,qIdx){
         mdb.ref(`mp_matches/${matchId}/reveal/${qIdx}`).set(true).catch(()=>{});
     }
     const isMatchParticipant=!!(m.players&&m.players[MY_UID]);
-    if(isMatchParticipant&&keyEntry){
+    const questionClockReady=Number(m.qStartedAtForQ)===Number(qIdx);
+    if(isMatchParticipant&&keyEntry&&questionClockReady){
         const playerEntries=Object.entries(answeredMap);
         for(const [uid,answer] of playerEntries){
             if(!answer)continue;
@@ -7570,7 +7571,7 @@ async function attemptAdvanceQuestion(matchId, fromQIdx, totalQ){
             const loaded=mpQuestionList(live.questions).length,target=mpTargetQuestionCount(live);
             if(loaded>nextQ){
                 const advanced=await mdb.ref('mp_matches/'+matchId+'/currentQ').transaction(cur=>cur===fromQIdx?nextQ:undefined);
-                if(advanced.committed)await mdb.ref('mp_matches/'+matchId+'/qStartedAt').set(firebase.database.ServerValue.TIMESTAMP);
+                if(advanced.committed)await mdb.ref('mp_matches/'+matchId).update({qStartedAt:firebase.database.ServerValue.TIMESTAMP,qStartedAtForQ:nextQ});
                 return;
             }
             if(loaded<target){
@@ -7588,7 +7589,7 @@ async function attemptAdvanceQuestion(matchId, fromQIdx, totalQ){
         return; // someone else already advanced — abort
     });
     if(!result.committed) return;
-    await mdb.ref(`mp_matches/${matchId}/qStartedAt`).set(firebase.database.ServerValue.TIMESTAMP);
+    await mdb.ref('mp_matches/'+matchId).update({qStartedAt:firebase.database.ServerValue.TIMESTAMP,qStartedAtForQ:nextQ});
 }
 
 let resolveEndInFlight={};
@@ -7628,6 +7629,7 @@ async function resolveEndOrSuddenDeath(matchId, fromQIdx, totalQ){
                         // so no client ever sees a currentQ pointing at a question that doesn't exist yet.
                         updates[`mp_matches/${matchId}/currentQ`]=newIdx;
                         updates[`mp_matches/${matchId}/qStartedAt`]=firebase.database.ServerValue.TIMESTAMP;
+                        updates[`mp_matches/${matchId}/qStartedAtForQ`]=newIdx;
                         updates[`mp_matches/${matchId}/suddenDeathActive`]=true;
                         await mdb.ref().update(updates);
                         return;
@@ -8736,7 +8738,7 @@ async function requestBotRematch(){
             await matchRef.set({
                 roomId, settings, teamMode:false, hostUid:MY_UID, teamNames:null,
                 playerCount:2, players:mPlayers, questions, answerKey,
-                state:'active', currentQ:0, qStartedAt:firebase.database.ServerValue.TIMESTAMP,
+                state:'active', currentQ:0, qStartedAt:firebase.database.ServerValue.TIMESTAMP,qStartedAtForQ:0,
                 matchStartedAt:firebase.database.ServerValue.TIMESTAMP,
                 answers:{}, scores:{[botUid]:0,[MY_UID]:0}, streaks:{[botUid]:0,[MY_UID]:0},
                 powerupsUsed:{}, shields:{}, freezes:{},
