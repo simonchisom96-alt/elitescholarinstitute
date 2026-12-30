@@ -7633,39 +7633,64 @@ async function resolveEndOrSuddenDeath(matchId, fromQIdx, totalQ){
 // ---- Power-ups ----
 async function applyPowerup(type){
     if(!currentMatchId)return;
-    let qIdx=matchLocalState.lastQIdx;
-    let snap=await mdb.ref('mp_matches/'+currentMatchId).get();
-    let m=snap.val();if(!m)return;
-    let usedByMe=(m.powerupsUsed&&m.powerupsUsed[MY_UID])||{};
+    const qIdx=matchLocalState.lastQIdx;
+    const snap=await mdb.ref('mp_matches/'+currentMatchId).get();
+    const match=snap.val();
+    if(!match||match.state!=='active')return;
+    if(match.answers&&match.answers[qIdx]&&match.answers[qIdx][MY_UID]){
+        toast('Your answer is already locked for this question.');return;
+    }
+    const usedByMe=(match.powerupsUsed&&match.powerupsUsed[MY_UID])||{};
     if(usedByMe[type]){toast('Already used this power-up.');return;}
-    await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/${type}`).set(true);
+    let freezeTargets=[],stealTarget=null;
+    if(type==='freeze'){
+        if(match.teamMode){
+            const myTeam=(match.players&&match.players[MY_UID]||{}).team;
+            freezeTargets=Object.entries(match.players||{})
+                .filter(([uid,player])=>uid!==MY_UID&&player.team!==myTeam)
+                .map(([uid])=>uid)
+                .filter(uid=>!(match.shields&&match.shields[uid]&&match.shields[uid][qIdx]));
+        }else{
+            const opponent=myOpponentUid(match);
+            if(opponent&&!(match.shields&&match.shields[opponent]&&match.shields[opponent][qIdx]))freezeTargets=[opponent];
+        }
+        if(!freezeTargets.length){toast('Every opponent is protected by a shield.');return;}
+    }
+    if(type==='steal'){
+        if(match.teamMode){
+            const myTeam=(match.players&&match.players[MY_UID]||{}).team;
+            stealTarget=Object.keys(match.players||{})
+                .filter(uid=>(match.players[uid]||{}).team!==myTeam)
+                .sort((a,b)=>(Number(match.scores&&match.scores[b])||0)-(Number(match.scores&&match.scores[a])||0))[0]||null;
+        }else stealTarget=myOpponentUid(match);
+        if(!stealTarget){toast('There is no opposing player to target.');return;}
+    }
+    const usedRef=mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/${type}`);
+    const claim=await usedRef.transaction(value=>value?undefined:true,undefined,false);
+    if(!claim.committed){toast('Already used this power-up.');return;}
     playSfx('powerup');
     if(type==='fiftyfifty'){
-        let q=m.questions[qIdx];
-        let keyEntry=m.answerKey && m.answerKey[qIdx];
-        let wrongIdxs=[0,1,2,3].filter(i=>i!==(keyEntry?keyEntry.answer:-1));
-        // We don't know the true answer client-side pre-reveal either — pick 2 plausible
-        // wrong slots at random (excluding whichever the player may have already picked);
-        // this stays fair since it never actually reveals the key early.
+        const question=match.questions[qIdx];
+        const keyEntry=match.answerKey&&match.answerKey[qIdx];
+        const wrongIdxs=[0,1,2,3].filter(i=>i!==(keyEntry?keyEntry.answer:-1));
         shuffleArr(wrongIdxs);
         matchLocalState.hidden50=matchLocalState.hidden50||{};
         matchLocalState.hidden50[qIdx]=wrongIdxs.slice(0,2);
         toast('50/50 used — two wrong options dimmed.');
-        renderMatchScreen(currentMatchId, m);
+        renderMatchScreen(currentMatchId,match);
     }else if(type==='double'){
-        toast('Double Points armed for this question!');
+        await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/armed/${qIdx}/double`).set(true);
+        toast('Double Points armed for this question only!');
     }else if(type==='shield'){
         await mdb.ref(`mp_matches/${currentMatchId}/shields/${MY_UID}/${qIdx}`).set(true);
         toast('Shield up — immune to sabotage this round.');
     }else if(type==='freeze'){
-        let oppUid=myOpponentUid(m);
-        if(!oppUid){toast('No opponent to freeze.');return;}
-        let shielded=m.shields && m.shields[oppUid] && m.shields[oppUid][qIdx];
-        if(shielded){toast('Opponent was shielded — freeze blocked!');return;}
-        await mdb.ref(`mp_matches/${currentMatchId}/freezes/${qIdx}/${oppUid}`).set(true);
-        toast('❄️ Opponent frozen for a few seconds!');
+        await Promise.all(freezeTargets.map(uid=>mdb.ref(`mp_matches/${currentMatchId}/freezes/${qIdx}/${uid}`).set(true)));
+        toast(match.teamMode?'❄️ Opposing team frozen for this question!':'❄️ Opponent frozen for a few seconds!');
     }else if(type==='steal'){
-        toast('💰 Steal armed — if your next answer is correct, you\'ll steal points!');
+        await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/stealTarget`).set(stealTarget);
+        await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/armed/${qIdx}/steal`).set(true);
+        toast('💰 Steal armed — one correct answer this question takes 150 points from the target!');
     }
 }
 
