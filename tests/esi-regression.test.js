@@ -308,3 +308,35 @@ test('Shared 3D stylesheet is loaded across pages and provides dimensional surfa
   assert.match(css, /transform-style:preserve-3d/);
   assert.match(css, /perspective\(1000px\)/);
 });
+
+
+test('SPAK starts with 30 fresh generated questions and hides batch counts from the setup status', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=30/);
+  assert.match(sp, /if\(mode==='spak'\)\{[\s\S]*?fetchViaPuter\(subject,subMode,diff,quota,localTakenHashes,stylePlan\)/);
+  assert.match(sp, /$('stat').textContent='Generating\.\.\.'/);
+  assert.match(sp, /const sessionExpectedStylePlan=subs\.flatMap/);
+});
+
+test('SPAK replenishes immediately after 13 answers with 20, 15, then 10-question batches', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /const SPAK_BATCH_SIZES=\[20,15,10,10\]/);
+  assert.match(sp, /ans\.filter\(value=>value!==null\)\.length>=13/);
+  assert.match(sp, /Q\.length-i<=15/);
+  assert.match(sp, /remainingQuestionStylePlan\(expectedPlan,accepted\)/);
+  assert.match(sp, /ESIQuestionGate\.validateBatch\(pool,'SPAK unique replacement batch'\)/);
+  assert.match(sp, /accepted.length!==batchSize\|\|!questionStylePlanMatches\(accepted,expectedPlan\)/);
+});
+
+test('SPAK does not end early when a rolling batch is temporarily unavailable', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /Preparing more questions…/);
+  assert.match(sp, /setTimeout\(\(\)=>\{if\(!IS_ENDING&&mode==='spak'\)mv\(d\);\},1000\)/);
+});
+
+test('SPAK history redo retains the exact session timer for each saved run', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /spakVal:sessionSpakVal/);
+  assert.match(sp, /sessionSpakVal=Math\.max\(1,Math\.min\(90,Number\(item\.spakVal\|\|item\.timerSettings&&item\.timerSettings\.spakSeconds\)\|\|40\)\)/);
+  assert.match(sp, /if\(modeName==='spak'\)left=sessionSpakVal/);
+});

@@ -3381,84 +3381,36 @@ let spakQueuePromise=null;
 let spakSessionHashes=new Set();
 let spakNoMoreQuestions=false;
 let spakBatchSubjectIndex=0;
-const SPAK_BATCH_SIZE=15;
+const SPAK_BATCH_SIZES=[20,15,10,10];
+let spakBatchSequence=0;
 async function replenishSpakQueue(){
-    if(mode!=='spak'||IS_ENDING||spakNoMoreQuestions)return 0;
-    if(spakQueuePromise)return spakQueuePromise;
-    spakQueuePromise=(async()=>{
-        const subjects=[...sel];
-        if(!subjects.length)return 0;
-        const excluded=new Set([...seenHashes,...spakSessionHashes]);
-        const candidates=[];
-        const generated=[];
-        const spakBaseQuota=Math.floor(SPAK_BATCH_SIZE/subjects.length);
-        const spakRemainder=SPAK_BATCH_SIZE%subjects.length;
-        const spakSubjectPlans=subjects.map((subject,index)=>buildQuestionStylePlan(subMode,spakBaseQuota+(index===0?spakRemainder:0),subject).map(slot=>({...slot,subject})));
-        const batchOriginalStylePlan=spakSubjectPlans.flat();
-        const topicAllowed=(subject,topic)=>{
-            if(!window.ESITopics||ESITopics.isAllSelected(subject,selTopics[subject]))return true;
-            const allowed=topicsFor(subject);
-            return allowed.some(t=>t===topic||ESITopics.sanitizeKey(t)===ESITopics.sanitizeKey(topic||''));
-        };
-        for(let offset=0;offset<subjects.length&&candidates.length<SPAK_BATCH_SIZE;offset++){
-            if(IS_ENDING)return 0;
-            const subject=subjects[(spakBatchSubjectIndex+offset)%subjects.length];
-            const bank=await qbGetBankSample(subject,subMode,curDiff,30);
-            const bankItems=Object.values(bank||{});
-            for(let k=bankItems.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[bankItems[k],bankItems[j]]=[bankItems[j],bankItems[k]];}
-            const subjectStylePlan=spakSubjectPlans[spakSubjectPlans.findIndex(plan=>plan.length&&plan[0].subject===subject)]||[];
-            const picked=takeBankQuestionsForPlan(bankItems,subjectStylePlan,excluded,(qSubject,topic)=>topicAllowed(subject,topic));
-            picked.questions.forEach(q=>candidates.push({subject,topic:q.topic||'',q:q.q,options:q.options.slice(0,4),answer:q.answer,explanation:q.explanation,esiKind:q.esiKind,esiDepth:q.esiDepth}));
-            const shortfall=picked.remainingPlan.length;
-            if(shortfall>0){
-                const fresh=await fetchViaPuter(subject,subMode,curDiff,shortfall,excluded,picked.remainingPlan);
-                for(const q of fresh||[]){
-                    if(candidates.length>=SPAK_BATCH_SIZE)break;
-                    if(!q||!q.q)continue;
-                    const h=hashQ(q.q);
-                    if(excluded.has(h))continue;
-                    excluded.add(h);generated.push(q);candidates.push(q);
-                }
-            }
-        }
-        if(IS_ENDING)return 0;
-        if(!candidates.length){return 0;}
-        if(!window.ESIQuestionGate)return 0;
-        const audit=await withSoloTimeout(ESIQuestionGate.validateBatch(candidates,'SPAK rolling question batch'),30000,'SPAK question verification');
-        if(IS_ENDING)return 0;
-        const valid=[];
-        for(const q of (audit&&audit.valid)||[]){
-            const h=hashQ(q&&q.q);
-            if(!q||!q.q||excluded.has('published:'+h)||spakSessionHashes.has(h)||seenHashes.has(h))continue;
-            excluded.add('published:'+h);
-            valid.push(q);
-        }
-        if(!questionStylePlanMatches(valid,batchOriginalStylePlan))return 0;
-        if(!valid.length){
-            if(!audit||audit.complete===false) return 0;
-            spakNoMoreQuestions=true;
-            return 0;
-        }
-        valid.forEach(q=>{
-            shuffleOptionsFisherYates(q);
-            normalizeExplanationCasing(q);
-            const h=hashQ(q.q);
-            spakSessionHashes.add(h);
-            Q.push(q);
-            ans.push(null);
-            sessionSpeedLogs.push(0);
-        });
-        const generatedHashes=new Set(generated.map(q=>hashQ(q.q)));
-        const verifiedGenerated=valid.filter(q=>generatedHashes.has(hashQ(q.q)));
-        const bySubject={};
-        verifiedGenerated.forEach(q=>{const subject=q.subject||subjects[0];(bySubject[subject]||(bySubject[subject]=[])).push(q);});
-        Object.entries(bySubject).forEach(([subject,questions])=>qbSaveVerifiedQuestions(subject,subMode,curDiff,questions));
-        spakBatchSubjectIndex=(spakBatchSubjectIndex+1)%subjects.length;
-        return valid.length;
-    })().catch(()=>0).finally(()=>{spakQueuePromise=null;});
-    return spakQueuePromise;
+ if(mode!=='spak'||IS_ENDING)return 0;if(spakQueuePromise)return spakQueuePromise;
+ spakQueuePromise=(async()=>{
+  const subjects=[...sel];if(!subjects.length)return 0;
+  const batchSize=SPAK_BATCH_SIZES[Math.min(spakBatchSequence,SPAK_BATCH_SIZES.length-1)];
+  const expectedPlan=[],subjectPlans=[],base=Math.floor(batchSize/subjects.length),extra=batchSize%subjects.length;
+  subjects.forEach((subject,index)=>{const count=base+(index===0?extra:0),plan=buildQuestionStylePlan(subMode,count,subject).map(slot=>({...slot,subject}));subjectPlans.push({subject,plan});expectedPlan.push(...plan);});
+  const excluded=new Set([...seenHashes,...spakSessionHashes]);
+  const generated=await Promise.all(subjectPlans.filter(x=>x.plan.length).map(async item=>({subject:item.subject,questions:await fetchViaPuter(item.subject,subMode,curDiff,item.plan.length,excluded,item.plan)})));
+  if(IS_ENDING)return 0;
+  const candidates=generated.flatMap(item=>(item.questions||[]).map(q=>({...q,subject:q.subject||item.subject})));
+  let accepted=[];const acceptedHashes=new Set([...seenHashes,...spakSessionHashes]);
+  const appendApproved=items=>{const pending=remainingQuestionStylePlan(expectedPlan,accepted);for(const raw of items||[]){if(!raw||!raw.q)continue;const q={...raw},hash=hashQ(raw.q);if(acceptedHashes.has(hash))continue;const slot=pending.findIndex(slot=>questionStyleMatches(q,slot));if(slot<0)continue;acceptedHashes.add(hash);accepted.push(q);pending.splice(slot,1);}};
+  if(candidates.length&&window.ESIQuestionGate){const audit=await withSoloTimeout(ESIQuestionGate.validateBatch(candidates,'SPAK background rolling batch'),35000,'SPAK background question verification');if(IS_ENDING)return 0;appendApproved(audit&&audit.valid);}
+  for(let attempt=0;attempt<4&&accepted.length<batchSize;attempt++){
+   const missing=remainingQuestionStylePlan(expectedPlan,accepted);if(!missing.length)break;
+   const groups=subjects.map(subject=>({subject,plan:missing.filter(slot=>slot.subject===subject)})).filter(x=>x.plan.length);if(!groups.length)break;
+   const replacements=await Promise.all(groups.map(async item=>{const fresh=await fetchViaPuter(item.subject,subMode,curDiff,item.plan.length,new Set([...acceptedHashes,...seenHashes,...spakSessionHashes]),item.plan);return(fresh||[]).map(q=>({...q,subject:q&&q.subject||item.subject}));}));
+   if(IS_ENDING)return 0;const pool=replacements.flat();if(!pool.length)continue;
+   const audit=await withSoloTimeout(ESIQuestionGate.validateBatch(pool,'SPAK unique replacement batch'),35000,'SPAK replacement verification');if(IS_ENDING)return 0;appendApproved(audit&&audit.valid);
+  }
+  if(accepted.length!==batchSize||!questionStylePlanMatches(accepted,expectedPlan))return 0;
+  const allHashes=new Set([...seenHashes,...spakSessionHashes]);for(const q of accepted){const h=hashQ(q.q);if(allHashes.has(h))return 0;allHashes.add(h);}
+  accepted.forEach(q=>{shuffleOptionsFisherYates(q);normalizeExplanationCasing(q);spakSessionHashes.add(hashQ(q.q));Q.push(q);ans.push(null);sessionSpeedLogs.push(0);});
+  const bySubject={};accepted.forEach(q=>{const subject=q.subject||subjects[0];(bySubject[subject]||(bySubject[subject]=[])).push(q);});Object.entries(bySubject).forEach(([subject,questions])=>qbSaveVerifiedQuestions(subject,subMode,curDiff,questions));
+  spakBatchSequence++;return accepted.length;
+ })().catch(()=>0).finally(()=>{spakQueuePromise=null;});return spakQueuePromise;
 }
-
 async function gen(autoRetryAttempt=0){
     lastSoloLeaderboardPayload=null;
     pendingSoloLeaderboardResult=null;
@@ -3466,7 +3418,7 @@ async function gen(autoRetryAttempt=0){
     if(!sel.size){toast('Pick a subject first.');return;}
     // SPAK is time-based, not question-count-based. Prepare a hidden question
     // pool so the student only chooses a timer and never sees a fixed target.
-    const SPAK_INITIAL_QUESTIONS=15;
+    const SPAK_INITIAL_QUESTIONS=30;
     let totalRequested=mode==='spak'?SPAK_INITIAL_QUESTIONS:(parseInt($('qcount').value)||0);
     if(mode!=='spak'&&totalRequested<=0){toast('Enter how many questions you want.');return;}
     
@@ -3483,8 +3435,8 @@ async function gen(autoRetryAttempt=0){
     let baseQuota = Math.floor(totalRequested / n);
     let remainder = totalRequested % n;
     let quotas = subs.map((s, idx) => baseQuota + (idx === 0 ? remainder : 0));
-    const sessionExpectedStylePlan=mode==='spak'?[]:subs.flatMap((subject,index)=>buildQuestionStylePlan(subMode,quotas[index],subject).map(slot=>({...slot,subject})));
-    if(mode==='spak'){spakSessionHashes=new Set();spakNoMoreQuestions=false;spakBatchSubjectIndex=0;spakQueuePromise=null;}
+    const sessionExpectedStylePlan=subs.flatMap((subject,index)=>buildQuestionStylePlan(subMode,quotas[index],subject).map(slot=>({...slot,subject})));
+    if(mode==='spak'){spakSessionHashes=new Set();spakNoMoreQuestions=false;spakBatchSubjectIndex=0;spakBatchSequence=0;spakQueuePromise=null;}
 
     // Start from the local answered ledger immediately. Cloud/account history is
     // refreshed in the background and must never block a new quiz from starting.
@@ -3538,9 +3490,19 @@ async function gen(autoRetryAttempt=0){
             let quota = quotas[si];
             perSubjectQuestions[subject] = [];
             if(quota <= 0) continue;
+            if(mode==='spak'){
+                $('stat').textContent='Generating...';
+                const localTakenHashes=new Set([...seenHashes,...sessionTakenHashes]);
+                const stylePlan=sessionExpectedStylePlan.slice(subs.slice(0,si).reduce((sum,_,idx)=>sum+quotas[idx],0),subs.slice(0,si+1).reduce((sum,_,idx)=>sum+quotas[idx],0));
+                const fresh=await fetchViaPuter(subject,subMode,diff,quota,localTakenHashes,stylePlan);
+                perSubjectQuestions[subject]=(fresh||[]).map(q=>({...q,subject:q&&q.subject||subject}));
+                perSubjectQuestions[subject].forEach(q=>{if(q&&q.q){localTakenHashes.add(hashQ(q.q));generatedQuestionHashes.add(hashQ(q.q));}});
+                localTakenHashes.forEach(h=>sessionTakenHashes.add(h));
+                continue;
+            }
 
             // ---- STEP 1: FIREBASE FIRST — check the shared question bank ----
-            $('stat').textContent = `[Loading Operations... checking ${subject} question bank]`;
+            $('stat').textContent = mode==='spak'?'Generating...':`[Loading Operations... checking ${subject} question bank]`;
             let bank = mode==='spak' ? await qbGetBankSample(subject, subMode, diff, 30) : await qbGetBank(subject, subMode, diff);
             let bankList = Object.values(bank || {});
             // Shuffle the candidate pool so repeated sessions don't always surface the
@@ -3837,19 +3799,19 @@ function pick(idx){
         }
     }
     draw();saveActiveSession();
+    if(mode==='spak'&&ans.filter(value=>value!==null).length>=13&&spakBatchSequence===0&&!spakQueuePromise)replenishSpakQueue();
     if(['spak','speed'].includes(mode)||$('an').checked){setTimeout(()=>{if(IS_ENDING)return;if(i<Q.length-1||mode==='spak')mv(1);else if(['spak','speed'].includes(mode)||($('autoSub')&&$('autoSub').checked))end();},350);}
 }
 
 async function mv(d){
     const seq=['spak','speed'].includes(mode);if(seq&&d<0)return;let ni=i+d;if(ni<0)return;
     if(ni>=Q.length&&mode==='spak'){
-        if(spakQueuePromise)await spakQueuePromise;
-        else if(!spakNoMoreQuestions)await replenishSpakQueue();
+        if(spakQueuePromise)await spakQueuePromise;else await replenishSpakQueue();
         if(IS_ENDING)return;
-        if(ni>=Q.length){end();return;}
+        if(ni>=Q.length){toast('Preparing more questions…');setTimeout(()=>{if(!IS_ENDING&&mode==='spak')mv(d);},1000);return;}
     }else if(ni>=Q.length){if(seq)end();return;}
     i=ni;if(mode==='speed')left=sessionPerVal;draw();saveActiveSession();
-    if(mode==='spak'&&Q.length-i<=8&&!spakNoMoreQuestions)replenishSpakQueue();
+    if(mode==='spak'&&Q.length-i<=15)replenishSpakQueue();
 }
 
 function flag(){
