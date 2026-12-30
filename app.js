@@ -659,6 +659,7 @@
     if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
     toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
   }
+  window.addEventListener('esi:install-popup-action',()=>{ try { Promise.resolve(installNow()).catch(error=>console.warn('[ESI install action]',error)); } catch(error) { console.warn('[ESI install action]',error); } });
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;updateInstallPopupV2Text();});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
 
@@ -772,11 +773,9 @@
     esiInstallPopupV2NextTimer = setTimeout(() => scheduleInstallPopupV2(0), ESI_INSTALL_V2_REPEAT_MS);
   }
 
-  function startInstallPopupV2() {
-    if (esiInstallPopupV2Started) return;
-    esiInstallPopupV2Started = true;
-    scheduleInstallPopupV2(ESI_INSTALL_V2_DELAY_MS);
-  }
+  // Retired V2 dialog: the isolated esi-install-popup.js file now owns
+  // the site-wide popup, independently of this controller's UI and timers.
+  function startInstallPopupV2() { esiInstallPopupV2Started = true; }
   window.addEventListener('appinstalled', updateInstallPopupV2Text);
 
   async function registerServiceWorker(){
