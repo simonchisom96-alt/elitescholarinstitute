@@ -2867,6 +2867,7 @@ function renderTopicButtons(){
     });
 }
 let sessionSpeedLogs=[];
+let spakStatusPhase='generating';
 // Preserve the exact timer settings used by the active attempt for resume and redo.
 let sessionPerVal=30;
 let sessionTotVal=15;
@@ -3313,7 +3314,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
         const chunkStylePlan=remainingStylePlan.splice(0,chunkCount);
         let pendingStylePlan=chunkStylePlan.slice();
         let randomSeed = Math.floor(Math.random()*1000000);
-        $('stat').textContent = mode==='spak'?'Generating questions, please wait...':`[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
+        $('stat').textContent = mode==='spak'?(spakStatusPhase==='generating'?'Generating questions, please wait...':$('stat').textContent):`[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
 
         // Randomly assign ONE topic per question index off the rotation queue,
         // instead of handing Puter the entire topic bank to wander through.
@@ -3479,9 +3480,10 @@ async function gen(autoRetryAttempt=0){
     $('go').textContent='Generating Questions, please wait...';
     let spakStatusCycle=null;
     if(mode==='spak'){
-        // Keep one calm status while the initial verified question pool is built.
-        // The status changes to "Loading, please wait..." only at the final load stage.
+        // One-way status progression: generation first, then loading. Never flip back.
+        spakStatusPhase='generating';
         $('stat').textContent='Generating questions, please wait...';
+        $('go').textContent='Generating questions, please wait...';
     }
 
     // Subject quotas were allocated before cache lookup so cache and fresh paths share one style contract.
@@ -3497,7 +3499,7 @@ async function gen(autoRetryAttempt=0){
             perSubjectQuestions[subject] = [];
             if(quota <= 0) continue;
             if(mode==='spak'){
-                $('stat').textContent='Generating questions, please wait...';
+                if(spakStatusPhase==='generating')$('stat').textContent='Generating questions, please wait...';
                 const localTakenHashes=new Set([...seenHashes,...sessionTakenHashes]);
                 const stylePlan=sessionExpectedStylePlan.slice(subs.slice(0,si).reduce((sum,_,idx)=>sum+quotas[idx],0),subs.slice(0,si+1).reduce((sum,_,idx)=>sum+quotas[idx],0));
                 const fresh=await fetchViaPuter(subject,subMode,diff,quota,localTakenHashes,stylePlan);
@@ -3508,7 +3510,7 @@ async function gen(autoRetryAttempt=0){
             }
 
             // ---- STEP 1: FIREBASE FIRST — check the shared question bank ----
-            $('stat').textContent = mode==='spak'?'Generating questions, please wait...':`[Loading Operations... checking ${subject} question bank]`;
+            $('stat').textContent = mode==='spak'?(spakStatusPhase==='generating'?'Generating questions, please wait...':$('stat').textContent):`[Loading Operations... checking ${subject} question bank]`;
             let bank = mode==='spak' ? await qbGetBankSample(subject, subMode, diff, 30) : await qbGetBank(subject, subMode, diff);
             let bankList = Object.values(bank || {});
             // Shuffle the candidate pool so repeated sessions don't always surface the
@@ -3535,7 +3537,7 @@ async function gen(autoRetryAttempt=0){
             const missingStylePlan=bankPick.remainingPlan;
             const shortfall=missingStylePlan.length;
             if(shortfall>0){
-                $('stat').textContent='Generating questions, please wait...';
+                if(spakStatusPhase==='generating')$('stat').textContent='Generating questions, please wait...';
                 const freshlyGenerated=await fetchViaPuter(subject,subMode,diff,shortfall,localTakenHashes,missingStylePlan);
                 perSubjectQuestions[subject]=perSubjectQuestions[subject].concat(freshlyGenerated);
                 freshlyGenerated.forEach(q=>{if(q&&q.q){localTakenHashes.add(hashQ(q.q));generatedQuestionHashes.add(hashQ(q.q));}});
@@ -3589,6 +3591,7 @@ async function gen(autoRetryAttempt=0){
         }
         Q = Q.slice(0, totalRequested);
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
+        if(mode==='spak'){spakStatusPhase='loading';$('go').textContent='Loading, please wait...';}
         $('stat').textContent='Loading, please wait...';
         const publicationAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(Q,'Single Player final publication gate'),35000,'Final question verification');
         // Keep only independently approved, unique questions. Any rejected or
@@ -4322,24 +4325,56 @@ function writeSoloScoreOutbox(items){
     catch(error){console.warn('[Leaderboard] durable score queue could not be saved:',error&&error.message);return false;}
 }
 async function deliverSoloScore(item){
-    const accountAuth=window.ESIAccount&&typeof window.ESIAccount.getAuth==='function'
+    const centralAuth=window.ESIAccount&&typeof window.ESIAccount.getAuth==='function'
         ? window.ESIAccount.getAuth() : null;
-    const user=accountAuth&&accountAuth.currentUser;
-    if(!user||user.isAnonymous)throw new Error('A permanent ESI account is required.');
-    // The verified central ESI account is the only client identity required.
-    // The trusted server resolves the matching legacy Single Player UID by email.
-    const token=await user.getIdToken();
-    const response=await fetch('/api/esi/submit-score',{
-        method:'POST',
-        headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify(item)
-    });
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||'The score has not yet been recorded.');
-    if(data.uid){
-        myUid=data.uid;
-        localStorage.setItem(LB_USER,JSON.stringify({name:data.name||item.name||'',uid:data.uid}));
+    const centralUser=centralAuth&&centralAuth.currentUser;
+    const soloUser=auth.currentUser;
+    if(!centralUser||centralUser.isAnonymous||!centralUser.email)throw new Error('A permanent ESI account is required.');
+    if(!soloUser||soloUser.isAnonymous||!soloUser.emailVerified||
+       String(soloUser.email||'').trim().toLowerCase()!==String(centralUser.email||'').trim().toLowerCase()){
+        throw new Error('Your Single Player account link is still loading. Please wait a moment.');
     }
+    const name=window.ESIAccount&&typeof window.ESIAccount.getPermanentUsername==='function'
+        ? await window.ESIAccount.getPermanentUsername() : '';
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(String(name||'')))throw new Error('Your permanent ESI username is not ready yet.');
+    const lower=name.toLowerCase();
+    const nameClaim=await db.ref(LB_NAMES+'/'+lower).transaction(current=>{
+        const owner=current&&typeof current==='object'?current.uid:current;
+        if(owner&&owner!==soloUser.uid)return;
+        return {uid:soloUser.uid,name};
+    },undefined,false);
+    if(!nameClaim.committed)throw new Error('Your Single Player username reservation could not be verified.');
+    const attemptId=String(item&&item.attemptId||'');
+    const score=Number(item&&item.score);
+    const avgSpeedPerQ=Number(item&&item.avgSpeedPerQ);
+    const totalOps=Number(item&&item.totalOps);
+    if(!/^[A-Za-z0-9_-]{8,128}$/.test(attemptId)||!Number.isFinite(score)||score<0||score>100||
+       !Number.isFinite(avgSpeedPerQ)||avgSpeedPerQ<1||avgSpeedPerQ>3600||
+       !Number.isInteger(totalOps)||totalOps<1||totalOps>1000)throw new Error('The completed quiz result is invalid.');
+    const month=curMonth();
+    const rowRef=db.ref(LB_PATH+'/'+month+'/'+soloUser.uid);
+    let alreadyRecorded=false;
+    const result=await rowRef.transaction(current=>{
+        const row=current&&typeof current==='object'?current:{};
+        const processed=row.processedAttempts&&typeof row.processedAttempts==='object'?row.processedAttempts:{};
+        alreadyRecorded=false;
+        if(processed[attemptId]){alreadyRecorded=true;return;}
+        const quizCount=Math.max(0,Number(row.quizCount)||0)+1;
+        const totalScore=Math.max(0,Number(row.totalScore)||0)+score;
+        const totalSpeed=Math.max(0,Number(row.totalSpeed)||0)+avgSpeedPerQ;
+        const nextTotalOps=Math.max(0,Number(row.totalOps)||0)+totalOps;
+        processed[attemptId]=true;
+        return {...row,uid:soloUser.uid,name,quizCount,totalScore,totalSpeed,totalOps:nextTotalOps,
+            avgScore:+(totalScore/quizCount).toFixed(1),avgSpeed:+(totalSpeed/quizCount).toFixed(1),
+            lastSeen:Date.now(),processedAttempts:processed};
+    },undefined,false);
+    if(!result.committed&&!alreadyRecorded){
+        const latest=result.snapshot&&result.snapshot.val();
+        alreadyRecorded=!!(latest&&latest.processedAttempts&&latest.processedAttempts[attemptId]);
+    }
+    if(!result.committed&&!alreadyRecorded)throw new Error('The Single Player leaderboard could not confirm this result.');
+    myUid=soloUser.uid;
+    localStorage.setItem(LB_USER,JSON.stringify({name,uid:soloUser.uid}));
     return true;
 }
 async function flushSoloScoreOutbox(){
