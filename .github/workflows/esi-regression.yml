@@ -31,4 +31,5 @@ jobs:
       - name: Run ESI identity regression tests
         run: node --test tests/leaderboard-identity.test.js
       - name: Run Single Player regression tests
+        if: always()
         run: node --test tests/esi-regression.test.js
