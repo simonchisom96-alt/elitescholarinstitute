@@ -658,7 +658,7 @@
     if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
     toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
   }
-  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)if(!isNativeAndroid()) scheduleInstall(20000);});
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)scheduleInstall(20000);});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
 
   async function registerServiceWorker(){

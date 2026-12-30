@@ -253,14 +253,13 @@ test('Install popup preserves the original 20-second install scheduling', () => 
   assert.match(app, /function createInstallUI\(\)/);
   assert.match(app, /function updateInstallText\(\)/);
   assert.match(app, /function installNow\(\)/);
-  assert.match(app, /function scheduleInstall\(delay=12000\)/);
-  assert.match(app, /scheduleInstall\(12000\)/);
+  assert.match(app, /function scheduleInstall\(delay=20000\)/);
+  assert.match(app, /scheduleInstall\(20000\)/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
   assert.match(app, /data-install.*installNow/s);
   assert.match(app, /if\(isAndroid\)\{window\.location\.assign\(APK_URL\);return;\}/);
 });
-
 
 test('Single Player keeps style ratios internal while showing style and question kind', () => {
   const sp = read('singleplay.js');
@@ -291,14 +290,13 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
   assert.match(share, /shareOrDownloadCanvas\(cv/);
 });
 
-test('Install popup appears for eligible visitors and stays hidden in installed/native apps', () => {
+test('Install popup appears only for eligible uninstalled web visitors', () => {
   const app = read('app.js');
-  assert.match(app, /function showInstall\(\) \{ if \(installShowCount >= 3\) return;/);
-  assert.match(app, /function scheduleInstall\(delay=12000\)/);
-  assert.doesNotMatch(app, /function scheduleInstall\(delay=12000\)\{ if\(isNativeAndroid\(\) \|\| isInstalled\(\)/);
-  assert.match(app, /createInstallUI\(\);\s*scheduleInstall\(12000\)/);
+  assert.match(app, /function showInstall\(\) \{ if \(isNativeAndroid\(\) \? !nativeUpdateToken : \(isInstalled\(\) \|\| installShowCount >= 3\)\) return;/);
+  assert.match(app, /function scheduleInstall\(delay=20000\)\{ if\(isNativeAndroid\(\) \|\| isInstalled\(\)/);
+  assert.match(app, /createInstallUI\(\);\s*if\(!isNativeAndroid\(\)\) scheduleInstall\(20000\)/);
   assert.match(app, /if\(isInstalled\(\)\)\{[\s\S]*?registration\.update\(\)/);
-  assert.match(app, /if\(installShowCount<3\)scheduleInstall\(12000\)/);
+  assert.match(app, /if\(!isNativeAndroid\(\)\&\&!isInstalled\(\)\&\&installShowCount<3\)scheduleInstall\(20000\)/);
 });
 
 test('Shared 3D stylesheet is loaded across pages and provides dimensional surfaces', () => {
@@ -375,6 +373,14 @@ test('SPARK mode keeps its generation message stable before the final loading st
   assert.match(solo, /Generating questions, please wait\.\.\./);
   assert.match(solo, /Loading, please wait\.\.\./);
   assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
+});
+
+test('Install popup retains its original pageshow scheduling guard', () => {
+  const app = read('app.js');
+  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\&\&!isInstalled\(\)\&\&installShowCount<3\)scheduleInstall\(20000\)/);
+  assert.match(app, /function createInstallUI\(\)/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /appinstalled/);
 });
 
 test('Install popup is re-armed when the page returns from the background', () => {
