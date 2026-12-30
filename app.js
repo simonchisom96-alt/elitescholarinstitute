@@ -1,4 +1,4 @@
-/* Elite Scholar Institute — application controller 36.2538 */
+/* Elite Scholar Institute — application controller 36.2539 */
 (() => {
   'use strict';
   if (window.__esiControllerBootstrapped) return;
@@ -569,7 +569,7 @@
     if (document.getElementById('esiInstallPopup')) { installBox = document.getElementById('esiInstallPopup'); return; }
     const p = document.createElement('section');
     p.id = 'esiInstallPopup';
-    p.style.cssText = 'position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;width:92%;max-width:400px;z-index:2147483646;background:#0f172a;color:#fff;border:1px solid #2563eb;border-radius:17px;padding:13px;box-shadow:0 12px 40px rgba(0,0,0,.38);opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,-18px);transition:opacity .25s ease,transform .25s ease,visibility .25s ease';
+    p.style.cssText = 'position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;width:92%;max-width:400px;z-index:2147483647!important;background:#0f172a;color:#fff;border:1px solid #2563eb;border-radius:17px;padding:13px;box-shadow:0 12px 40px rgba(0,0,0,.38);opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,-18px);transition:opacity .25s ease,transform .25s ease,visibility .25s ease';
     p.innerHTML = '<button type="button" data-close aria-label="Close" style="position:absolute;right:8px;top:8px;width:27px;height:27px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#cbd5e1;font-size:17px">×</button><div style="display:flex;align-items:center;gap:10px;padding-right:30px"><img src="/logo.jpg" alt="Elite Scholar Institute" style="width:40px;height:40px;border-radius:50%;object-fit:cover"><div><strong style="display:block;color:#60a5fa;font-size:13.5px">ELITE SCHOLAR INSTITUTE</strong><span data-install-text style="display:block;margin-top:3px;color:#e5e7eb;font-size:12px;line-height:1.45"></span></div></div><button type="button" data-install style="display:block;width:100%;margin-top:11px;padding:11px;border:0;border-radius:11px;background:#2563eb;color:#fff;cursor:pointer;font-weight:700;font-size:13px"></button>';
     document.body.appendChild(p); installBox = p;
     p.querySelector('[data-close]').onclick = () => hideInstall(true);
@@ -594,7 +594,7 @@
   }
   let nativeUpdateToken = '';
   const nativeDismissedUpdateKey = 'esi_native_update_dismissed_v1';
-  function showInstall() { if (isNativeAndroid() ? !nativeUpdateToken : (isInstalled() || installShowCount >= 3)) return; if(!isNativeAndroid()) installShowCount++; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
+  function showInstall() { if (isNativeAndroid() ? !nativeUpdateToken : (isInstalled() || installShowCount >= 3)) return; if(!isNativeAndroid()) installShowCount++; createInstallUI(); updateInstallText(); installBox.style.setProperty('display','block','important');installBox.style.setProperty('position','fixed','important');installBox.style.setProperty('z-index','2147483647','important');installBox.style.setProperty('opacity','1','important');installBox.style.setProperty('visibility','visible','important');installBox.style.setProperty('pointer-events','auto','important');installBox.style.setProperty('transform','translate(-50%,0)','important');clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
   function scheduleInstall(delay=20000){ if(isNativeAndroid() || isInstalled() || installShowCount>=3 || installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
   function hideInstall(markDismissed=false){ if(!installBox)return;if(markDismissed&&isNativeAndroid()&&nativeUpdateToken){try{localStorage.setItem(nativeDismissedUpdateKey,nativeUpdateToken);}catch(_){}}installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);if(!isNativeAndroid()&&!isInstalled()&&installShowCount<3)scheduleInstall(240000); }
   window.addEventListener('esi:update-available',event=>{
