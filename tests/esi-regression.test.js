@@ -253,12 +253,12 @@ test('Isolated ESI popup uses the exact delay, visibility and repeat schedule', 
   assert.match(popup, /const DELAY_MS = 15000/);
   assert.match(popup, /const VISIBLE_MS = 10000/);
   assert.match(popup, /const REPEAT_MS = 240000/);
-  assert.match(popup, /setTimeout\\(showPopup, DELAY_MS\\)/);
-  assert.match(popup, /setTimeout\\(hidePopup, VISIBLE_MS\\)/);
-  assert.match(popup, /setTimeout\\(showPopup, REPEAT_MS\\)/);
-  assert.match(popup, /setAttribute\\('popover', 'manual'\\)/);
-  assert.match(popup, /attachShadow\\(\\{ mode: 'open' \\}\\)/);
-  assert.match(popup, /else if \\(installed\\(\\)\\)/);
+  assert.match(popup, /setTimeout\(showPopup, DELAY_MS\)/);
+  assert.match(popup, /setTimeout\(hidePopup, VISIBLE_MS\)/);
+  assert.match(popup, /setTimeout\(showPopup, REPEAT_MS\)/);
+  assert.match(popup, /setAttribute\('popover', 'manual'\)/);
+  assert.match(popup, /attachShadow\(\{ mode: 'open' \}\)/);
+  assert.match(popup, /else if \(installed\(\)\)/);
 });
 
 test('Single Player keeps style ratios internal while showing style and question kind', () => {
@@ -292,11 +292,11 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
 
 test('Legacy popup is retired and the isolated popup action uses the shared install handler', () => {
   const app = read('app.js');
-  assert.match(app, /function startInstallPopupV2\\(\\) \\{ esiInstallPopupV2Started = true; \\}/);
-  assert.match(app, /addEventListener\\('esi:install-popup-action'/);
-  assert.match(app, /function installNow\\(\\)/);
-  assert.doesNotMatch(app, /scheduleInstallPopupV2\\(ESI_INSTALL_V2_DELAY_MS\\)/);
-  assert.match(app, /if\\(isInstalled\\(\\)\\)[\\s\\S]*?registration\\.update\\(\\)/);
+  assert.match(app, /function startInstallPopupV2\(\) \{ esiInstallPopupV2Started = true; \}/);
+  assert.match(app, /addEventListener\('esi:install-popup-action'/);
+  assert.match(app, /function installNow\(\)/);
+  assert.doesNotMatch(app, /scheduleInstallPopupV2\(ESI_INSTALL_V2_DELAY_MS\)/);
+  assert.match(app, /if\(isInstalled\(\)\)[\s\S]*?registration\.update\(\)/);
 });
 
 test('Shared 3D stylesheet is loaded across pages and provides dimensional surfaces', () => {
@@ -382,28 +382,19 @@ test('Isolated popup is injected into all HTML pages and included in both update
   const apkWorkflow = read('.github/workflows/build-android-apk.yml');
   const manifest = JSON.parse(read('app-update-manifest.json'));
   const listed = Array.isArray(manifest.files) ? manifest.files : Object.values(manifest.files || {});
-  assert.match(globalWorkflow, /esi-install-popup\\.js/);
+  assert.match(globalWorkflow, /esi-install-popup\.js/);
   assert.match(globalWorkflow, /popupTag/);
   assert.ok(listed.includes('esi-install-popup.js'));
-  assert.match(sw, /'\\/esi-install-popup\\.js'/);
-  assert.match(apkWorkflow, /esi-install-popup\\.js/);
+  assert.match(sw, /'\/esi-install-popup\.js'/);
+  assert.match(apkWorkflow, /esi-install-popup\.js/);
 });
 
 test('Android updater queues overlapping checks and checks on launch, navigation and resume', () => {
   const native = read('android/app/src/main/java/com/elitescholarinstitute/app/MainActivity.kt');
   assert.match(native, /updateScanQueued/);
-  assert.match(native, /private fun finishUpdateScan\\(\\)/);
-  assert.match(native, /override fun onResume\\(\\)[\\s\\S]*?scanAndUpdateSiteFiles\\(downloadUpdates = true, forceCheck = true\\)/);
-  assert.match(native, /override fun onPageFinished\\(view: WebView, url: String\\?\\)[\\s\\S]*?scanAndUpdateSiteFiles\\(downloadUpdates = true, forceCheck = true\\)/);
-  assert.doesNotMatch(native, /300000|5\\s*\\*\\s*60\\s*\\*\\s*1000/);
+  assert.match(native, /private fun finishUpdateScan\(\)/);
+  assert.match(native, /override fun onResume\(\)[\s\S]*?scanAndUpdateSiteFiles\(downloadUpdates = true, forceCheck = true\)/);
+  assert.match(native, /override fun onPageFinished\(view: WebView, url: String\?\)[\s\S]*?scanAndUpdateSiteFiles\(downloadUpdates = true, forceCheck = true\)/);
+  assert.doesNotMatch(native, /300000|5\s*\*\s*60\s*\*\s*1000/);
 });
 
-});
-
-test('New install popup re-arms on page return for installed and uninstalled sessions', () => {
-  const app = read('app.js');
-  assert.match(app, /pageshow[\s\S]*?startInstallPopupV2\(\)/);
-  assert.match(app, /function createInstallPopupV2\(\)/);
-  assert.match(app, /else if \(isInstalled\(\)\)/);
-  assert.match(app, /ESI_INSTALL_V2_VISIBLE_MS = 10000/);
-});
