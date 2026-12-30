@@ -245,3 +245,17 @@ test('Single Player replaces rejected or duplicate final-audit questions before 
   assert.match(sp, /if\(seenHashes\.has\(fingerprint\)\|\|finalUniqueCheck\.has\(fingerprint\)\)/);
   assert.ok(sp.indexOf('if(Q.length!==totalRequested || !questionStylePlanMatches(Q,sessionExpectedStylePlan))') < sp.indexOf('        start();', sp.indexOf('if(Q.length!==totalRequested || !questionStylePlanMatches(Q,sessionExpectedStylePlan))')));
 });
+
+
+test('Install popup is retained and scheduled 12 seconds after page boot', () => {
+  const app = read('app.js');
+  assert.match(app, /function createInstallUI\(\)/);
+  assert.match(app, /function updateInstallText\(\)/);
+  assert.match(app, /function installNow\(\)/);
+  assert.match(app, /function scheduleInstall\(delay=12000\)/);
+  assert.match(app, /if\(!isNativeAndroid\(\)\) scheduleInstall\(12000\)/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /appinstalled/);
+  assert.match(app, /data-install.*installNow/s);
+  assert.match(app, /if\(isAndroid&&!isInstalled\(\)\)\{window\.location\.assign\(APK_URL\);return;\}/);
+});

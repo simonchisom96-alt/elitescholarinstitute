@@ -580,7 +580,7 @@
   let nativeUpdateToken = '';
   const nativeDismissedUpdateKey = 'esi_native_update_dismissed_v1';
   function showInstall() { if (isNativeAndroid() ? !nativeUpdateToken : (isInstalled() || installShowCount >= 3)) return; if(!isNativeAndroid()) installShowCount++; createInstallUI(); updateInstallText(); installBox.style.opacity='1';installBox.style.visibility='visible';installBox.style.pointerEvents='auto';installBox.style.transform='translate(-50%,0)';clearTimeout(hideTimer);hideTimer=setTimeout(()=>hideInstall(false),15000); }
-  function scheduleInstall(delay=20000){ if(isNativeAndroid() || isInstalled() || installShowCount>=3 || installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
+  function scheduleInstall(delay=12000){ if(isNativeAndroid() || isInstalled() || installShowCount>=3 || installTimer)return;clearTimeout(installTimer);installTimer=setTimeout(()=>{installTimer=null;showInstall();},delay); }
   function hideInstall(markDismissed=false){ if(!installBox)return;if(markDismissed&&isNativeAndroid()&&nativeUpdateToken){try{localStorage.setItem(nativeDismissedUpdateKey,nativeUpdateToken);}catch(_){}}installBox.style.opacity='0';installBox.style.visibility='hidden';installBox.style.pointerEvents='none';installBox.style.transform='translate(-50%,-18px)';clearTimeout(hideTimer);if(!isNativeAndroid()&&!isInstalled()&&installShowCount<3)scheduleInstall(240000); }
   window.addEventListener('esi:update-available',event=>{
     if(!isNativeAndroid()) return;
@@ -636,7 +636,7 @@
     if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
     toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
   }
-  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)scheduleInstall(20000);});
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)scheduleInstall(12000);});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
 
   async function registerServiceWorker(){
@@ -1037,7 +1037,7 @@
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
       createInstallUI();
-      if(!isNativeAndroid()) scheduleInstall(20000);
+      if(!isNativeAndroid()) scheduleInstall(12000);
       else if(window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
         window.ESIAndroid.checkForWebsiteUpdates();
       }
@@ -1045,6 +1045,6 @@
     try{scheduleInitialLoaderFallback();}catch(error){console.error('[ESI loader]',error);}
     try{await registerServiceWorker();}catch(error){console.error('[ESI service worker]',error);}
   }
-  addEventListener('pageshow',()=>{repairMobileCompatibilityCSS();if(!isNativeAndroid()&&!isInstalled()&&installShowCount<3)scheduleInstall(20000);});
+  addEventListener('pageshow',()=>{repairMobileCompatibilityCSS();if(!isNativeAndroid()&&!isInstalled()&&installShowCount<3)scheduleInstall(12000);});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
