@@ -3296,7 +3296,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
                     });
                 }
             }
-        }catch(e){ console.warn('[Puter] chunk failed for '+subject, e && e.message); }
+        }catch(e){ if(mode!=='spak') console.warn('[Puter] chunk failed for '+subject, e && e.message); }
 
         if(ci < chunks.length-1) await new Promise(r => setTimeout(r, 300));
     }
@@ -3311,7 +3311,7 @@ let spakQueuePromise=null;
 let spakSessionHashes=new Set();
 let spakNoMoreQuestions=false;
 let spakBatchSubjectIndex=0;
-const SPAK_BATCH_SIZE=6;
+const SPAK_BATCH_SIZE=15;
 async function replenishSpakQueue(){
     if(mode!=='spak'||IS_ENDING||spakNoMoreQuestions)return 0;
     if(spakQueuePromise)return spakQueuePromise;
@@ -3353,7 +3353,7 @@ async function replenishSpakQueue(){
             }
         }
         if(IS_ENDING)return 0;
-        if(!candidates.length){spakNoMoreQuestions=true;return 0;}
+        if(!candidates.length){return 0;}
         if(!window.ESIQuestionGate)return 0;
         const audit=await withSoloTimeout(ESIQuestionGate.validateBatch(candidates,'SPAK rolling question batch'),30000,'SPAK question verification');
         if(IS_ENDING)return 0;
@@ -3396,7 +3396,7 @@ async function gen(autoRetryAttempt=0){
     if(!sel.size){toast('Pick a subject first.');return;}
     // SPAK is time-based, not question-count-based. Prepare a hidden question
     // pool so the student only chooses a timer and never sees a fixed target.
-    const SPAK_INITIAL_QUESTIONS=8;
+    const SPAK_INITIAL_QUESTIONS=15;
     let totalRequested=mode==='spak'?SPAK_INITIAL_QUESTIONS:(parseInt($('qcount').value)||0);
     if(mode!=='spak'&&totalRequested<=0){toast('Enter how many questions you want.');return;}
     
@@ -3598,7 +3598,7 @@ async function gen(autoRetryAttempt=0){
         await new Promise(resolve=>setTimeout(resolve,350));
         return await gen(autoRetryAttempt+1);
     }
-    console.warn('[ESI Question Generation] Set not published:',err&&err.code||'generation_failed');
+    if(mode!=='spak') console.warn('[ESI Question Generation] Set not published:',err&&err.code||'generation_failed');
     $('stat').textContent='Question generation could not be completed. No unverified questions were published. Please try again shortly.';
     $('go').textContent='⚠️ Try Again';
     toast('We could not finish the verified question set. Nothing was published.');
@@ -3727,7 +3727,7 @@ async function mv(d){
         if(ni>=Q.length){end();return;}
     }else if(ni>=Q.length){if(seq)end();return;}
     i=ni;if(mode==='speed')left=sessionPerVal;draw();saveActiveSession();
-    if(mode==='spak'&&Q.length-i<=5&&!spakNoMoreQuestions)replenishSpakQueue();
+    if(mode==='spak'&&Q.length-i<=8&&!spakNoMoreQuestions)replenishSpakQueue();
 }
 
 function flag(){

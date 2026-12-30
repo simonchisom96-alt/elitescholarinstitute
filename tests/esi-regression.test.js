@@ -135,3 +135,13 @@ test('Single Player saves generated questions only after the final publication a
   assert.match(flow, /verifiedGeneratedBySubject/);
   assert.doesNotMatch(flow, /qbSaveQuestions\(/);
 });
+
+test('SPAK starts with 15 unique questions and replenishes 15 in the background at 8 remaining', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=15;/);
+  assert.match(sp, /const SPAK_BATCH_SIZE=15;/);
+  assert.match(sp, /Q\.length-i<=8&&!spakNoMoreQuestions\)replenishSpakQueue\(\)/);
+  assert.match(sp, /new Set\(\[\.\.\.seenHashes,\.\.\.spakSessionHashes\]\)/);
+  assert.match(sp, /spakSessionHashes\.add\(h\);\s*Q\.push\(q\);/);
+  assert.match(sp, /mode==='spak'\?SPAK_INITIAL_QUESTIONS:\(parseInt\(\$\('qcount'\)\.value\)\|\|0\)/);
+});
