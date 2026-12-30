@@ -6960,6 +6960,51 @@ function scoreForAnswer(m, qIdx, elapsedMs){
     let frac = Math.max(0, 1 - (elapsedMs/capMs));
     return Math.round(200 + 800*frac);
 }
+async function syncMatchScoreMirror(matchId,uid,targetTotal){
+    const scoreRef=mdb.ref(`mp_matches/${matchId}/scores/${uid}`);
+    const target=Math.max(0,Number(targetTotal)||0);
+    for(let attempt=0;attempt<24;attempt++){
+        const snap=await scoreRef.get();
+        const current=Math.max(0,Number(snap.val())||0);
+        const diff=target-current;
+        if(Math.abs(diff)<0.5)return true;
+        const tx=await scoreRef.transaction(value=>{
+            const now=Math.max(0,Number(value)||0),remaining=target-now;
+            if(Math.abs(remaining)<0.5)return;
+            return now+(remaining>0?Math.min(remaining,3000):Math.max(remaining,-150));
+        },undefined,false);
+        if(!tx.committed&&Math.abs((Number(tx.snapshot.val())||0)-current)<0.5)return false;
+    }
+    return false;
+}
+async function applyMatchScoreDeltaOnce(matchId,uid,entryKey,delta){
+    if(!matchId||!uid||!entryKey)return false;
+    const ledgerRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/scoreLedger/${uid}`);
+    const amount=Number(delta)||0;
+    const tx=await ledgerRef.transaction(current=>{
+        const state=current&&typeof current==='object'?current:{};
+        const entries=Object.assign({},state.entries||{});
+        if(Object.prototype.hasOwnProperty.call(entries,entryKey))return;
+        entries[entryKey]=amount;
+        const total=Math.max(0,(Number(state.total)||0)+amount);
+        return {total,entries};
+    },undefined,false);
+    const ledger=tx.snapshot.val();
+    if(ledger&&Number.isFinite(Number(ledger.total))){
+        await syncMatchScoreMirror(matchId,uid,ledger.total);
+    }
+    return tx.committed;
+}
+function matchCorrectStreakBefore(match,uid,qIdx){
+    let streak=0;
+    for(let i=0;i<qIdx;i++){
+        const answer=match.answers&&match.answers[i]&&match.answers[i][uid];
+        const key=match.answerKey&&match.answerKey[i];
+        if(answer&&key&&answer.selected===key.answer)streak++;
+        else streak=0;
+    }
+    return streak;
+}
 function myOpponentUid(m){
     if(m.teamMode)return null;
     return Object.keys(m.players||{}).find(u=>u!==MY_UID);
@@ -7436,84 +7481,76 @@ async function lockAnswer(selectedIdx){
 // Runs on every snapshot: (1) flips reveal once everyone's answered, (2) once THIS device can
 // see the key (either because it answered, or because time ran out), scores its own answer
 // exactly once, (3) once reveal is true, schedules the shared advance-to-next-question.
-async function processMatchTick(matchId, m, qIdx){
-    let answeredMap=(m.answers&&m.answers[qIdx])||{};
-    let answeredCount=Object.keys(answeredMap).length;
-    let alreadyRevealed = m.reveal && m.reveal[qIdx];
-    let keyEntry=m.answerKey && m.answerKey[qIdx];
-    let isRaceMode = m.settings && m.settings.mode==='spak' && m.settings.raceMode;
-    if(!alreadyRevealed && isRaceMode && keyEntry){
-        // Race variant: the moment ANYONE answers correctly, the round is over right then —
-        // don't wait for the rest of the table like normal Spak mode does.
-        let someoneWonIt = Object.values(answeredMap).some(a=>a.selected===keyEntry.answer);
-        if(someoneWonIt) mdb.ref(`mp_matches/${matchId}/reveal/${qIdx}`).set(true).catch(()=>{});
+async function processMatchTick(matchId,m,qIdx){
+    const answeredMap=(m.answers&&m.answers[qIdx])||{};
+    const answeredCount=Object.keys(answeredMap).length;
+    const alreadyRevealed=!!(m.reveal&&m.reveal[qIdx]);
+    const keyEntry=m.answerKey&&m.answerKey[qIdx];
+    const isRaceMode=m.settings&&m.settings.mode==='spak'&&m.settings.raceMode;
+    if(!alreadyRevealed&&isRaceMode&&keyEntry){
+        const someoneWonIt=Object.values(answeredMap).some(answer=>answer.selected===keyEntry.answer);
+        if(someoneWonIt)mdb.ref(`mp_matches/${matchId}/reveal/${qIdx}`).set(true).catch(()=>{});
     }
-    if(!alreadyRevealed && answeredCount>=m.playerCount){
+    if(!alreadyRevealed&&answeredCount>=m.playerCount){
         mdb.ref(`mp_matches/${matchId}/reveal/${qIdx}`).set(true).catch(()=>{});
     }
-    let myAns=answeredMap[MY_UID];
-    matchLocalState.scoredQ=matchLocalState.scoredQ||{};
-    if(myAns && keyEntry && !matchLocalState.scoredQ[qIdx]){
-        matchLocalState.scoredQ[qIdx]=true;
-        let correct = myAns.selected===keyEntry.answer;
-        let elapsed = (myAns.ts||Date.now()) - (m.qStartedAt||Date.now());
-        elapsed=Math.max(0, elapsed);
-        matchLocalState.qElapsedMs=matchLocalState.qElapsedMs||{};
-        matchLocalState.qElapsedMs[qIdx]=elapsed;
-        let pts=0;
-        if(correct){
-            pts=scoreForAnswer(m, qIdx, Math.max(0,elapsed));
-            let usedByMe=(m.powerupsUsed&&m.powerupsUsed[MY_UID])||{};
-            if(usedByMe.double) pts*=2;
-            let newStreak=(m.streaks[MY_UID]||0)+1;
-            let streakMult = newStreak>=5?1.5:newStreak>=3?1.2:1;
-            pts=Math.round(pts*streakMult);
-            mdb.ref(`mp_matches/${matchId}/streaks/${MY_UID}`).set(newStreak);
-            if(usedByMe.steal){
-                let oppUid=myOpponentUid(m);
-                if(oppUid){
-                    let oppScoreRef=mdb.ref(`mp_matches/${matchId}/scores/${oppUid}`);
-                    oppScoreRef.transaction(cur=>Math.max(0,(cur||0)-150));
-                    pts+=150;
+    if(keyEntry){
+        const playerEntries=Object.entries(answeredMap);
+        for(const [uid,answer] of playerEntries){
+            if(!answer)continue;
+            const correct=answer.selected===keyEntry.answer;
+            const elapsed=Math.max(0,(Number(answer.ts)||Date.now())-(Number(m.qStartedAt)||Date.now()));
+            if(uid===MY_UID){
+                matchLocalState.qElapsedMs=matchLocalState.qElapsedMs||{};
+                matchLocalState.qElapsedMs[qIdx]=elapsed;
+                const streak=correct?matchCorrectStreakBefore(m,uid,qIdx)+1:0;
+                mdb.ref(`mp_matches/${matchId}/streaks/${uid}`).set(streak).catch(()=>{});
+            }
+            if(!correct)continue;
+            const powerups=(m.powerupsUsed&&m.powerupsUsed[uid])||{};
+            const armed=(powerups.armed&&powerups.armed[qIdx])||{};
+            let points=scoreForAnswer(m,qIdx,elapsed);
+            if(armed.double)points*=2;
+            const streak=matchCorrectStreakBefore(m,uid,qIdx)+1;
+            const streakMultiplier=streak>=5?1.5:streak>=3?1.2:1;
+            points=Math.round(points*streakMultiplier);
+            if(armed.steal){
+                let targetUid=powerups.stealTarget||null;
+                if(!targetUid){
+                    if(m.teamMode){
+                        const myTeam=(m.players&&m.players[uid]||{}).team;
+                        targetUid=Object.keys(m.players||{}).filter(otherUid=>(m.players[otherUid]||{}).team!==myTeam)
+                            .sort((a,b)=>(Number(m.scores&&m.scores[b])||0)-(Number(m.scores&&m.scores[a])||0))[0]||null;
+                    }else targetUid=Object.keys(m.players||{}).find(otherUid=>otherUid!==uid)||null;
+                }
+                if(targetUid){
+                    points+=150;
+                    const shielded=!!(m.shields&&m.shields[targetUid]&&m.shields[targetUid][qIdx]);
+                    if(!shielded)await applyMatchScoreDeltaOnce(matchId,targetUid,'stolen:'+uid+':'+qIdx,-150);
                 }
             }
-        }else{
-            mdb.ref(`mp_matches/${matchId}/streaks/${MY_UID}`).set(0);
+            await applyMatchScoreDeltaOnce(matchId,uid,'answer:'+qIdx,points);
         }
-        if(pts>0){
-            mdb.ref(`mp_matches/${matchId}/scores/${MY_UID}`).transaction(cur=>(cur||0)+pts);
-        }
-    }
-    // ---- co-op bonus round: every 5th question, if my WHOLE team answered correctly, each
-    // member independently awards themselves the synergy bonus (decentralized-safe, same
-    // pattern this engine already uses for individual scoring). ----
-    if(m.teamMode&&keyEntry&&qIdx>0&&(qIdx+1)%5===0&&myAns&&myAns.selected===keyEntry.answer){
-        const myTeam=(m.players[MY_UID]||{}).team;
-        const teammates=Object.values(m.players||{}).filter(p=>p.team===myTeam);
-        const allAnswered=teammates.length>0&&teammates.every(p=>answeredMap[p.uid]);
-        const allCorrect=allAnswered&&teammates.every(p=>answeredMap[p.uid].selected===keyEntry.answer);
-        if(allCorrect){
-            teammates.forEach(player=>{
-                const awardRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/teamBonusAwards/${player.uid}/${qIdx}`);
-                awardRef.transaction(value=>value?undefined:{awardedAt:firebase.database.ServerValue.TIMESTAMP},undefined,false)
-                    .then(result=>{
-                        if(result.committed)return mdb.ref(`mp_matches/${matchId}/scores/${player.uid}`).transaction(cur=>(Number(cur)||0)+150);
-                    })
-                    .then(result=>{
-                        if(player.uid===MY_UID&&result&&result.committed){toast('🌟 Team Bonus! Everyone got it right — +150 pts!');playSfx('powerup');}
-                    })
-                    .catch(error=>console.warn('[Team] bonus award retry required for',player.uid,error));
-            });
+        if(m.teamMode&&qIdx>0&&(qIdx+1)%5===0){
+            for(const team of ['A','B']){
+                const teammates=Object.entries(m.players||{}).filter(([,player])=>player.team===team);
+                if(!teammates.length)continue;
+                const allAnswered=teammates.every(([uid])=>answeredMap[uid]);
+                const allCorrect=allAnswered&&teammates.every(([uid])=>answeredMap[uid].selected===keyEntry.answer);
+                if(!allCorrect)continue;
+                for(const [uid] of teammates){
+                    const awarded=await applyMatchScoreDeltaOnce(matchId,uid,'teamBonus:'+qIdx,150);
+                    if(awarded&&uid===MY_UID){toast('🌟 Team Bonus! Everyone got it right — +150 pts!');playSfx('powerup');}
+                }
+            }
         }
     }
-    if(alreadyRevealed || answeredCount>=m.playerCount){
+    if(alreadyRevealed||answeredCount>=m.playerCount){
         matchLocalState.advanceScheduled=matchLocalState.advanceScheduled||{};
         if(!matchLocalState.advanceScheduled[qIdx]){
             matchLocalState.advanceScheduled[qIdx]=true;
-            // Last question goes to results fast (just long enough to register the reveal) —
-            // mid-match questions keep a bit more breathing room before the next one loads.
-            let isLastQ = qIdx>=(m.questionTargetCount||m.settings.qcount||m.questions.length)-1;
-            setTimeout(()=>attemptAdvanceQuestion(matchId, qIdx, m.questions.length), isLastQ?900:1800);
+            const isLastQ=qIdx>=mpTargetQuestionCount(m)-1;
+            setTimeout(()=>attemptAdvanceQuestion(matchId,qIdx,m.questions.length),isLastQ?900:1800);
         }
     }
 }
