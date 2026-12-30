@@ -6231,6 +6231,19 @@ function startQuickMatchSearch(){
     return qmStartPromise;
 }
 
+function quickMatchSettingsEqual(a,b){
+    if(!a||!b)return false;
+    const topicFingerprint=value=>{
+        if(window.ESITopics)return ESITopics.fingerprint(value.subjects||[],value.topics||{});
+        return JSON.stringify({subjects:(value.subjects||[]).slice().sort(),topics:value.topics||{}});
+    };
+    return a.mode===b.mode&&a.difficulty===b.difficulty&&
+        Number(a.qcount||0)===Number(b.qcount||0)&&
+        Number(a.perQ||0)===Number(b.perQ||0)&&
+        Number(a.totalMinutes||0)===Number(b.totalMinutes||0)&&
+        !!a.raceMode===!!b.raceMode&&!!a.teamMode===!!b.teamMode&&
+        topicFingerprint(a)===topicFingerprint(b);
+}
 async function runQuickMatchSearch(){
     if(!ME)return;
     const mode=$('qmMode').value;
@@ -6330,11 +6343,11 @@ async function runQuickMatchSearch(){
     let timeoutHandle=setInterval(async()=>{
         if(!isCurrentSearch()){clearInterval(timeoutHandle);return;}
         const elapsed=Date.now()-searchStartedAt;
-        if(elapsed>15000 && !widenedAt){
+        if(elapsed>15000&&!widenedAt){
             widenedAt=Date.now();
-            $('qmSearchStatus').innerHTML='🔎 Still searching… widening to the closest available match… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
+            $('qmSearchStatus').innerHTML='🔎 Still searching for an opponent with the same mode and settings… <button class="btn-g btn-sm" style="margin-top:8px" onclick="cancelQuickMatchSearch()">Cancel</button>';
         }
-        if(elapsed>32000){
+        if(elapsed>=25000){
             clearInterval(timeoutHandle);cleanupQuickMatchListeners();
             if(!isCurrentSearch())return;
             const ownNow=(await myTicketRef.once('value')).val();
@@ -6379,27 +6392,22 @@ async function runQuickMatchSearch(){
         const all=snap.val()||{};
         const ownNow=all[MY_UID];
         if(!isCurrentSearch() || !ownNow || ownNow.searchId!==searchId || ownNow.status!=='searching')return;
-        const myFp=(window.ESITopics && settings.topics)?ESITopics.fingerprint(settings.subjects,settings.topics):'';
-        let exact=Object.keys(all).filter(uid=>{
+        const now=serverNow();
+        const candidates=Object.keys(all).filter(uid=>{
             const ticket=all[uid];
-            if(uid===MY_UID || !ticket || ticket.status!=='searching' || ticket.claimed || ticket.publicHidden ||
-               ticket.roomId || ticket.matchId || !ticket.settings || !Array.isArray(ticket.answeredQuestionIds))return false;
-            if(ticket.settings.difficulty!==settings.difficulty || ticket.settings.mode!==settings.mode)return false;
-            if(!window.ESITopics)return true;
-            return ESITopics.fingerprint(ticket.settings.subjects||settings.subjects,ticket.settings.topics||{})===myFp;
+            if(uid===MY_UID||!ticket||ticket.status!=='searching'||ticket.claimed||ticket.publicHidden||
+               ticket.roomId||ticket.matchId||!Array.isArray(ticket.answeredQuestionIds))return false;
+            const joinedAt=Number(ticket.joinedAt)||0;
+            if(!joinedAt||now-joinedAt>30000)return false;
+            return quickMatchSettingsEqual(ticket.settings,settings);
         });
-        let candidates=exact;
-        if(!candidates.length && widenedAt){
-            candidates=Object.keys(all).filter(uid=>{
-                const ticket=all[uid];
-                return uid!==MY_UID && !!ticket && ticket.status==='searching' && !ticket.claimed &&
-                    !ticket.publicHidden && !ticket.roomId && !ticket.matchId && !!ticket.settings &&
-                    Array.isArray(ticket.answeredQuestionIds) && ticket.settings.mode===settings.mode;
-            });
-        }
         if(!candidates.length)return;
         candidates.sort((a,b)=>Math.abs((all[a].elo||1000)-(ME.elo||1000))-Math.abs((all[b].elo||1000)-(ME.elo||1000)));
         const targetUid=candidates[0],candidate=all[targetUid],candidateSearchId=candidate.searchId||null;
+        const ownJoinedAt=Number(ownNow.joinedAt)||0,targetJoinedAt=Number(candidate.joinedAt)||0;
+        // Only the earlier ticket initiates the pair. This prevents simultaneous
+        // cross-claims from creating two separate matches for the same players.
+        if(ownJoinedAt>targetJoinedAt||(ownJoinedAt===targetJoinedAt&&MY_UID.localeCompare(targetUid)>0))return;
         const targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
         try{
             const result=await targetTicketRef.transaction(cur=>{
@@ -6431,9 +6439,9 @@ async function runQuickMatchSearch(){
                 players[opp.uid]={name:opp.name,ready:true,team:'A',uid:opp.uid};
                 players[MY_UID]={name:ME.username,ready:true,team:'B',uid:MY_UID};
                 await mdb.ref('mp_rooms/'+roomId).set({hostUid:opp.uid,hostName:opp.name,type:'quickmatch',
-                    visibility:'private',settings:opp.settings,teamMode:false,maxPlayers:2,powerups:true,
+                    visibility:'private',settings,teamMode:false,maxPlayers:2,powerups:true,
                     status:'starting',players,createdAt:firebase.database.ServerValue.TIMESTAMP});
-                matchId=await beginMatchForRoom(roomId,opp.settings,[
+                matchId=await beginMatchForRoom(roomId,settings,[
                     {uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}
                 ],undefined,undefined,false,undefined,Array.isArray(opp.answeredQuestionIds)?opp.answeredQuestionIds:[]);
                 if(qmSearchGeneration!==searchGeneration || qmStartSequence!==startSequence){
