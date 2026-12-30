@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private val shareDir by lazy { File(cacheDir, "shared").apply { mkdirs() } }
     private val fileChooserRequestCode = 41001
     @Volatile private var updateScanRunning = false
+    @Volatile private var updateScanQueued = false
 
     private fun mimeType(path: String): String {
         val ext = path.substringAfterLast('.', "").lowercase()
@@ -158,10 +159,25 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
 
+    // Every launch, page navigation and app resume requests a fresh manifest check.
+    // If a scan is already running, queue one immediate follow-up instead of dropping
+    // the request; there is deliberately no five-minute polling/throttle window.
+    private fun finishUpdateScan() {
+        val rerun = synchronized(this) {
+            updateScanRunning = false
+            val pending = updateScanQueued
+            updateScanQueued = false
+            pending
+        }
+        if (rerun) scanAndUpdateSiteFiles(downloadUpdates = true, forceCheck = true)
+    }
+
     private fun scanAndUpdateSiteFiles(downloadUpdates: Boolean = true, forceCheck: Boolean = false) {
         synchronized(this) {
-            if (updateScanRunning) return
-            val preferences = getSharedPreferences("esi_site_updates", MODE_PRIVATE)
+            if (updateScanRunning) {
+                updateScanQueued = true
+                return
+            }
             updateScanRunning = true
         }
         Thread {
@@ -225,7 +241,7 @@ class MainActivity : ComponentActivity() {
                             "window.dispatchEvent(new CustomEvent('esi:update-available',{detail:{count:${pendingUpdates.size},token:'$token'}}));",
                             null
                         )
-                        updateScanRunning = false
+                        finishUpdateScan()
                     }
                     return@Thread
                 }
@@ -251,7 +267,7 @@ class MainActivity : ComponentActivity() {
                         "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{checked:$checked,updated:$changed}}));",
                         null
                     )
-                    updateScanRunning = false
+                    finishUpdateScan()
                 }
             } catch (_: Exception) {
                 runOnUiThread {
@@ -260,7 +276,7 @@ class MainActivity : ComponentActivity() {
                         "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{error:true}}));",
                         null
                     )
-                    updateScanRunning = false
+                    finishUpdateScan()
                 }
             }
         }.start()
