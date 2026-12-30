@@ -1191,7 +1191,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
         <div class="card" id="historyWrap">
             <h2 class="section-h">📜 History &amp; Performance</h2>
             <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_mp_spak">
-                <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#00ff88">▶ SPARK MODE HISTORY<span id="cnt_mp_spak" class="muted" style="font-weight:400"></span></summary>
+                <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#00ff88">▶ SPAK MODE HISTORY<span id="cnt_mp_spak" class="muted" style="font-weight:400"></span></summary>
                 <div class="graph-wrap"><canvas id="g_mp_spak" height="90"></canvas></div>
                 <div id="s_mp_spak" class="muted" style="font-size:8.5px;margin-top:4px"></div>
                 <div id="h_mp_spak" style="font-size:9.5px;margin-top:6px"></div>
@@ -1595,7 +1595,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="qmDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Mode</label><select id="qmMode" onchange="setQMMode(this.value)"><option value="spak" selected>SPARK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
+                <div><label>Mode</label><select id="qmMode" onchange="setQMMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="qmCount" type="number" value="10" min="3" max="200"></div>
@@ -1615,7 +1615,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <label>Subject(s)</label>
             <div class="subj-dd" id="crSubjectMini"></div>
             <div class="mode-row" style="margin-top:10px">
-                <div class="mode-card on" id="crm_spak" onclick="setCRMode('spak')"><b>SPARK</b><span>Timed session • as many questions as possible</span></div>
+                <div class="mode-card on" id="crm_spak" onclick="setCRMode('spak')"><b>SPAK</b><span>Timed session • as many questions as possible</span></div>
                 <div class="mode-card" id="crm_speed" onclick="setCRMode('speed')"><b>SPEED</b><span>Per-question timer</span></div>
                 <div class="mode-card" id="crm_cbt" onclick="setCRMode('cbt')"><b>CBT MODE</b><span>Timed exam</span></div>
                 <div class="mode-card" id="crm_free" onclick="setCRMode('free')"><b>READ MODE</b><span>Untimed • unranked</span></div>
@@ -1671,7 +1671,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <div class="subj-dd" id="chSubjectMini"></div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="chDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Mode</label><select id="chMode" onchange="setCHMode(this.value)"><option value="spak" selected>SPARK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
+                <div><label>Mode</label><select id="chMode" onchange="setCHMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="chCount" type="number" value="10" min="3" max="200"></div>
@@ -1743,7 +1743,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <label>Subject(s)</label>
             <div class="subj-dd" id="ctSubjectMini"></div>
             <div class="mode-row" style="margin-top:8px">
-                <div class="mode-card on" id="ctm_spak" onclick="setCTMode('spak')"><b>SPARK</b><span>Timed session • as many questions as possible</span></div>
+                <div class="mode-card on" id="ctm_spak" onclick="setCTMode('spak')"><b>SPAK</b><span>Timed session • as many questions as possible</span></div>
                 <div class="mode-card" id="ctm_speed" onclick="setCTMode('speed')"><b>SPEED</b><span>Per-question timer</span></div>
                 <div class="mode-card" id="ctm_cbt" onclick="setCTMode('cbt')"><b>CBT MODE</b><span>Timed exam</span></div>
                 <div class="mode-card" id="ctm_free" onclick="setCTMode('free')"><b>READ MODE</b><span>Untimed • unranked</span></div>
