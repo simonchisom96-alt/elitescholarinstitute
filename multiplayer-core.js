@@ -6665,8 +6665,9 @@ function renderWaitingRoom(matchId, m){
 }
 // Team-mode equivalent of tryStartWaitingMatch — but the host holds starting authority here
 // instead of it auto-firing, since the host already manages team balance/kicks for this match.
-async function hostStartTeamWaitingMatch(matchId, m){
-    if(m.hostUid!==MY_UID){ toast('Only the host can start this match.'); return; }
+async function hostStartTeamWaitingMatch(matchId,m){
+    const mayStart=m.hostUid===MY_UID||!!(m.tournamentId&&m.players&&m.players[MY_UID]);
+    if(!mayStart){toast('Only the host or a registered tournament player can start this match.');return;}
     let uids=Object.keys(m.players||{});
     let ready=m.ready||{};
     if(!uids.every(u=>ready[u])){ toast('Everyone must tap Ready first.'); return; }
@@ -6717,21 +6718,24 @@ function renderTeamWaitingRoom(matchId, m){
         ${list.map(p=>`<div style="font-size:11px;margin-bottom:4px">${ready[p.uid]?'✅':'⏳'} ${p.avatarEmoji||'🎓'} ${esc(p.name)}</div>`).join('')}
     </div>`;
     $('mTeamWaitRosters').innerHTML = `<div style="display:flex;gap:14px;justify-content:center;text-align:left">${rosterHtml(tn.A,teamA)}<div style="font-weight:900;color:var(--muted);align-self:center">⚔️</div>${rosterHtml(tn.B,teamB)}</div>`;
-    let isHost = m.hostUid===MY_UID;
-    let iAmReady = !!ready[MY_UID];
+    const isHost=m.hostUid===MY_UID;
+    const tournamentMatch=!!m.tournamentId;
+    const iAmReady=!!ready[MY_UID];
+    const canStart=isHost||(tournamentMatch&&!isSpectating&&!!m.players[MY_UID]);
     if(m.state==='generating'){
         $('mTeamWaitReadyBtn').style.display='none';
         $('mTeamWaitStartBtn').style.display='none';
         $('mTeamWaitStatus').textContent='🔎 Generating questions, please be patient…';
     }else{
-        $('mTeamWaitReadyBtn').style.display = iAmReady ? 'none' : 'block';
-        $('mTeamWaitStartBtn').style.display = isHost ? 'block' : 'none';
-        if(isHost){
-            $('mTeamWaitStartBtn').disabled = !allReady;
-            $('mTeamWaitStartBtn').classList.toggle('lobby-btn-blocked', !allReady);
-            $('mTeamWaitStartBtn').textContent = allReady ? '▶ Start Match (Host)' : '▶ Waiting for everyone to be ready…';
+        $('mTeamWaitReadyBtn').style.display=!isSpectating&&!iAmReady?'block':'none';
+        $('mTeamWaitStartBtn').style.display=canStart&&!tournamentMatch?'block':'none';
+        if(canStart&&!tournamentMatch){
+            $('mTeamWaitStartBtn').disabled=!allReady;
+            $('mTeamWaitStartBtn').classList.toggle('lobby-btn-blocked',!allReady);
+            $('mTeamWaitStartBtn').textContent=allReady?'▶ Start Match (Host)':'▶ Waiting for everyone to be ready…';
         }
-        $('mTeamWaitStatus').textContent = (!isHost && allReady) ? '⏳ Everyone\u2019s ready — waiting for the host to start…' : '';
+        $('mTeamWaitStatus').textContent=tournamentMatch&&allReady?'⚖️ Everyone is ready — starting the shared tournament match…':(!canStart&&allReady?'⏳ Everyone’s ready — waiting for the host to start…':'');
+        if(tournamentMatch&&allReady&&!isSpectating)hostStartTeamWaitingMatch(matchId,m);
     }
 }
 
@@ -7004,13 +7008,17 @@ function isTeamCaptain(m, uid, team){
     let mem=Object.values(m.players||{}).filter(p=>p.team===team).map(p=>p.uid).sort();
     return mem.length>0 && mem[0]===uid;
 }
-function captainExtendTime(){
-    if(matchLocalState.captainExtendUsed){toast('Captain bonus already used this match.');return;}
-    matchLocalState.captainExtendUsed=true;
-    matchLocalState.captainExtraForQIdx=matchLocalState.lastQIdx;
-    let btn=$('captainExtendBtn'); if(btn) btn.style.display='none';
-    playSfx('powerup');
-    toast('⭐ +3 seconds added to your own timer for this question!');
+async function captainExtendTime(){
+    const match=lastMatchSnapshot,qIdx=matchLocalState.lastQIdx;
+    if(!currentMatchId||!match||!match.teamMode||!match.players||!match.players[MY_UID])return;
+    const team=match.players[MY_UID].team;
+    if(match.settings.mode!=='speed'||!isTeamCaptain(match,MY_UID,team)){toast('Only the team captain can request the shared SPEED extension.');return;}
+    const ref=mdb.ref('mp_matches/'+currentMatchId+'/questionGeneration/teamTimeBonus/'+qIdx);
+    try{
+        const result=await ref.transaction(value=>value?undefined:{usedBy:MY_UID,createdAt:firebase.database.ServerValue.TIMESTAMP},undefined,false);
+        if(result.committed){playSfx('powerup');toast('⭐ +3 seconds added to the shared match timer for everyone.');}
+        else toast('The shared captain extension has already been used for this question.');
+    }catch(error){console.warn('[Team] shared timer extension failed:',error);toast('Could not apply the shared timer extension.');}
 }
 function showBattleStartBanner(m){
     let banner=$('battleBanner'); if(!banner)return;
@@ -7116,7 +7124,8 @@ function renderMatchScreen(matchId, m){
         let myTeam=(m.players[MY_UID]||{}).team;
         let amCaptain = myTeam && isTeamCaptain(m, MY_UID, myTeam);
         let capBtn=$('captainExtendBtn');
-        if(capBtn) capBtn.style.display = (amCaptain && !matchLocalState.captainExtendUsed && !isSpectating) ? 'block' : 'none';
+        const sharedTimeBonus=m.questionGeneration&&m.questionGeneration.teamTimeBonus&&m.questionGeneration.teamTimeBonus[qIdx];
+        if(capBtn)capBtn.style.display=(amCaptain&&m.settings&&m.settings.mode==='speed'&&!sharedTimeBonus&&!isSpectating)?'block':'none';
     }else{
         let me=m.players[MY_UID]||{name:ME.username};
         let oppUid=myOpponentUid(m);
@@ -7465,23 +7474,19 @@ async function processMatchTick(matchId, m, qIdx){
     // ---- co-op bonus round: every 5th question, if my WHOLE team answered correctly, each
     // member independently awards themselves the synergy bonus (decentralized-safe, same
     // pattern this engine already uses for individual scoring). ----
-    if(m.teamMode && keyEntry){
-        let isBonusQ = qIdx>0 && (qIdx+1)%5===0;
-        matchLocalState.bonusApplied=matchLocalState.bonusApplied||{};
-        if(isBonusQ && !matchLocalState.bonusApplied[qIdx]){
-            let myTeam=(m.players[MY_UID]||{}).team;
-            if(myTeam){
-                let teammates=Object.values(m.players||{}).filter(p=>p.team===myTeam);
-                let allAnswered=teammates.every(p=>answeredMap[p.uid]);
-                if(allAnswered){
-                    matchLocalState.bonusApplied[qIdx]=true;
-                    let allCorrect=teammates.every(p=>answeredMap[p.uid].selected===keyEntry.answer);
-                    if(allCorrect && myAns && myAns.selected===keyEntry.answer){
-                        mdb.ref(`mp_matches/${matchId}/scores/${MY_UID}`).transaction(cur=>(cur||0)+150);
-                        setTimeout(()=>{ toast('🌟 Team Bonus! Everyone got it right — +150 pts!'); playSfx('powerup'); }, 400);
-                    }
-                }
-            }
+    if(m.teamMode&&keyEntry&&qIdx>0&&(qIdx+1)%5===0&&myAns&&myAns.selected===keyEntry.answer){
+        const myTeam=(m.players[MY_UID]||{}).team;
+        const teammates=Object.values(m.players||{}).filter(p=>p.team===myTeam);
+        const allAnswered=teammates.length>0&&teammates.every(p=>answeredMap[p.uid]);
+        const allCorrect=allAnswered&&teammates.every(p=>answeredMap[p.uid].selected===keyEntry.answer);
+        if(allCorrect){
+            const awardRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/teamBonusAwards/${MY_UID}/${qIdx}`);
+            awardRef.transaction(value=>value?undefined:{awardedAt:firebase.database.ServerValue.TIMESTAMP},undefined,false)
+                .then(result=>{
+                    if(result.committed)return mdb.ref(`mp_matches/${matchId}/scores/${MY_UID}`).transaction(cur=>(Number(cur)||0)+150);
+                })
+                .then(result=>{if(result&&result.committed){toast('🌟 Team Bonus! Everyone got it right — +150 pts!');playSfx('powerup');}})
+                .catch(error=>console.warn('[Team] bonus award retry required:',error));
         }
     }
     if(alreadyRevealed || answeredCount>=m.playerCount){
