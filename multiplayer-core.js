@@ -4963,7 +4963,8 @@ function openCreateRoomModal(context){
 }
 function setCRMode(mode){
     crMode=mode;
-    ['spak','speed','cbt','free'].forEach(m=>{const el=$('crm_'+m);if(el)el.classList.toggle('on',m===mode);});
+    ['spak','speed','cbt','free'].forEach(m=>{const el=$('crm_'+m);if(el){el.classList.toggle('on',m===mode);el.setAttribute('aria-pressed',m===mode?'true':'false');}});
+    updateMPModeSelectionLabel('crModeSelected',mode);
     configureMPModeInputs(mode,'crCount','crTime','crTimeLbl','crTimeBox');
     $('crRaceBox').style.display = mode==='spak' ? 'flex' : 'none';
 }
@@ -6233,8 +6234,9 @@ function configureMPModeInputs(mode,countId,timeId,labelId,timeBoxId){
     if(!Number.isFinite(current)||current<config.min||current>config.max)time.value=String(config.value);
     if(timeBox)timeBox.style.display=mode==='free'?'none':'block';
 }
-function setQMMode(mode){configureMPModeInputs(mode,'qmCount','qmTime','qmTimeLbl');}
-function setCHMode(mode){configureMPModeInputs(mode,'chCount','chTime','chTimeLbl');}
+function updateMPModeSelectionLabel(id,mode){const label=$(id);if(!label)return;const names={spak:'SPAK',speed:'SPEED',cbt:'CBT MODE',free:'READ MODE'};label.textContent='✓ Selected: '+(names[mode]||String(mode||'').toUpperCase());}
+function setQMMode(mode){configureMPModeInputs(mode,'qmCount','qmTime','qmTimeLbl');updateMPModeSelectionLabel('qmModeSelected',mode);}
+function setCHMode(mode){configureMPModeInputs(mode,'chCount','chTime','chTimeLbl');updateMPModeSelectionLabel('chModeSelected',mode);}
 
 function startQuickMatchSearch(){
     if(!ME || qmSearching || qmStartPromise)return qmStartPromise;
@@ -9311,7 +9313,8 @@ function openCreateTournamentModal(){ buildSubjectMini('ctSubjectMini','ct'); se
 let ctMode='spak';
 function setCTMode(mode){
     ctMode=mode;
-    ['spak','speed','cbt','free'].forEach(m=>{let el=$('ctm_'+m); if(el) el.classList.toggle('on', m===mode);});
+    ['spak','speed','cbt','free'].forEach(m=>{let el=$('ctm_'+m); if(el){el.classList.toggle('on', m===mode);el.setAttribute('aria-pressed',m===mode?'true':'false');}});
+    updateMPModeSelectionLabel('ctModeSelected',mode);
     configureMPModeInputs(mode,'ctCount','ctTime','ctTimeLbl','ctTimeBox');
     $('ctRaceBox').style.display = mode==='spak' ? 'flex' : 'none';
 }
