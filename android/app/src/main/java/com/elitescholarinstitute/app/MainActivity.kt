@@ -261,8 +261,9 @@ class MainActivity : ComponentActivity() {
                 getSharedPreferences("esi_site_updates", MODE_PRIVATE).edit()
                     .putLong("lastSuccessfulCheck", System.currentTimeMillis()).apply()
                 runOnUiThread {
-                    val message = if (changed == 0) "ESI is already up to date ($checked files checked)." else "ESI updated $changed file(s)."
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    if (changed > 0) {
+                        Toast.makeText(this, "ESI updated $changed website file(s).", Toast.LENGTH_LONG).show()
+                    }
                     webView.evaluateJavascript(
                         "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{checked:$checked,updated:$changed}}));",
                         null
