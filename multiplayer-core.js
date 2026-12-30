@@ -7385,12 +7385,8 @@ function startOrUpdateTimer(matchId,m,qIdx){
             remainMs=cap-(now-(m.matchStartedAt||now));
         }else{$('mTimer').textContent='∞ No Timer';return;}
         const frozenByOpp=!!(m.freezes&&m.freezes[qIdx]&&m.freezes[qIdx][MY_UID]);
-        if(frozenByOpp&&!matchLocalState.freezeApplied)matchLocalState.freezeApplied={};
-        if(frozenByOpp&&!matchLocalState.freezeApplied[qIdx]){
-            matchLocalState.freezeApplied[qIdx]=true;
-            matchLocalState.freezeExtraMs=(matchLocalState.freezeExtraMs||0)+5000;
-        }
-        if(perQuestion)remainMs-=(matchLocalState.freezeExtraMs||0);
+        if(perQuestion&&frozenByOpp)remainMs-=5000;
+        if(sessionTimer&&m.questionGeneration&&m.questionGeneration.sessionFreezePenalty&&m.questionGeneration.sessionFreezePenalty[MY_UID])remainMs-=5000;
         if(perQuestion&&m.teamMode&&m.questionGeneration&&m.questionGeneration.teamTimeBonus&&m.questionGeneration.teamTimeBonus[qIdx])remainMs+=3000;
         const secs=Math.max(0,Math.ceil(remainMs/1000));
         $('mTimer').textContent=sessionTimer?String(Math.floor(secs/60))+':'+String(secs%60).padStart(2,'0'):secs+'s';
@@ -7658,6 +7654,9 @@ async function applyPowerup(type){
     const usedByMe=(match.powerupsUsed&&match.powerupsUsed[MY_UID])||{};
     if(usedByMe[type]){toast('Already used this power-up.');return;}
     let freezeTargets=[],stealTarget=null;
+    if(type==='freeze'&&match.settings&&match.settings.mode==='free'){
+        toast('Freeze is unavailable in untimed READ MODE.');return;
+    }
     if(type==='freeze'){
         if(match.teamMode){
             const myTeam=(match.players&&match.players[MY_UID]||{}).team;
@@ -7710,8 +7709,13 @@ async function applyPowerup(type){
         await mdb.ref(`mp_matches/${currentMatchId}/shields/${MY_UID}/${qIdx}`).set(true);
         toast('Shield up — immune to sabotage this round.');
     }else if(type==='freeze'){
-        await Promise.all(freezeTargets.map(uid=>mdb.ref(`mp_matches/${currentMatchId}/freezes/${qIdx}/${uid}`).set(true)));
-        toast(match.teamMode?'❄️ Opposing team frozen for this question!':'❄️ Opponent frozen for a few seconds!');
+        const sessionMode=['spak','cbt'].includes(match.settings&&match.settings.mode);
+        await Promise.all(freezeTargets.map(uid=>{
+            const writes=[mdb.ref(`mp_matches/${currentMatchId}/freezes/${qIdx}/${uid}`).set(true)];
+            if(sessionMode)writes.push(mdb.ref(`mp_matches/${currentMatchId}/questionGeneration/sessionFreezePenalty/${uid}`).set(true));
+            return Promise.all(writes);
+        }));
+        toast(match.teamMode?'❄️ Opposing team frozen for this round!':'❄️ Opponent frozen for a few seconds!');
     }else if(type==='steal'){
         toast('💰 Steal armed — one correct answer this question takes 150 points from the target!');
     }
