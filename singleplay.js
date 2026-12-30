@@ -3418,7 +3418,7 @@ async function gen(autoRetryAttempt=0){
     if(!sel.size){toast('Pick a subject first.');return;}
     // SPAK is time-based, not question-count-based. Prepare a hidden question
     // pool so the student only chooses a timer and never sees a fixed target.
-    const SPAK_INITIAL_QUESTIONS=30;
+    const SPAK_INITIAL_QUESTIONS=10;
     let totalRequested=mode==='spak'?SPAK_INITIAL_QUESTIONS:(parseInt($('qcount').value)||0);
     if(mode!=='spak'&&totalRequested<=0){toast('Enter how many questions you want.');return;}
     
@@ -3477,6 +3477,16 @@ async function gen(autoRetryAttempt=0){
 
     $('go').disabled=true;
     $('go').textContent='Generating Questions, please wait...';
+    let spakStatusCycle=null;
+    if(mode==='spak'){
+        let showLoading=false;
+        $('stat').textContent='Generating...';
+        spakStatusCycle=setInterval(()=>{
+            if(IS_ENDING)return;
+            showLoading=!showLoading;
+            $('stat').textContent=showLoading?'Loading, please wait...':'Generating...';
+        },1100);
+    }
 
     // Subject quotas were allocated before cache lookup so cache and fresh paths share one style contract.
 
@@ -3678,6 +3688,7 @@ async function gen(autoRetryAttempt=0){
     if(retryButton)retryButton.textContent='Try Again';
     toast('No questions were published. You can try again.');
 } finally {
+    if(spakStatusCycle)clearInterval(spakStatusCycle);
     $('go').disabled=false;
     if(!$('go').textContent.includes('Try Again')) $('go').textContent='⚡ CLICK TO START QUIZ.';
     const retryButton=document.getElementById('esiWizardNext');
@@ -3699,6 +3710,9 @@ function start(){
   $('setup').style.display='none';$('quiz').style.display='block';$('res').style.display='none';
   if(mode==='spak')left=sessionSpakVal;if(mode==='speed')left=sessionPerVal;if(mode==='cbt')left=sessionTotVal*60;
   buildPal();draw();if(mode!=='read')startTimer();window.scrollTo({top:0,behavior:'smooth'});saveActiveSession();
+  // Begin the next verified SPAK batch in the background immediately, so the
+  // student can start answering while fresh questions are being prepared.
+  if(mode==='spak')setTimeout(()=>{if(!IS_ENDING)replenishSpakQueue();},0);
 }
 function buildPal(){
     let p=$('pal');if(!p)return;p.innerHTML='';

@@ -140,7 +140,7 @@ test('Single Player saves generated questions only after the final publication a
 
 test('SPAK starts with 30 fresh unique questions and uses rolling verified batches', () => {
   const sp = read('singleplay.js');
-  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=30;/);
+  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=10;/);
   assert.match(sp, /const SPAK_BATCH_SIZES=\[20,15,10,10\]/);
   assert.match(sp, /if\(mode==='spak'\)\{[\s\S]*?fetchViaPuter\(subject,subMode,diff,quota,localTakenHashes,stylePlan\)/);
   assert.match(sp, /ans\.filter\(value=>value!==null\)\.length>=13/);
@@ -313,7 +313,7 @@ test('Shared 3D stylesheet is loaded across pages and provides dimensional surfa
 
 test('SPAK starts with 30 fresh generated questions and hides batch counts from the setup status', () => {
   const sp = read('singleplay.js');
-  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=30/);
+  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=10/);
   assert.match(sp, /if\(mode==='spak'\)\{[\s\S]*?fetchViaPuter\(subject,subMode,diff,quota,localTakenHashes,stylePlan\)/);
   assert.match(sp, /textContent='Generating\.\.\.'/);
   assert.match(sp, /const sessionExpectedStylePlan=subs\.flatMap/);
@@ -353,4 +353,13 @@ test('SPAK hides per-batch subject and question counts while generating', () => 
   const sp = read('singleplay.js');
   assert.match(sp, /mode==='spak'\?'Generating\.\.\.'/);
   assert.match(sp, /mode==='spak'\?'Generating\.\.\.':`\[Processing batch/);
+});
+
+test('SPAK starts with a smaller verified pool, shows alternating progress, and replenishes in the background', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=10/);
+  assert.match(sp, /showLoading\?\'Loading, please wait\.\.\.'\:\'Generating\.\.\.'/);
+  assert.match(sp, /if\(spakStatusCycle\)clearInterval\(spakStatusCycle\)/);
+  assert.match(sp, /if\(mode===\'spak\'\)setTimeout\(\(\)=>\{if\(!IS_ENDING\)replenishSpakQueue\(\);\},0\)/);
+  assert.match(sp, /const SPAK_BATCH_SIZES=\[20,15,10,10\]/);
 });

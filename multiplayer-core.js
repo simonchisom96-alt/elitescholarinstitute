@@ -9988,6 +9988,33 @@ async function tournamentLifecycleArbiter(t){
     return ids[0]||t.hostUid||null;
 }
 let tournamentAdvanceLock={};
+function calculateRoundRobinStandings(matches){
+    const table=new Map();
+    const ensure=(uid,name)=>{
+        if(!uid)return null;
+        if(!table.has(uid))table.set(uid,{uid,name:name||'Unknown',points:0,wins:0,losses:0,draws:0,played:0,scored:0,conceded:0,diff:0});
+        else if(name)table.get(uid).name=name;
+        return table.get(uid);
+    };
+    (matches||[]).forEach(match=>{
+        if(!match)return;
+        const a=ensure(match.p1uid,match.p1name),b=ensure(match.p2uid,match.p2name);
+        if(!a||!b)return;
+        const as=Math.max(0,Number(match.p1score)||0),bs=Math.max(0,Number(match.p2score)||0);
+        a.scored+=as;a.conceded+=bs;b.scored+=bs;b.conceded+=as;
+        if(!['done','draw','disqualified'].includes(match.status))return;
+        a.played++;b.played++;
+        if(match.status==='draw'){a.points++;b.points++;a.draws++;b.draws++;}
+        else if(match.status==='done'&&match.winnerUid===match.p1uid){a.points+=3;a.wins++;b.losses++;}
+        else if(match.status==='done'&&match.winnerUid===match.p2uid){b.points+=3;b.wins++;a.losses++;}
+    });
+    const rows=[...table.values()];
+    rows.forEach(row=>{row.diff=row.scored-row.conceded;});
+    return rows.sort((a,b)=>b.points-a.points||b.diff-a.diff||b.scored-a.scored||b.wins-a.wins||a.name.localeCompare(b.name)||a.uid.localeCompare(b.uid));
+}
+function sameRoundRobinStanding(a,b){
+    return !!a&&!!b&&a.points===b.points&&a.diff===b.diff&&a.scored===b.scored&&a.wins===b.wins;
+}
 async function advanceTournamentIfNeeded(tid, t){
     if(t.status!=='active' || tournamentAdvanceLock[tid])return;
     tournamentAdvanceLock[tid]=true;
@@ -10074,8 +10101,12 @@ async function advanceTournamentIfNeeded(tid, t){
                     if(ms.exists() && ms.val()==='ended'){
                         let ws=await mdb.ref('mp_matches/'+m.matchId+'/winner').get();
                         let winnerUid=ws.exists()?ws.val():'draw';
-                        await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update({status: winnerUid==='draw'?'draw':'done', winnerUid: winnerUid==='draw'?null:winnerUid});
-                        arr[i]={...m, status: winnerUid==='draw'?'draw':'done', winnerUid: winnerUid==='draw'?null:winnerUid};
+                        const scoreSnap=await mdb.ref('mp_matches/'+m.matchId+'/scores').get();
+                        const scoreData=scoreSnap.val()||{};
+                        const p1score=Math.max(0,Number(scoreData[m.p1uid])||0),p2score=Math.max(0,Number(scoreData[m.p2uid])||0);
+                        const completed={status:winnerUid==='draw'?'draw':'done',winnerUid:winnerUid==='draw'?null:winnerUid,p1score,p2score};
+                        await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update(completed);
+                        arr[i]={...m,...completed};
                         changed=true;
                     }else if(rrDeadlinePassed){
                         await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update({status:'disqualified', winnerUid:null});
@@ -10089,15 +10120,12 @@ async function advanceTournamentIfNeeded(tid, t){
             }
             let allDone=arr.every(m=>m.status==='done'||m.status==='draw'||m.status==='disqualified');
             if(allDone){
-                let pts={};
-                arr.forEach(m=>{
-                    pts[m.p1uid]=pts[m.p1uid]||0; pts[m.p2uid]=pts[m.p2uid]||0;
-                    if(m.status==='draw'){pts[m.p1uid]+=1;pts[m.p2uid]+=1;}
-                    else if(m.winnerUid===m.p1uid) pts[m.p1uid]+=3; else if(m.winnerUid===m.p2uid) pts[m.p2uid]+=3;
-                });
-                let champUid=Object.keys(pts).sort((a,b)=>pts[b]-pts[a])[0];
-                let champName=(arr.find(m=>m.p1uid===champUid)||{}).p1name || (arr.find(m=>m.p2uid===champUid)||{}).p2name || '—';
-                await mdb.ref('mp_tournaments/'+tid).update({status:'ended', visibility:'private', code:null, championUid:champUid, championName:champName, endedAt:firebase.database.ServerValue.TIMESTAMP});
+                const standings=calculateRoundRobinStandings(arr);
+                const top=standings[0]||null;
+                const tiedLeaders=top?standings.filter(row=>sameRoundRobinStanding(row,top)):[];
+                const champUid=tiedLeaders.length===1?top.uid:null;
+                const champName=tiedLeaders.length===1?top.name:'Joint champions: '+tiedLeaders.map(row=>row.name).join(', ');
+                await mdb.ref('mp_tournaments/'+tid).update({status:'ended', visibility:'private', code:null, championUid:champUid, championName:champName, tiedChampionUids:tiedLeaders.length>1?tiedLeaders.map(row=>row.uid):null, endedAt:firebase.database.ServerValue.TIMESTAMP});
                 if(champUid===MY_UID){
                     let ach=Object.assign({}, ME.achievements||{}, {tournament_champ:true});
                     await mdb.ref('mp_users/'+MY_UID+'/achievements').set(ach);
@@ -10138,22 +10166,10 @@ function renderBracket(t){
     }
 }
 function renderRRTable(t){
-    let pts={},w={},l={},d={};
-    t.rrMatches.forEach(m=>{
-        [m.p1uid,m.p2uid].forEach(u=>{pts[u]=pts[u]||0;w[u]=w[u]||0;l[u]=l[u]||0;d[u]=d[u]||0;});
-        if(m.status==='draw'){pts[m.p1uid]+=1;pts[m.p2uid]+=1;d[m.p1uid]++;d[m.p2uid]++;}
-        else if(m.status==='done'){
-            if(m.winnerUid===m.p1uid){pts[m.p1uid]+=3;w[m.p1uid]++;l[m.p2uid]++;}
-            else if(m.winnerUid===m.p2uid){pts[m.p2uid]+=3;w[m.p2uid]++;l[m.p1uid]++;}
-        }
-        // disqualified: both already zero-initialized above, no points awarded either way
-    });
-    let names={};t.rrMatches.forEach(m=>{names[m.p1uid]=m.p1name;names[m.p2uid]=m.p2name;});
-    let uids=Object.keys(pts).sort((a,b)=>pts[b]-pts[a]);
-    $('tRRTable').innerHTML=`<thead><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>D</th><th>Pts</th></tr></thead>
-        <tbody>${uids.map((u,i)=>`<tr class="${u===MY_UID?'me':''}"><td>${i+1}</td><td>${esc(names[u])}${u===MY_UID?' (you)':''}</td><td>${w[u]}</td><td>${l[u]}</td><td>${d[u]}</td><td><b>${pts[u]}</b></td></tr>`).join('')}</tbody>`;
+    const standings=calculateRoundRobinStandings(t.rrMatches||[]);
+    $('tRRTable').innerHTML=`<thead><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>D</th><th>Pts</th><th>+/-</th></tr></thead>
+        <tbody>${standings.map((row,index)=>`<tr class="${row.uid===MY_UID?'me':''}"><td>${index+1}</td><td>${esc(row.name)}${row.uid===MY_UID?' (you)':''}</td><td>${row.wins}</td><td>${row.losses}</td><td>${row.draws}</td><td><b>${row.points}</b></td><td>${row.diff>0?'+':''}${row.diff}</td></tr>`).join('')}</tbody>`;
 }
-
 // ============================================================================================
 // ===== BOOT SEQUENCE ========================================================================
 // ============================================================================================

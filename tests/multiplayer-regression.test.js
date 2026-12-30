@@ -131,3 +131,14 @@ test('Single Player reference-style receipt shows subject, difficulty and mode w
   assert.match(sp, /SOLO_SHARE_DIFF\[d\.diff\].*SOLO_SHARE_MODE\[d\.mode\]/);
   assert.doesNotMatch(sp, /SOLO_SHARE_MODE\[d\.mode\]\|\|d\.mode\|\|'Practice'\)\+' MODE'/);
 });
+
+
+test('round-robin tournament standings use match points and score difference, and preserve exact ties', () => {
+  const core = read('multiplayer-core.js');
+  assert.match(core, /function calculateRoundRobinStandings\(matches\)/);
+  assert.match(core, /a\.points\+\+;b\.points\+\+/);
+  assert.match(core, /a\.diff=b\.scored-b\.conceded/);
+  assert.match(core, /sameRoundRobinStanding\(row,top\)/);
+  assert.match(core, /tiedChampionUids:tiedLeaders\.length>1/);
+  assert.match(core, /p1score,p2score/);
+});
