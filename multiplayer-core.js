@@ -10276,27 +10276,47 @@ async function advanceTournamentIfNeeded(tid, t){
                         toast('🏆 You are the Tournament Champion!');
                     }
                 }else{
-                    let freshSnap=await mdb.ref('mp_tournaments/'+tid+'/bracket').get();
-                    let freshBracket=freshSnap.val()||t.bracket;
+                    const tournamentRef=mdb.ref('mp_tournaments/'+tid);
+                    const freshSnap=await tournamentRef.get();
+                    const freshTournament=freshSnap.val()||t;
+                    const freshBracket=freshTournament.bracket||t.bracket;
                     if(freshBracket.length===t.bracket.length){
-                        let nextRound=[];
-                        for(let i=0;i<winners.length;i+=2){
-                            let p1=winners[i], p2=winners[i+1];
-                            if(p1 && p2 && p1.uid && p2.uid){
-                                let {matchId,roomId}=await createTournamentMatch(tid, {tRound:lastIdx+1,tIdx:nextRound.length}, p1, p2, t.settings, gapSeconds);
-                                nextRound.push({p1uid:p1.uid,p1name:p1.name,p2uid:p2.uid,p2name:p2.name,matchId,roomId,status:'active',winnerUid:null});
-                            }else{
-                                let bye=p1&&p1.uid?p1:p2;
-                                nextRound.push({p1uid:bye?bye.uid:null,p1name:bye?bye.name:'BYE',p2uid:null,p2name:'BYE',matchId:null,roomId:null,status:'bye',winnerUid:bye?bye.uid:null});
+                        let nextRound=Array.isArray(freshTournament.pendingBracketRound)&&Number(freshTournament.pendingBracketRoundIndex)===lastIdx+1
+                            ?freshTournament.pendingBracketRound:null;
+                        if(!nextRound){
+                            nextRound=[];
+                            for(let i=0;i<winners.length;i+=2){
+                                const p1=winners[i],p2=winners[i+1];
+                                if(p1&&p2&&p1.uid&&p2.uid){
+                                    nextRound.push({
+                                        p1uid:p1.uid,p1name:p1.name,p2uid:p2.uid,p2name:p2.name,
+                                        matchId:mdb.ref('mp_matches').push().key,
+                                        roomId:mdb.ref('mp_rooms').push().key,
+                                        status:'planned',winnerUid:null
+                                    });
+                                }else{
+                                    const bye=p1&&p1.uid?p1:p2;
+                                    nextRound.push({p1uid:bye?bye.uid:null,p1name:bye?bye.name:'BYE',p2uid:null,p2name:'BYE',matchId:null,roomId:null,status:'bye',winnerUid:bye?bye.uid:null});
+                                }
                             }
+                            await tournamentRef.update({pendingBracketRound:nextRound,pendingBracketRoundIndex:lastIdx+1});
                         }
-                        let newDeadline=serverNow()+gapSeconds*1000;
-                        let gl=gapLabel(gapSeconds);
-                        let pairText=nextRound.filter(m=>m.status==='active').map(m=>`${m.p1name} vs ${m.p2name}`).join(', ');
-                        let infoText=pairText ? `📢 Next round is up now: ${pairText} — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.` : `📢 Next round: byes only, advancing automatically.`;
-                        await mdb.ref('mp_tournaments/'+tid+'/bracket').set([...freshBracket, nextRound]);
-                        await mdb.ref('mp_tournaments/'+tid).update({roundDeadline:newDeadline, nextMatchInfo:{text:infoText, deadline:newDeadline, ts:Date.now()}});
-                        pushTournamentActivity(tid, infoText);
+                        for(let i=0;i<nextRound.length;i++){
+                            const fixture=nextRound[i];
+                            if(fixture.status==='bye')continue;
+                            const p1={uid:fixture.p1uid,name:fixture.p1name},p2={uid:fixture.p2uid,name:fixture.p2name};
+                            const ids=await createTournamentMatch(tid,{tRound:lastIdx+1,tIdx:i},p1,p2,t.settings,gapSeconds,fixture);
+                            nextRound[i]={...fixture,...ids,status:'active',winnerUid:null};
+                        }
+                        const newDeadline=serverNow()+gapSeconds*1000;
+                        const gl=gapLabel(gapSeconds);
+                        const pairText=nextRound.filter(match=>match.status==='active').map(match=>`${match.p1name} vs ${match.p2name}`).join(', ');
+                        const infoText=pairText?`📢 Next round is up now: ${pairText} — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.`:'📢 Next round: byes only, advancing automatically.';
+                        await tournamentRef.update({
+                            bracket:[...freshBracket,nextRound],pendingBracketRound:null,pendingBracketRoundIndex:null,
+                            roundDeadline:newDeadline,nextMatchInfo:{text:infoText,deadline:newDeadline,ts:serverNow()}
+                        });
+                        pushTournamentActivity(tid,infoText);
                     }
                 }
             }
