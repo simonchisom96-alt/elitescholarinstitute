@@ -7670,8 +7670,19 @@ async function applyPowerup(type){
         }else stealTarget=myOpponentUid(match);
         if(!stealTarget){toast('There is no opposing player to target.');return;}
     }
-    const usedRef=mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/${type}`);
-    const claim=await usedRef.transaction(value=>value?undefined:true,undefined,false);
+    const powerRef=mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}`);
+    const claim=await powerRef.transaction(current=>{
+        const next=Object.assign({},current||{});
+        if(next[type])return;
+        next[type]=true;
+        if(type==='double'||type==='steal'){
+            const armed=Object.assign({},next.armed||{});
+            const question=Object.assign({},armed[qIdx]||{});
+            question[type]=true;armed[qIdx]=question;next.armed=armed;
+        }
+        if(type==='steal')next.stealTarget=stealTarget;
+        return next;
+    },undefined,false);
     if(!claim.committed){toast('Already used this power-up.');return;}
     playSfx('powerup');
     if(type==='fiftyfifty'){
@@ -7684,7 +7695,6 @@ async function applyPowerup(type){
         toast('50/50 used — two wrong options dimmed.');
         renderMatchScreen(currentMatchId,match);
     }else if(type==='double'){
-        await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/armed/${qIdx}/double`).set(true);
         toast('Double Points armed for this question only!');
     }else if(type==='shield'){
         await mdb.ref(`mp_matches/${currentMatchId}/shields/${MY_UID}/${qIdx}`).set(true);
@@ -7693,8 +7703,6 @@ async function applyPowerup(type){
         await Promise.all(freezeTargets.map(uid=>mdb.ref(`mp_matches/${currentMatchId}/freezes/${qIdx}/${uid}`).set(true)));
         toast(match.teamMode?'❄️ Opposing team frozen for this question!':'❄️ Opponent frozen for a few seconds!');
     }else if(type==='steal'){
-        await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/stealTarget`).set(stealTarget);
-        await mdb.ref(`mp_matches/${currentMatchId}/powerupsUsed/${MY_UID}/armed/${qIdx}/steal`).set(true);
         toast('💰 Steal armed — one correct answer this question takes 150 points from the target!');
     }
 }
