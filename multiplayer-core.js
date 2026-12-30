@@ -6090,56 +6090,70 @@ function ignoreLiveSearch(uid){
 // claim-by-transaction handshake, just triggered by a direct tap instead of a background scan.
 async function joinLiveSearch(targetUid){
     if(!ME){toast('Please wait for sign-in to finish.');return;}
+    if(qmSearching)await cancelQuickMatchSearch(true);
+    const ownTicketRef=mdb.ref('mp_matchmaking_queue/'+MY_UID);
+    const ownTicketSnap=await ownTicketRef.get();
+    const ownTicket=ownTicketSnap.val();
+    if(ownTicket&&ownTicket.status==='paired'&&ownTicket.roomId&&ownTicket.matchId){
+        toast('You already have a paired match. Finish or leave it before joining another search.');
+        return;
+    }
+    if(ownTicket)await ownTicketRef.remove().catch(()=>{});
     if(!(await ensureNoOtherActiveRoom()))return;
-    let targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
+    const targetTicketRef=mdb.ref('mp_matchmaking_queue/'+targetUid);
+    let roomId=null,matchId=null;
     try{
-        let result=await targetTicketRef.transaction(cur=>{
-            if(!cur || cur.status!=='searching' || cur.claimed || cur.publicHidden || cur.roomId || cur.matchId) return;
-            cur.claimed=true; cur.publicHidden=true; cur.status='pairing'; cur.claimedBy=MY_UID;
+        const result=await targetTicketRef.transaction(cur=>{
+            if(!cur||cur.status!=='searching'||cur.claimed||cur.publicHidden||cur.roomId||cur.matchId)return;
+            cur.claimed=true;cur.publicHidden=true;cur.status='pairing';cur.claimedBy=MY_UID;
             cur.claimedAt=firebase.database.ServerValue.TIMESTAMP;
             return cur;
         });
-        if(!result.committed || !result.snapshot.val() || result.snapshot.val().claimedBy!==MY_UID){
+        if(!result.committed||!result.snapshot.val()||result.snapshot.val().claimedBy!==MY_UID){
             toast('That match was just taken — try another.');
-            refreshLiveSearches();
-            return;
+            refreshLiveSearches();return;
         }
-        // Remove the complete public search card immediately; no Join/Ignore
-        // controls remain clickable once another player has claimed the ticket.
-        hideLiveSearchCard(targetUid);
-        clearIgnoredSearch(targetUid);
-        let opp=result.snapshot.val();
-        if(!Array.isArray(opp.answeredQuestionIds)){
+        hideLiveSearchCard(targetUid);clearIgnoredSearch(targetUid);
+        const opponent=result.snapshot.val();
+        if(!Array.isArray(opponent.answeredQuestionIds)){
             await targetTicketRef.transaction(cur=>{
-                if(cur && cur.claimedBy===MY_UID && cur.status==='pairing'){cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;return cur;}
+                if(cur&&cur.claimedBy===MY_UID&&cur.status==='pairing'){
+                    cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;return cur;
+                }
             }).catch(()=>{});
             toast('That opponent needs the latest ESI update before a no-repeat Quick Match can start.');
-            refreshLiveSearches();
-            return;
+            refreshLiveSearches();return;
         }
-        let roomId=mdb.ref('mp_rooms').push().key;
-        if(!(await ensureNoOtherActiveRoom(roomId))){
-            await targetTicketRef.update({claimed:false,claimedBy:null}).catch(()=>{});
-            return;
-        }
-        let players={};
-        players[opp.uid]={name:opp.name, ready:true, team:'A', uid:opp.uid};
-        players[MY_UID]={name:ME.username, ready:true, team:'B', uid:MY_UID};
+        roomId=mdb.ref('mp_rooms').push().key;
+        if(!(await ensureNoOtherActiveRoom(roomId)))throw new Error('Another active match was opened.');
+        const players={};
+        players[opponent.uid]={name:opponent.name,ready:true,team:'A',uid:opponent.uid};
+        players[MY_UID]={name:ME.username,ready:true,team:'B',uid:MY_UID};
         await mdb.ref('mp_rooms/'+roomId).set({
-            hostUid:opp.uid, hostName:opp.name, type:'quickmatch', visibility:'private',
-            settings:opp.settings, teamMode:false, maxPlayers:2, powerups:true,
-            status:'starting', players, createdAt:firebase.database.ServerValue.TIMESTAMP
+            hostUid:opponent.uid,hostName:opponent.name,type:'quickmatch',visibility:'private',
+            settings:opponent.settings,teamMode:false,maxPlayers:2,powerups:true,
+            status:'starting',players,createdAt:firebase.database.ServerValue.TIMESTAMP
         });
-        let matchId=await beginMatchForRoom(roomId, opp.settings, [{uid:opp.uid,name:opp.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}], undefined, 'qmSearchStatus', false, undefined, Array.isArray(opp.answeredQuestionIds)?opp.answeredQuestionIds:[]);
-        await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress', matchId});
-        await targetTicketRef.update({roomId,matchId,status:'paired',publicHidden:true,pairedAt:firebase.database.ServerValue.TIMESTAMP});
+        matchId=await beginMatchForRoom(roomId,opponent.settings,[
+            {uid:opponent.uid,name:opponent.name,team:'A'},{uid:MY_UID,name:ME.username,team:'B'}
+        ],undefined,'qmSearchStatus',false,undefined,opponent.answeredQuestionIds);
+        await mdb.ref('mp_rooms/'+roomId).update({status:'in_progress',matchId});
+        const paired=await targetTicketRef.transaction(cur=>{
+            if(!cur||cur.claimedBy!==MY_UID||cur.status!=='pairing')return;
+            cur.roomId=roomId;cur.matchId=matchId;cur.status='paired';cur.publicHidden=true;
+            cur.pairedAt=firebase.database.ServerValue.TIMESTAMP;return cur;
+        });
+        if(!paired.committed)throw new Error('The search ticket changed before the match could be paired.');
         await targetTicketRef.child('answeredQuestionIds').remove().catch(()=>{});
-        hideLiveSearchCard(targetUid);
-        enterLobby(roomId);
-    }catch(e){
-        console.warn('[LiveSearch] join failed',e);
+        hideLiveSearchCard(targetUid);enterLobby(roomId);
+    }catch(error){
+        console.warn('[LiveSearch] join failed',error);
+        if(roomId)await mdb.ref('mp_rooms/'+roomId).remove().catch(()=>{});
+        if(matchId)await mdb.ref('mp_matches/'+matchId).remove().catch(()=>{});
         await targetTicketRef.transaction(cur=>{
-            if(cur && cur.claimedBy===MY_UID && !cur.roomId){cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;return cur;}
+            if(cur&&cur.claimedBy===MY_UID&&cur.status==='pairing'){
+                cur.claimed=false;cur.publicHidden=false;cur.status='searching';cur.claimedBy=null;cur.roomId=null;cur.matchId=null;return cur;
+            }
         }).catch(()=>{});
         toast('Could not join that match — try another.');
         refreshLiveSearches();
