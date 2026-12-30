@@ -97,8 +97,32 @@
       </section>`;
 
     shadow.querySelector('.close').addEventListener('click', hidePopup);
-    shadow.querySelector('.action').addEventListener('click', () => {
-      window.dispatchEvent(new CustomEvent('esi:install-popup-action'));
+    shadow.querySelector('.action').addEventListener('click', async () => {
+      const button = shadow.querySelector('.action');
+      if (button.disabled) return;
+      button.disabled = true;
+      const originalLabel = button.textContent;
+      button.textContent = nativeAndroid() ? 'CHECKING ESI FILES…' : 'OPENING ESI…';
+      try {
+        // Call the actual installer/update handler directly. Do not rely on a
+        // cross-script custom event being registered before this control is used.
+        if (typeof window.__ESIInstallNow === 'function') {
+          await window.__ESIInstallNow();
+        } else if (nativeAndroid() && typeof window.ESIAndroid?.checkForUpdates === 'function') {
+          window.ESIAndroid.checkForUpdates();
+        } else {
+          window.dispatchEvent(new CustomEvent('esi:install-popup-action'));
+        }
+      } catch (error) {
+        console.error('[ESI install popup] Action failed:', error);
+      } finally {
+        window.setTimeout(() => {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = originalLabel;
+          }
+        }, 1200);
+      }
     });
     updateCopy();
     (document.body || document.documentElement).appendChild(host);
