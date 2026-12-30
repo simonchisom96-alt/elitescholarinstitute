@@ -366,11 +366,11 @@ test('SPAK starts with a smaller verified pool, keeps progress stable, and reple
 });
 
 
-test('SPARK mode keeps its generation message stable before the final loading stage', () => {
+test('SPAK mode keeps its generation message stable before the final loading stage', () => {
   const solo = read('singleplay.js');
   const html = read('quiz1.html');
-  assert.match(html, /SPARK MODE/);
-  assert.ok(solo.includes("m==='spak'?'SPARK'"));
+  assert.match(html, /SPAK MODE/);
+  assert.ok(solo.includes("m==='spak'?'SPAK'"));
   assert.match(solo, /Generating questions, please wait\.\.\./);
   assert.match(solo, /Loading, please wait\.\.\./);
   assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
