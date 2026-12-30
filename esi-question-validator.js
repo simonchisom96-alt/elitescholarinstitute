@@ -48,7 +48,7 @@
   function retryable(error){
     const message=String(error&&((error.message||error.error)||error)||'').toLowerCase();
     const code=String(error&&error.code||'').toLowerCase();
-    return /token|expired|auth|unauthori[sz]ed|401|429|rate.?limit|network|fetch|timeout|temporar|unavailable|connection|service.?busy/.test(message+' '+code);
+    return /token|expired|auth|unauthori[sz]ed|401|429|rate.?limit|network|fetch|timeout|temporar|unavailable|connection|service.?busy|json|unreadable|incomplete|reviewer|review|repair/.test(message+' '+code);
   }
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   let authRecoveryPromise=null;

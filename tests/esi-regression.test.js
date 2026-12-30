@@ -163,3 +163,10 @@ test('Single Player setup exposes a retry action after verified question generat
   assert.match(sp, /retryButton\.textContent='Try Again'/);
   assert.match(sp, /Tap Try Again/);
 });
+
+test('question verification retries temporary reviewer output failures while preserving the gate', () => {
+  const gate = read('esi-question-validator.js');
+  assert.match(gate, /unreadable\|incomplete\|reviewer\|review\|repair/);
+  assert.match(gate, /validateBatch\(items,context\)/);
+  assert.match(gate, /return \{valid,rejected,complete:valid\.length===input\.length\}/);
+});
