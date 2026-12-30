@@ -138,13 +138,14 @@ test('Single Player saves generated questions only after the final publication a
   assert.doesNotMatch(flow, /qbSaveQuestions\(/);
 });
 
-test('SPAK starts with 15 unique questions and replenishes 15 in the background at 8 remaining', () => {
+test('SPAK starts with 30 fresh unique questions and uses rolling verified batches', () => {
   const sp = read('singleplay.js');
-  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=15;/);
-  assert.match(sp, /const SPAK_BATCH_SIZE=15;/);
-  assert.match(sp, /Q\.length-i<=8&&!spakNoMoreQuestions\)replenishSpakQueue\(\)/);
+  assert.match(sp, /const SPAK_INITIAL_QUESTIONS=30;/);
+  assert.match(sp, /const SPAK_BATCH_SIZES=\[20,15,10,10\]/);
+  assert.match(sp, /if\(mode==='spak'\)\{[\s\S]*?fetchViaPuter\(subject,subMode,diff,quota,localTakenHashes,stylePlan\)/);
+  assert.match(sp, /ans\.filter\(value=>value!==null\)\.length>=13/);
+  assert.match(sp, /Q\.length-i<=15/);
   assert.match(sp, /new Set\(\[\.\.\.seenHashes,\.\.\.spakSessionHashes\]\)/);
-  assert.match(sp, /spakSessionHashes\.add\(h\);\s*Q\.push\(q\);/);
   assert.match(sp, /mode==='spak'\?SPAK_INITIAL_QUESTIONS:\(parseInt\(\$\('qcount'\)\.value\)\|\|0\)/);
 });
 
@@ -191,7 +192,7 @@ test('Single Player question style ratios are explicitly allocated and metadata-
   assert.match(sp, /Math\.round\(n\*\.70\)/);
   assert.match(sp, /Math\.round\(n\*\.50\)/);
   assert.match(sp, /questionStylePlanMatches\(Q,sessionExpectedStylePlan\)/);
-  assert.match(sp, /questionStylePlanMatches\(valid,batchOriginalStylePlan\)/);
+  assert.match(sp, /questionStylePlanMatches\(accepted,expectedPlan\)/);
   assert.match(sp, /q\.esiKind/);
   assert.match(sp, /q\.esiDepth/);
 });
@@ -201,8 +202,8 @@ test('Single Player style selection and quiz indicator work through shared all-m
   assert.match(sp, /const indicator=\$\('styleIndicator'\)/);
   assert.match(sp, /function draw\(\)/);
   assert.match(sp, /STYLE_META\[subMode\]/);
-  assert.match(sp, /spakSubjectPlans=subjects\.map/);
-  assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,picked\.remainingPlan\)/);
+  assert.match(sp, /const subjectPlans=\[\]/);
+  assert.match(sp, /fetchViaPuter\(item\.subject,subMode,curDiff,item\.plan\.length,excluded,item\.plan\)/);
 });
 test('Legacy untagged cached questions are not reused under new style contracts', () => {
   const sp = read('singleplay.js');
@@ -220,9 +221,9 @@ test('Puter retries consume a separate remaining-style queue without losing requ
 });
 test('SPAK rolling batches allocate style ratios per selected subject', () => {
   const sp = read('singleplay.js');
-  assert.match(sp, /spakSubjectPlans=subjects\.map/);
-  assert.match(sp, /subjectStylePlan=spakSubjectPlans/);
-  assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,picked\.remainingPlan\)/);
+  assert.match(sp, /const subjectPlans=\[\]/);
+  assert.match(sp, /expectedPlan\.push\(\.\.\.plan\)/);
+  assert.match(sp, /fetchViaPuter\(item\.subject,subMode,curDiff,item\.plan\.length,excluded,item\.plan\)/);
 });
 
 
@@ -314,7 +315,7 @@ test('SPAK starts with 30 fresh generated questions and hides batch counts from 
   const sp = read('singleplay.js');
   assert.match(sp, /const SPAK_INITIAL_QUESTIONS=30/);
   assert.match(sp, /if\(mode==='spak'\)\{[\s\S]*?fetchViaPuter\(subject,subMode,diff,quota,localTakenHashes,stylePlan\)/);
-  assert.match(sp, /$('stat').textContent='Generating\.\.\.'/);
+  assert.match(sp, /textContent='Generating\.\.\.'/);
   assert.match(sp, /const sessionExpectedStylePlan=subs\.flatMap/);
 });
 
