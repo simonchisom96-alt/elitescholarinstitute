@@ -6990,7 +6990,7 @@ function showBattleStartBanner(m){
     let meta=$('bbMeta');
     if(meta){
         let subj=(m.settings&&m.settings.subjects)||[];
-        meta.textContent=subj.map(s=>subjectIcon(s)+' '+s).join(' · ').toUpperCase()+(m.settings&&m.settings.mode?' · '+m.settings.mode.toUpperCase()+' MODE':'');
+        meta.textContent=subj.map(s=>subjectIcon(s)+' '+s).join(' · ').toUpperCase()+(m.settings&&m.settings.mode?' · '+(m.settings.mode==='free'?'READ':m.settings.mode.toUpperCase())+' MODE':'');
     }
     let cd=$('bbCountdown');
     if(cd){ cd.textContent=''; cd.className=''; }
@@ -8651,8 +8651,8 @@ function drawMPGraph(canvasId, data, color){
     ctx.shadowColor='transparent';ctx.shadowBlur=0;
 }
 function renderMPHistory(){
-    let colors={spak:'#00ff88',speed:'#00bfff',free:'#ffd700'};
-    ['spak','speed','free'].forEach(mode=>{
+    let colors={spak:'#00ff88',speed:'#00bfff',cbt:'#a78bfa',free:'#ffd700'};
+    ['spak','speed','cbt','free'].forEach(mode=>{
         let rows=(mpHistoryCache||[]).filter(h=>h.mode===mode);
         let cnt=$('cnt_mp_'+mode); if(cnt) cnt.textContent=`(${rows.length})`;
         let graphData=rows.map(h=>({score: h.total>0?Math.round((h.correct/h.total)*100):0}));

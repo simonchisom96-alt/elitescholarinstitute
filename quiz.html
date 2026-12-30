@@ -1202,12 +1202,18 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div id="s_mp_speed" class="muted" style="font-size:8.5px;margin-top:4px"></div>
                 <div id="h_mp_speed" style="font-size:9.5px;margin-top:6px"></div>
             </details>
+            <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_mp_cbt">
+                <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#a78bfa">▶ CBT MODE history<span id="cnt_mp_cbt" class="muted" style="font-weight:400"></span></summary>
+                <div class="graph-wrap"><canvas id="g_mp_cbt" height="90"></canvas></div>
+                <div id="s_mp_cbt" class="muted" style="font-size:8.5px;margin-top:4px"></div>
+                <div id="h_mp_cbt" style="font-size:9.5px;margin-top:6px"></div>
+            </details>
             <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_mp_free">
-                <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#ffd700">▶ Read mode history<span id="cnt_mp_free" class="muted" style="font-weight:400"></span></summary>
+                <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#ffd700">▶ READ MODE history<span id="cnt_mp_free" class="muted" style="font-weight:400"></span></summary>
                 <div class="graph-wrap"><canvas id="g_mp_free" height="90"></canvas></div>
                 <div id="s_mp_free" class="muted" style="font-size:8.5px;margin-top:4px"></div>
                 <div id="h_mp_free" style="font-size:9.5px;margin-top:6px"></div>
-                </details>
+            </details>
                 
                 <button class="btn btn-g" style="margin-top:8px;font-size:9.5px;color:var(--accent);border-color:var(--accent)" onclick="openFlaggedQuestions()">🚩 Flagged Questions</button>
             
