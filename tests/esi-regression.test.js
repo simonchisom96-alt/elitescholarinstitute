@@ -290,12 +290,13 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
   assert.match(share, /shareOrDownloadCanvas\(cv/);
 });
 
-test('Restored app.js popup routes its action through the original install/update handler', () => {
+test('Standalone popup owns display while app.js retains the real install/update action', () => {
   const app = read('app.js');
-  assert.match(app, /function startInstallPopupV2\(\) \{ scheduleInstall\(20000\); \}/);
+  assert.match(app, /function startInstallPopupV2\(\)\s*\{\s*\}/);
   assert.match(app, /function installNow\(\)/);
-  assert.match(app, /if\(isNativeAndroid\(\)\)[\s\S]*?bridge\.checkForUpdates\(\)/);
-  assert.match(app, /if\(isInstalled\(\)\)[\s\S]*?registration\.update\(\)/);
+  assert.match(app, /window\.addEventListener\('esi:install-popup-action'/);
+  assert.match(app, /bridge\.checkForUpdates\(\)/);
+  assert.match(app, /registration\.update\(\)/);
 });
 
 test('Shared 3D stylesheet is loaded across pages and provides dimensional surfaces', () => {
