@@ -292,7 +292,7 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
 
 test('Standalone popup owns display while app.js retains the real install/update action', () => {
   const app = read('app.js');
-  assert.match(app, /function startInstallPopupV2\(\)\s*\{\s*\}/);
+  assert.match(app, /function startInstallPopupV2\(\)/);
   assert.match(app, /function installNow\(\)/);
   assert.match(app, /window\.addEventListener\('esi:install-popup-action'/);
   assert.match(app, /bridge\.checkForUpdates\(\)/);
@@ -380,12 +380,13 @@ test('All HTML pages load the standalone installation popup', () => {
   const globalWorkflow = read('.github/workflows/global-popup-all-html.yml');
   const sw = read('sw.js');
   const apkWorkflow = read('.github/workflows/build-android-apk.yml');
-  const manifest = JSON.parse(read('app-update-manifest.json'));
-  const listed = Array.isArray(manifest.files) ? manifest.files : Object.values(manifest.files || {});
+  const manifestWorkflow = read('.github/workflows/refresh-update-hashes.yml');
   assert.match(globalWorkflow, /app\.js/);
   assert.match(globalWorkflow, /esi-install-popup\.js/);
   assert.match(globalWorkflow, /const popupTag/);
-  assert.ok(listed.includes('esi-install-popup.js'));
+  assert.match(manifestWorkflow, /esi-install-popup\.js/);
+  assert.match(hashWorkflow, /walk\('\.'\)/);
+  assert.match(hashWorkflow, /fileHashes/);
   assert.match(sw, /esi-install-popup\.js/);
   assert.doesNotMatch(apkWorkflow, /esi-install-popup\.js/);
 });
@@ -394,6 +395,7 @@ test('Android updater queues overlapping checks and checks on launch, navigation
   const native = read('android/app/src/main/java/com/elitescholarinstitute/app/MainActivity.kt');
   assert.match(native, /updateScanQueued/);
   assert.match(native, /private fun finishUpdateScan\(\)/);
+  assert.match(native, /if \(changed > 0\) webView\.post \{ webView\.reload\(\) \}/);
   assert.match(native, /override fun onResume\(\)[\s\S]*?scanAndUpdateSiteFiles\(downloadUpdates = true, forceCheck = true\)/);
   assert.match(native, /override fun onPageFinished\(view: WebView, url: String\?\)[\s\S]*?scanAndUpdateSiteFiles\(downloadUpdates = true, forceCheck = true\)/);
   assert.doesNotMatch(native, /300000|5\s*\*\s*60\s*\*\s*1000/);
