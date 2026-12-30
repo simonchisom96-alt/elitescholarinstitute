@@ -4446,12 +4446,12 @@ async function sendChallenge(){
         toast('Your Scholar identity is not ready yet.');return;
     }
     if(!challengeTargetUid){toast('Pick a friend to challenge first.');return;}
-    const mode=$('chMode').value,timeValue=parseInt($('chTime').value,10);
+    const mode=$('chMode').value,timeValue=Number($('chTime').value);
     const questionCount=mode==='spak'?1000:parseInt($('chCount').value,10);
     if(!selSubjects.ch.size){toast('Choose at least one subject for the challenge.');return;}
     if(mode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Choose between 3 and 200 questions.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[mode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[mode]&&(!Number.isInteger(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     let settings={
         subjects:[...selSubjects.ch],topics:packTopicsForKey('ch'),difficulty:$('chDiff').value,subMode:'standard',
         mode,qcount:mode==='spak'?1000:questionCount,
@@ -5022,12 +5022,12 @@ function touchRoomActivity(roomId, force){
 async function createRoom(){
     if(!ME){toast('Please wait for sign-in to finish.');return;}
     const questionCount=crMode==='spak'?1000:parseInt($('crCount').value,10);
-    const timeValue=parseInt($('crTime').value,10);
+    const timeValue=Number($('crTime').value);
     const selectedTeamSize=parseInt($('crTeamSize').value,10)||2;
     if(!selSubjects.cr.size){toast('Choose at least one subject before creating a room.');return;}
     if(crMode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Questions must be between 3 and 200.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[crMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[crMode][0]||timeValue>timeLimits[crMode][1])){toast(crMode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':crMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[crMode]&&(!Number.isInteger(timeValue)||timeValue<timeLimits[crMode][0]||timeValue>timeLimits[crMode][1])){toast(crMode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':crMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     if(crContext==='team'&&(selectedTeamSize<2||selectedTeamSize>5)){toast('Choose a valid team size from 2v2 to 5v5.');return;}
     const roomRef=mdb.ref('mp_rooms').push();
     const roomId=roomRef.key;
@@ -6280,11 +6280,11 @@ async function runQuickMatchSearch(){
     if(!ME)return;
     const mode=$('qmMode').value;
     const questionCount=mode==='spak'?1000:parseInt($('qmCount').value,10);
-    const timeValue=parseInt($('qmTime').value,10);
+    const timeValue=Number($('qmTime').value);
     if(!selSubjects.qm.size){toast('Choose at least one subject for Quick Match.');$('qmSearchStatus').textContent='Select one or more subjects to continue.';return;}
     if(mode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Choose between 3 and 200 questions.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[mode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[mode]&&(!Number.isInteger(timeValue)||timeValue<timeLimits[mode][0]||timeValue>timeLimits[mode][1])){toast(mode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':mode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     // Start the visible search state synchronously on the tap. Network cleanup,
     // identity history and the room guard run concurrently instead of serially.
     const startSequence=++qmStartSequence;
@@ -7430,7 +7430,7 @@ function startOrUpdateTimer(matchId,m,qIdx){
         if(sessionTimer&&m.questionGeneration&&m.questionGeneration.sessionFreezePenalty&&m.questionGeneration.sessionFreezePenalty[MY_UID])remainMs-=5000;
         if(perQuestion&&m.teamMode&&m.questionGeneration&&m.questionGeneration.teamTimeBonus&&m.questionGeneration.teamTimeBonus[qIdx])remainMs+=3000;
         const secs=Math.max(0,Math.ceil(remainMs/1000));
-        $('mTimer').textContent=sessionTimer?String(Math.floor(secs/60))+':'+String(secs%60).padStart(2,'0'):secs+'s';
+        $('mTimer').textContent=(['spak','speed'].includes(mode)&&!suddenDeathClock)?'00:'+String(secs).padStart(2,'0'):sessionTimer?String(Math.floor(secs/60)).padStart(2,'0')+':'+String(secs%60).padStart(2,'0'):secs+'s';
         $('mTimer').style.color=secs<=5?'var(--error)':'var(--accent)';
         if(!isSpectating&&secs>0&&secs<=5&&matchLocalState.lastTickSec!==secs&&!(m.answers&&m.answers[qIdx]&&m.answers[qIdx][MY_UID])){
             matchLocalState.lastTickSec=secs;playSfx('tick');
@@ -9369,13 +9369,13 @@ async function createTournament(){
     const startAtRaw=$('ctStartAt').value;
     const scheduledStart=startAtRaw?new Date(startAtRaw).getTime():serverNow()+15*60000;
     const questionCount=ctMode==='spak'?1000:parseInt($('ctCount').value,10);
-    const timeValue=parseInt($('ctTime').value,10);
+    const timeValue=Number($('ctTime').value);
     const gapInput=parseInt($('ctGapMinutes').value,10);
     if(!selSubjects.ct.size){toast('Select at least one subject before creating the tournament.');return;}
     if(!Number.isFinite(scheduledStart)||scheduledStart<serverNow()+60000){toast('Choose a valid start time at least one minute from now.');return;}
     if(ctMode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Questions per match must be between 3 and 200.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
-    if(timeLimits[ctMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[ctMode][0]||timeValue>timeLimits[ctMode][1])){toast(ctMode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':ctMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
+    if(timeLimits[ctMode]&&(!Number.isInteger(timeValue)||timeValue<timeLimits[ctMode][0]||timeValue>timeLimits[ctMode][1])){toast(ctMode==='spak'?'Choose a SPAK session between 1 and 90 seconds.':ctMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
     if(!Number.isFinite(gapInput)||gapInput<30||gapInput>1440){toast('The match time limit must be between 30 minutes and 24 hours.');return;}
     if(teamMode&&(!Number.isFinite(teamSize)||teamSize<2||teamSize>5)){toast('Choose a valid team size (2v2 to 5v5).');return;}
     const roundGapSeconds=gapInput*60;
