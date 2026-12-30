@@ -7711,8 +7711,18 @@ function sendReaction(emoji){
 let lastMatchMeta=null;
 let resultAppliedFor=null;
 
-async function endMatch(matchId, m){
+async function endMatch(matchId,m){
     if(m.state==='ended')return;
+    await new Promise(resolve=>setTimeout(resolve,250));
+    try{
+        const ledgerSnap=await mdb.ref('mp_matches/'+matchId+'/questionGeneration/scoreLedger').get();
+        const ledgers=ledgerSnap.val()||{};
+        for(const [uid,ledger] of Object.entries(ledgers)){
+            if(ledger&&Number.isFinite(Number(ledger.total)))await syncMatchScoreMirror(matchId,uid,ledger.total);
+        }
+        const scoreSnap=await mdb.ref('mp_matches/'+matchId+'/scores').get();
+        m.scores=scoreSnap.val()||m.scores||{};
+    }catch(error){console.warn('[Match] score ledger reconciliation before result:',error);}
     let winner='draw';
     if(m.teamMode){
         let players=Object.values(m.players||{});
