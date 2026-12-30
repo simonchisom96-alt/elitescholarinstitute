@@ -3457,7 +3457,7 @@ async function gen(autoRetryAttempt=0){
     }
 
     let cacheK=cacheKeyFor(subs,diff,totalRequested,subMode);
-    if($('cachePriority').checked){
+    if(mode!=='spak'&&$('cachePriority').checked){
         let cachedData=localStorage.getItem(cacheK);
         if(cachedData){
             try{

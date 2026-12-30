@@ -341,3 +341,9 @@ test('SPAK history redo retains the exact session timer for each saved run', () 
   assert.match(sp, /sessionSpakVal=Math\.max\(1,Math\.min\(90,Number\(item\.spakVal\|\|item\.timerSettings&&item\.timerSettings\.spakSeconds\)\|\|40\)\)/);
   assert.match(sp, /if\(modeName==='spak'\)left=sessionSpakVal/);
 });
+
+
+test('SPAK always prepares a fresh initial pool instead of using the optional cached question set', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /if\(mode!=='spak'&&\$\('cachePriority'\)\.checked\)/);
+});
