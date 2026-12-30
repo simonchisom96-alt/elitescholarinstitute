@@ -99,7 +99,7 @@ test('Multiplayer uses a shared rolling pool for Quick Match, rooms, duels and t
   assert.match(core, /MP_INITIAL_QUESTION_POOL=30/);
   assert.match(core, /MP_ROLLING_BATCHES=\[20,15,10,10,10\]/);
   assert.match(core, /async function ensureMatchQuestionQueue/);
-  assert.match(core, /ESIQuestionGate\.validateBatch\(batch,'Multiplayer rolling question batch'\)/);
+  assert.match(core, /fetchQuestionsForMatch\(\.\.\.fresh\.settings,qcount:batchSize,forceFresh:true/);
   assert.match(core, /ensureMatchQuestionQueue\(matchId,m\)/);
   assert.match(core, /questionTargetCount/);
   assert.match(html, /id="qmCount"[^>]*max="200"/);
