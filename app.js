@@ -678,7 +678,6 @@
     popup.id = 'esiInstallPopupV2';
     popup.setAttribute('aria-label', 'Install or update Elite Scholar Institute');
     popup.setAttribute('aria-modal', 'true');
-    popup.setAttribute('aria-label', 'Install or update Elite Scholar Institute');
     popup.style.cssText = [
       'position:fixed','top:calc(14px + env(safe-area-inset-top))','left:50%','margin:0',
       'width:min(410px,calc(100vw - 28px))','max-width:none','max-height:none','box-sizing:border-box','z-index:2147483647',
@@ -699,7 +698,7 @@
       '</div>'+
       '<button type="button" data-esi-v2-action style="display:block;width:100%;margin-top:13px;padding:12px 14px;border:0;border-radius:11px;background:linear-gradient(90deg,#d4af37,#f5d778);color:#04142f;font-size:13px;font-weight:850;letter-spacing:.25px;cursor:pointer">INSTALL ESI</button>'+
       '<div style="margin-top:8px;color:#94a3b8;text-align:center;font-size:10px">Premium online tutorials for JAMB, WAEC, NECO & Post-UTME</div>';
-    if (!document.getElementById('esiInstallPopupV2TopLayerStyle')) { const topStyle=document.createElement('style'); topStyle.id='esiInstallPopupV2TopLayerStyle'; topStyle.textContent='#esiInstallPopupV2::backdrop{background:transparent!important}#esiInstallPopupV2{inset:auto!important}'; (document.head||document.documentElement).appendChild(topStyle); }
+    if (!document.getElementById('esiInstallPopupV2TopLayerStyle')) { const topStyle=document.createElement('style'); topStyle.id='esiInstallPopupV2TopLayerStyle'; topStyle.textContent='#esiInstallPopupV2::backdrop{background:transparent!important}'; (document.head||document.documentElement).appendChild(topStyle); }
     document.documentElement.appendChild(popup);
     popup.querySelector('[data-esi-v2-close]').addEventListener('click', hideInstallPopupV2);
     popup.querySelector('[data-esi-v2-action]').addEventListener('click', async () => {
