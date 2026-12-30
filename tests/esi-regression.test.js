@@ -383,9 +383,9 @@ test('Install popup retains its original pageshow scheduling guard', () => {
   assert.match(app, /appinstalled/);
 });
 
-test('Install popup is re-armed when the page returns from the background', () => {
+test('Install popup re-arms on page return only for eligible uninstalled web visitors', () => {
   const app = read('app.js');
-  assert.match(app, /pageshow[\s\S]*?clearTimeout\(installTimer\)[\s\S]*?scheduleInstall\(12000\)/);
+  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\&\&!isInstalled\(\)\&\&installShowCount<3\)scheduleInstall\(20000\)/);
   assert.match(app, /function createInstallUI\(\)/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
