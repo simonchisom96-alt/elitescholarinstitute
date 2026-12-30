@@ -207,3 +207,18 @@ test('Legacy untagged cached questions are not reused under new style contracts'
   assert.match(sp, /elite_q_cache_style_v2_/);
   assert.match(sp, /questionStylePlanMatches\(cachedEligible,sessionExpectedStylePlan\)/);
 });
+
+
+test('Puter retries consume a separate remaining-style queue without losing required style slots', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /let pendingStylePlan=chunkStylePlan\.slice\(\)/);
+  assert.match(sp, /pendingStylePlan\.findIndex\(slot=>questionStyleMatches\(q,slot\)\)/);
+  assert.match(sp, /pendingStylePlan\.splice\(styleIndex,1\)/);
+  assert.doesNotMatch(sp, /chunkStylePlan\.slice\(result\.length\)/);
+});
+test('SPAK rolling batches allocate style ratios per selected subject', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /spakSubjectPlans=subjects\.map/);
+  assert.match(sp, /subjectStylePlan=spakSubjectPlans/);
+  assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,picked\.remainingPlan\)/);
+});

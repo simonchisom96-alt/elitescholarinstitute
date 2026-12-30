@@ -3310,7 +3310,8 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
 
     for(let ci=0; ci<chunks.length; ci++){
         let chunkCount = chunks[ci];
-        let chunkStylePlan=remainingStylePlan.splice(0,chunkCount);
+        const chunkStylePlan=remainingStylePlan.splice(0,chunkCount);
+        let pendingStylePlan=chunkStylePlan.slice();
         let randomSeed = Math.floor(Math.random()*1000000);
         $('stat').textContent = `[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
 
@@ -3334,7 +3335,6 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
         while(result.length<chunkCount && chunkAttempt<3){
             const needed=chunkCount-result.length;
             try{
-                const pendingStylePlan=chunkStylePlan.slice(result.length);
                 const requestPrompt=chunkAttempt===0?prompt:(prompt+'\nRETRY '+chunkAttempt+': Generate exactly '+needed+' additional fresh questions. Follow ONLY these remaining style assignments: '+stylePromptFor(pendingStylePlan,subMode,subject)+'. Do not repeat any question in this exclusion list: ['+[...avoidHashes].slice(-150).join(', ')+']. Return only the required JSON schema.');
                 let res = await withSoloTimeout(ESIQuestionGate.chat(requestPrompt, {model: 'gpt-4o-mini'}),60000,'Question-generation request');
                 let txt = typeof res === 'string' ? res : res.message?.content || JSON.stringify(res);
@@ -3346,9 +3346,9 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
                 arr.forEach(q => {
                     if(result.length >= chunkCount) return;
                     if(!q.q || !q.options || q.options.length < 4) return;
-                    const styleIndex=chunkStylePlan.findIndex(slot=>questionStyleMatches(q,slot));
+                    const styleIndex=pendingStylePlan.findIndex(slot=>questionStyleMatches(q,slot));
                     if(styleIndex<0)return;
-                    chunkStylePlan.splice(styleIndex,1);
+                    pendingStylePlan.splice(styleIndex,1);
                     q.subject = subject;
                     q.topic = chunkTopics[result.length] || chunkTopics[0] || '';
                     q.options = q.options.map(o => String(o).replace(/^\s*[A-D]\s*[\.\)\-]\s*/i, '').trim()).slice(0, 4);
@@ -3391,8 +3391,10 @@ async function replenishSpakQueue(){
         const excluded=new Set([...seenHashes,...spakSessionHashes]);
         const candidates=[];
         const generated=[];
-        const batchOriginalStylePlan=buildQuestionStylePlan(subMode,SPAK_BATCH_SIZE);
-        let batchStylePlan=batchOriginalStylePlan.slice();
+        const spakBaseQuota=Math.floor(SPAK_BATCH_SIZE/subjects.length);
+        const spakRemainder=SPAK_BATCH_SIZE%subjects.length;
+        const spakSubjectPlans=subjects.map((subject,index)=>buildQuestionStylePlan(subMode,spakBaseQuota+(index===0?spakRemainder:0),subject).map(slot=>({...slot,subject})));
+        const batchOriginalStylePlan=spakSubjectPlans.flat();
         const topicAllowed=(subject,topic)=>{
             if(!window.ESITopics||ESITopics.isAllSelected(subject,selTopics[subject]))return true;
             const allowed=topicsFor(subject);
@@ -3404,12 +3406,12 @@ async function replenishSpakQueue(){
             const bank=await qbGetBankSample(subject,subMode,curDiff,30);
             const bankItems=Object.values(bank||{});
             for(let k=bankItems.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[bankItems[k],bankItems[j]]=[bankItems[j],bankItems[k]];}
-            const picked=takeBankQuestionsForPlan(bankItems,batchStylePlan,excluded,(qSubject,topic)=>topicAllowed(subject,topic));
+            const subjectStylePlan=spakSubjectPlans[spakSubjectPlans.findIndex(plan=>plan.length&&plan[0].subject===subject)]||[];
+            const picked=takeBankQuestionsForPlan(bankItems,subjectStylePlan,excluded,(qSubject,topic)=>topicAllowed(subject,topic));
             picked.questions.forEach(q=>candidates.push({subject,topic:q.topic||'',q:q.q,options:q.options.slice(0,4),answer:q.answer,explanation:q.explanation,esiKind:q.esiKind,esiDepth:q.esiDepth}));
-            batchStylePlan=picked.remainingPlan;
-            const shortfall=batchStylePlan.length;
+            const shortfall=picked.remainingPlan.length;
             if(shortfall>0){
-                const fresh=await fetchViaPuter(subject,subMode,curDiff,shortfall,excluded,batchStylePlan);
+                const fresh=await fetchViaPuter(subject,subMode,curDiff,shortfall,excluded,picked.remainingPlan);
                 for(const q of fresh||[]){
                     if(candidates.length>=SPAK_BATCH_SIZE)break;
                     if(!q||!q.q)continue;
@@ -3481,7 +3483,7 @@ async function gen(autoRetryAttempt=0){
     let baseQuota = Math.floor(totalRequested / n);
     let remainder = totalRequested % n;
     let quotas = subs.map((s, idx) => baseQuota + (idx === 0 ? remainder : 0));
-    const sessionExpectedStylePlan=mode==='spak'?[]:subs.flatMap((subject,index)=>buildQuestionStylePlan(subMode,quotas[index],subject));
+    const sessionExpectedStylePlan=mode==='spak'?[]:subs.flatMap((subject,index)=>buildQuestionStylePlan(subMode,quotas[index],subject).map(slot=>({...slot,subject})));
     if(mode==='spak'){spakSessionHashes=new Set();spakNoMoreQuestions=false;spakBatchSubjectIndex=0;spakQueuePromise=null;}
 
     // Start from the local answered ledger immediately. Cloud/account history is
@@ -3598,9 +3600,9 @@ async function gen(autoRetryAttempt=0){
             let stillNeeded = totalRequested - Q.length;
             // Preserve the full account-wide exclusion set during top-ups too.
             let alreadyTakenHashes = new Set([...seenHashes, ...sessionTakenHashes, ...Q.map(q => hashQ(q.q))]);
-            let subjectForFill = subs[fillAttempts % subs.length] || subs[0];
-            $('stat').textContent = `[Topping up... ${stillNeeded} more unique question(s) needed]`;
             const missingPlan=remainingQuestionStylePlan(sessionExpectedStylePlan,Q);
+            let subjectForFill = missingPlan[0]?.subject || subs[fillAttempts % subs.length] || subs[0];
+            $('stat').textContent = `[Topping up... ${stillNeeded} more unique question(s) needed]`;
             let extra = await fetchViaPuter(subjectForFill, subMode, diff, stillNeeded, alreadyTakenHashes,missingPlan);
             if(extra && extra.length){
                 Q = Q.concat(extra);
