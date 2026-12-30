@@ -220,12 +220,10 @@ class MainActivity : ComponentActivity() {
                         it.matches(Regex("^[a-fA-F0-9]{40}$"))
                     } ?: continue
 
-                    // Only files already present in this installation are candidates.
-                    // A missing file is fetched on demand, not treated as an app update.
-                    if (previous == null) continue
-
-                    // Detection is hash-only and does not download website files.
-                    if (!gitBlobSha1(previous).equals(expectedSha, ignoreCase = true)) {
+                    // Every manifest entry is part of the installed website bundle.
+                    // A file added after this APK was built must be downloaded too;
+                    // otherwise new homepage media and newly published pages stay missing.
+                    if (previous == null || !gitBlobSha1(previous).equals(expectedSha, ignoreCase = true)) {
                         pendingUpdates.add(path to expectedSha)
                     }
                 }
