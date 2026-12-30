@@ -12,13 +12,13 @@ test('Single Player keeps all three live quiz metrics visible', () => {
   assert.match(html, /Confidence Index/);
   assert.doesNotMatch(html, /#quiz\s+#?liveMetricsDeck\s*\{\s*display\s*:\s*none/i);
 });
-test('redo and free practice keep History & Performance out of the active quiz/result flow', () => {
+test('redo attempts keep History & Performance out of the active quiz/result flow', () => {
   const sp = read('singleplay.js');
   assert.match(sp, /function updateSoloHistoryAccess\(\)/);
   assert.match(sp, /function setSoloActiveQuizState\(active\)/);
   assert.match(sp, /body\.esi-solo-quiz-active #historyWrap/);
   assert.match(sp, /function replayQuiz\(modeName,id\)[\s\S]*?\['historyToggleSetup','historyToggleResult'\]\.forEach\(buttonId=>\{const button=document\.getElementById\(buttonId\);if\(button\)\{button\.hidden=true;/);
-  assert.match(sp, /const showHistoryControls=historyAvailable&&!IS_REDO&&mode!=='free';/);
+  assert.match(sp, /const showHistoryControls=historyAvailable&&!IS_REDO;/);
   assert.match(sp, /if\(showHistoryControls\)\{[\s\S]*?renderHistory\(\)/);
 });
 test('quiz results do not wait for leaderboard or cloud-history writes', () => {
