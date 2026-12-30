@@ -71,7 +71,7 @@ jobs:
           const manifestPath = 'app-update-manifest.json';
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
           const listedFilesRaw = Array.isArray(manifest.files) ? manifest.files : Object.entries(manifest.files || {}).filter(([key]) => /^\d+$/.test(key)).map(([, value]) => value);
-          const listedFiles = listedFilesRaw.filter(file => String(file) !== 'esi-install-popup.js');
+          const listedFiles = listedFilesRaw;
           manifest.files = listedFiles;
           const hashes = {};
           for (const rawPath of listedFiles) {
