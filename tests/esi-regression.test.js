@@ -254,7 +254,7 @@ test('Standalone install popup is independent, top-layered, and follows the requ
   assert.match(popup, /const DELAY_MS = 15000/);
   assert.match(popup, /const VISIBLE_MS = 15000/);
   assert.match(popup, /const REPEAT_MS = 240000/);
-  assert.match(popup, /src="\\/logo\.jpg"/);
+  assert.match(popup, /src="\/logo\.jpg"/);
   assert.match(popup, /showPopover\(\)/);
   assert.match(popup, /MutationObserver/);
   assert.match(app, /function installNow\(\)/);
