@@ -4,7 +4,7 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2541';
+  const BUILD = '36.2542';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
@@ -769,7 +769,7 @@
   }
 
   function startInstallPopupV2() {
-    if (esiInstallPopupV2Started || location.pathname.toLowerCase().endsWith('/reset-password.html')) return;
+    if (esiInstallPopupV2Started) return;
     esiInstallPopupV2Started = true;
     scheduleInstallPopupV2(ESI_INSTALL_V2_DELAY_MS);
   }
@@ -1170,12 +1170,14 @@
     // Load the shared dimensional surface layer on every ESI page, including pages
     // that did not previously link the motion stylesheet directly.
     try{ensureCalmMotionStylesheet();}catch(error){console.warn('[ESI motion layer]',error);}
-    // Do not run install/theme/PWA setup over the standalone password-reset form.
+    // The install/update popup is intentionally enabled on every HTML page,
+    // including directly opened textbook, test-book and password-reset pages.
+    try{startInstallPopupV2();}catch(error){console.error('[ESI install popup]',error);}
+    // Keep the remaining PWA/theme setup away from the standalone reset form.
     if(location.pathname.toLowerCase().endsWith('/reset-password.html'))return;
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
-      startInstallPopupV2();
       if(isNativeAndroid()&&window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
         window.ESIAndroid.checkForWebsiteUpdates();
       }
