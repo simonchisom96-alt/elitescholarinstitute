@@ -681,6 +681,7 @@
     if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
     toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
   }
+  window.__ESIInstallNow = installNow;
   window.addEventListener('esi:install-popup-action',()=>{ try { Promise.resolve(installNow()).catch(error=>console.warn('[ESI install action]',error)); } catch(error) { console.warn('[ESI install action]',error); } });
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;updateInstallPopupV2Text();});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
