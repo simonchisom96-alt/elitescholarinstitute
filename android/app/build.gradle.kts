@@ -21,7 +21,7 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = 362434
-        versionName = "4.34"
+        versionName = "4.34" // no-key debug-signed fallback enabled
     }
 
     signingConfigs {
