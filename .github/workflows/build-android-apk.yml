@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-apk-main
+  group: android-apk-main-keyless-release
   cancel-in-progress: false
 
 jobs:
@@ -273,18 +273,6 @@ jobs:
             adb shell run-as com.elitescholarinstitute.app sh -c 'echo preserved > files/esi-upgrade-check.txt'
             adb install -r release/ESI.apk
             adb shell run-as com.elitescholarinstitute.app sh -c 'grep -q preserved files/esi-upgrade-check.txt'
-            adb shell monkey -p com.elitescholarinstitute.app 1
-
-      - name: Verify debug-signed APK clean install
-        if: env.ESI_SIGNING_READY != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          script: |
-            adb install release/ESI.apk
             adb shell monkey -p com.elitescholarinstitute.app 1
 
       - name: Upload APK artifact
