@@ -3623,22 +3623,59 @@ async function gen(autoRetryAttempt=0){
         if(!window.ESIQuestionGate) throw new Error('Question validation engine unavailable; no questions were published.');
         $('stat').textContent='Loading, please wait...';
         const publicationAudit=await withSoloTimeout(ESIQuestionGate.validateBatch(Q,'Single Player final publication gate'),35000,'Final question verification');
-        Q=publicationAudit.valid;
-        if(!publicationAudit.complete || Q.length!==totalRequested){
-            const auditError=new Error('The complete requested question set could not be independently verified. No partial quiz was published; rebuilding the set.');
+        // Keep only independently approved, unique questions. Any rejected or
+        // repeated item becomes a missing slot that must be replaced before start().
+        Q=[];
+        const finalUniqueHashes=new Set(seenHashes);
+        (publicationAudit.valid||[]).forEach(question=>{
+            if(!question||!question.q)return;
+            const fingerprint=hashQ(question.q);
+            if(finalUniqueHashes.has(fingerprint))return;
+            finalUniqueHashes.add(fingerprint);
+            Q.push(question);
+        });
+        let replacementAttempts=0;
+        const maxReplacementAttempts=Math.max(6,Math.min(24,subs.length*4,totalRequested*2));
+        while(Q.length<totalRequested && replacementAttempts<maxReplacementAttempts){
+            const missingPlan=remainingQuestionStylePlan(sessionExpectedStylePlan,Q);
+            if(!missingPlan.length)break;
+            const subjectForReplacement=missingPlan[0].subject||subs[0];
+            const subjectMissingPlan=missingPlan.filter(slot=>!slot.subject||slot.subject===subjectForReplacement);
+            if(!subjectMissingPlan.length)break;
+            replacementAttempts++;
+            $('stat').textContent='Verifying replacements... '+Q.length+'/'+totalRequested+' unique questions ready';
+            const excludedHashes=new Set([...finalUniqueHashes,...seenHashes,...sessionTakenHashes,...Q.map(q=>hashQ(q.q))]);
+            const replacements=await fetchViaPuter(subjectForReplacement,subMode,diff,subjectMissingPlan.length,excludedHashes,subjectMissingPlan);
+            if(!replacements.length)continue;
+            replacements.forEach(question=>{if(question&&question.q)generatedQuestionHashes.add(hashQ(question.q));});
+            const replacementAudit=await withSoloTimeout(
+                ESIQuestionGate.validateBatch(replacements,'Single Player unique replacement publication gate'),
+                35000,'Replacement question verification'
+            );
+            (replacementAudit.valid||[]).forEach(question=>{
+                if(!question||!question.q)return;
+                const fingerprint=hashQ(question.q);
+                if(finalUniqueHashes.has(fingerprint))return;
+                const slotIndex=subjectMissingPlan.findIndex(slot=>questionStyleMatches(question,slot));
+                if(slotIndex<0)return;
+                finalUniqueHashes.add(fingerprint);
+                Q.push(question);
+            });
+        }
+        if(Q.length!==totalRequested || !questionStylePlanMatches(Q,sessionExpectedStylePlan)){
+            const auditError=new Error('The complete requested set of unique, verified questions could not be prepared. No partial quiz was published.');
             auditError.code='ESI_QUESTION_SET_INCOMPLETE';
             throw auditError;
         }
-        if(!questionStylePlanMatches(Q,sessionExpectedStylePlan))throw new Error('The generated set did not meet the selected question-style proportions. Rebuilding before publication.');
-        const finalUniqueHashes=new Set();
+        const finalUniqueCheck=new Set();
         for(const question of Q){
             const fingerprint=hashQ(question.q);
-            if(seenHashes.has(fingerprint)||finalUniqueHashes.has(fingerprint)){
-                const duplicateError=new Error('A repeated or previously answered question was detected after validation. Rebuilding the complete quiz.');
-                duplicateError.code='ESI_RETRYABLE_AI';
+            if(seenHashes.has(fingerprint)||finalUniqueCheck.has(fingerprint)){
+                const duplicateError=new Error('A repeated question remained after replacement verification. No quiz was started.');
+                duplicateError.code='ESI_QUESTION_SET_INCOMPLETE';
                 throw duplicateError;
             }
-            finalUniqueHashes.add(fingerprint);
+            finalUniqueCheck.add(fingerprint);
         }
         if(publicationAudit.rejected.length) console.warn('[QuestionGate] Rejected '+publicationAudit.rejected.length+' Single Player question(s).',publicationAudit.rejected);
         const verifiedGeneratedBySubject={};

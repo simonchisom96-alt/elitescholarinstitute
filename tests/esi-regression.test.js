@@ -233,3 +233,15 @@ test('Style allocation is subject-aware and duplicate questions do not consume m
   assert.match(sp, /pendingStylePlan\.splice\(styleIndex,1\);\s*result\.push\(q\)/);
   assert.match(sp, /const maxFillAttempts=Math\.max\(2,Math\.min\(10,subs\.length\*2\)\)/);
 });
+
+
+test('Single Player replaces rejected or duplicate final-audit questions before starting', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /let replacementAttempts=0/);
+  assert.match(sp, /remainingQuestionStylePlan\(sessionExpectedStylePlan,Q\)/);
+  assert.match(sp, /fetchViaPuter\(subjectForReplacement,subMode,diff,subjectMissingPlan\.length,excludedHashes,subjectMissingPlan\)/);
+  assert.match(sp, /Single Player unique replacement publication gate/);
+  assert.match(sp, /if\(Q\.length!==totalRequested \|\| !questionStylePlanMatches\(Q,sessionExpectedStylePlan\)\)/);
+  assert.match(sp, /if\(seenHashes\.has\(fingerprint\)\|\|finalUniqueCheck\.has\(fingerprint\)\)/);
+  assert.ok(sp.indexOf('if(Q.length!==totalRequested || !questionStylePlanMatches(Q,sessionExpectedStylePlan))') < sp.indexOf('        start();', sp.indexOf('if(Q.length!==totalRequested || !questionStylePlanMatches(Q,sessionExpectedStylePlan))')));
+});
