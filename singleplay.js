@@ -4589,7 +4589,7 @@ async function buildSoloResultCanvasV2(){
  const score=Math.max(0,Math.min(100,Number(d.perc)||0));
  text(score.toFixed(0)+'%',W/2,690,'900 132px Arial,sans-serif','#ffd700');
  const subjects=(d.subjects||[]).join(' · ')||'GENERAL PRACTICE';
- text((subjects+' · '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')+' MODE').toUpperCase(),W/2,780,'700 23px Arial,sans-serif','#aebbd2');
+ text((subjects+' · '+(SOLO_SHARE_DIFF[d.diff]||d.diff||'Practice')+' · '+(SOLO_SHARE_MODE[d.mode]||d.mode||'Practice')).toUpperCase(),W/2,780,'700 23px Arial,sans-serif','#aebbd2');
  text(new Date(Number(d.when)||Date.now()).toLocaleString(),W/2,830,'600 20px Arial,sans-serif','#6f83a9');
  const total=Math.max(0,Number(d.total)||0),correct=Math.max(0,Number(d.correct)||0),attempted=Math.max(0,Number(d.attempted)||0);
  const accuracy=Math.max(0,Math.min(100,Number(d.attemptedAccuracy??(attempted?correct/attempted*100:0))||0)),avg=Number(d.avgSec)||0;

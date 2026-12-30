@@ -125,3 +125,9 @@ test('Single Player and Multiplayer export PDF from the same canvas used by thei
   assert.match(mp, /buildMatchResultCanvas\(\).*shareOrDownloadCanvas\(cv/);
   assert.match(mp, /buildMatchResultCanvas\(\).*shareOrDownloadCanvasAsPDF\(cv/);
 });
+
+test('Single Player reference-style receipt shows subject, difficulty and mode without duplicated labels', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /SOLO_SHARE_DIFF\[d\.diff\].*SOLO_SHARE_MODE\[d\.mode\]/);
+  assert.doesNotMatch(sp, /SOLO_SHARE_MODE\[d\.mode\]\|\|d\.mode\|\|'Practice'\)\+' MODE'/);
+});
