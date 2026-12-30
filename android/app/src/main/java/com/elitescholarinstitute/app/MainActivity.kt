@@ -191,12 +191,21 @@ class MainActivity : ComponentActivity() {
                 val manifestText = manifestConnection.inputStream.bufferedReader().use { it.readText() }
                 manifestConnection.disconnect()
                 val manifest = org.json.JSONObject(manifestText)
-                val files = manifest.optJSONArray("files") ?: throw IllegalStateException("Update manifest has no files")
+                // The website's generated manifest currently serializes its indexed file
+                // list as a JSON object ("0": "index.html", ...). Accept both that
+                // format and a JSON array so the APK can reliably detect website changes.
+                val fileNames = manifest.optJSONArray("files")?.let { array ->
+                    (0 until array.length()).map { index -> array.optString(index, "") }
+                } ?: manifest.optJSONObject("files")?.let { objectFiles ->
+                    (0 until objectFiles.length()).mapNotNull { index ->
+                        objectFiles.optString(index.toString(), "").takeIf { it.isNotBlank() }
+                    }
+                } ?: throw IllegalStateException("Update manifest has no readable files list")
                 val fileHashes = manifest.optJSONObject("fileHashes")
                 val pendingUpdates = mutableListOf<Pair<String, String>>()
 
-                for (index in 0 until files.length()) {
-                    val path = files.optString(index, "").trim().removePrefix("/")
+                for (fileName in fileNames) {
+                    val path = fileName.trim().removePrefix("/")
                     if (path.isBlank() || path.contains("..") || path.contains("?") || path.contains("#")) continue
                     if (path == "app-update-manifest.json") continue
                     checked++
