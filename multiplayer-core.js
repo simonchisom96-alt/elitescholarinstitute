@@ -6963,7 +6963,7 @@ function scoreForAnswer(m, qIdx, elapsedMs){
 async function syncMatchScoreMirror(matchId,uid,targetTotal){
     const scoreRef=mdb.ref(`mp_matches/${matchId}/scores/${uid}`);
     const target=Math.max(0,Number(targetTotal)||0);
-    for(let attempt=0;attempt<24;attempt++){
+    for(let attempt=0;attempt<100;attempt++){
         const snap=await scoreRef.get();
         const current=Math.max(0,Number(snap.val())||0);
         const diff=target-current;
@@ -6977,23 +6977,30 @@ async function syncMatchScoreMirror(matchId,uid,targetTotal){
     }
     return false;
 }
-async function applyMatchScoreDeltaOnce(matchId,uid,entryKey,delta){
+async function applyMatchScoreDeltaOnce(matchId,uid,entryKey,delta,retry=0){
     if(!matchId||!uid||!entryKey)return false;
-    const ledgerRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/scoreLedger/${uid}`);
-    const amount=Number(delta)||0;
-    const tx=await ledgerRef.transaction(current=>{
-        const state=current&&typeof current==='object'?current:{};
-        const entries=Object.assign({},state.entries||{});
-        if(Object.prototype.hasOwnProperty.call(entries,entryKey))return;
-        entries[entryKey]=amount;
-        const total=Math.max(0,(Number(state.total)||0)+amount);
-        return {total,entries};
-    },undefined,false);
-    const ledger=tx.snapshot.val();
-    if(ledger&&Number.isFinite(Number(ledger.total))){
-        await syncMatchScoreMirror(matchId,uid,ledger.total);
+    try{
+        const ledgerRef=mdb.ref(`mp_matches/${matchId}/questionGeneration/scoreLedger/${uid}`);
+        const amount=Number(delta)||0;
+        const tx=await ledgerRef.transaction(current=>{
+            const state=current&&typeof current==='object'?current:{};
+            const entries=Object.assign({},state.entries||{});
+            if(Object.prototype.hasOwnProperty.call(entries,entryKey))return;
+            entries[entryKey]=amount;
+            const total=Math.max(0,(Number(state.total)||0)+amount);
+            return {total,entries};
+        },undefined,false);
+        const ledger=tx.snapshot.val();
+        if(ledger&&Number.isFinite(Number(ledger.total))){
+            const mirrored=await syncMatchScoreMirror(matchId,uid,ledger.total);
+            if(!mirrored)throw new Error('Score mirror still pending.');
+        }
+        return tx.committed;
+    }catch(error){
+        console.warn('[Match] durable score award will retry:',uid,entryKey,error);
+        if(retry<6)setTimeout(()=>applyMatchScoreDeltaOnce(matchId,uid,entryKey,delta,retry+1).catch(()=>{}),900*(retry+1));
+        return false;
     }
-    return tx.committed;
 }
 function matchCorrectStreakBefore(match,uid,qIdx){
     let streak=0;
