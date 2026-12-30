@@ -248,14 +248,17 @@ test('Single Player replaces rejected or duplicate final-audit questions before 
 });
 
 
-test('Original app.js install popup uses the restored timing, logo and installed-app action', () => {
+test('Standalone install popup is independent, top-layered, and follows the requested timing', () => {
+  const popup = read('esi-install-popup.js');
   const app = read('app.js');
-  assert.match(app, /function startInstallPopupV2\(\) \{ scheduleInstall\(20000\); \}/);
-  assert.match(app, /function scheduleInstall\(delay=20000\)\{ if\(installTimer\)return;/);
-  assert.match(app, /hideTimer=setTimeout\(\(\)=>hideInstall\(false\),15000\)/);
-  assert.match(app, /scheduleInstall\(240000\)/);
-  assert.match(app, /img src="\/logo\.jpg"/);
+  assert.match(popup, /const DELAY_MS = 15000/);
+  assert.match(popup, /const VISIBLE_MS = 15000/);
+  assert.match(popup, /const REPEAT_MS = 240000/);
+  assert.match(popup, /src="\\/logo\.jpg"/);
+  assert.match(popup, /showPopover\(\)/);
+  assert.match(popup, /MutationObserver/);
   assert.match(app, /function installNow\(\)/);
+  assert.match(app, /window\.__ESIInstallNow = installNow/);
 });
 
 test('Single Player keeps style ratios internal while showing style and question kind', () => {
@@ -372,7 +375,7 @@ test('SPAK mode keeps its generation message stable before the final loading sta
   assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
 });
 
-test('All HTML pages use app.js only for the installation popup', () => {
+test('All HTML pages load the standalone installation popup', () => {
   const globalWorkflow = read('.github/workflows/global-popup-all-html.yml');
   const sw = read('sw.js');
   const apkWorkflow = read('.github/workflows/build-android-apk.yml');
@@ -380,9 +383,9 @@ test('All HTML pages use app.js only for the installation popup', () => {
   const listed = Array.isArray(manifest.files) ? manifest.files : Object.values(manifest.files || {});
   assert.match(globalWorkflow, /app\.js/);
   assert.match(globalWorkflow, /esi-install-popup\.js/);
-  assert.doesNotMatch(globalWorkflow, /const popupTag/);
-  assert.ok(!listed.includes('esi-install-popup.js'));
-  assert.doesNotMatch(sw, /esi-install-popup\.js/);
+  assert.match(globalWorkflow, /const popupTag/);
+  assert.ok(listed.includes('esi-install-popup.js'));
+  assert.match(sw, /esi-install-popup\.js/);
   assert.doesNotMatch(apkWorkflow, /esi-install-popup\.js/);
 });
 
