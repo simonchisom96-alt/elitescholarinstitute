@@ -3471,20 +3471,24 @@ async function changeUsername(){
 let tournamentLifecycleInterval=null;
 let tournamentLifecycleBusy=false;
 async function scanTournamentLifecycle(){
-    if(!MY_UID || tournamentLifecycleBusy)return;
+    if(!MY_UID||tournamentLifecycleBusy)return;
     tournamentLifecycleBusy=true;
     try{
         const snap=await mdb.ref('mp_tournaments').get();
         const all=snap.val()||{};
         for(const [tid,t] of Object.entries(all)){
-            if(!t || t.status!=='registration' || !t.scheduledStart || serverNow()<Number(t.scheduledStart))continue;
+            if(!t)continue;
             const players=Object.values(t.players||{});
-            // The server scheduler owns the 1-hour + 24-hour deletion deadlines.
-            // Clients only attempt to start a tournament; they never extend/delete it.
-            if(t.hostUid!==MY_UID && !players.some(p=>p.uid===MY_UID))continue;
-            if(players.length>=2)await checkTournamentAutoStart(tid,t);
+            const isParticipant=players.some(p=>p&&p.uid===MY_UID);
+            if(t.hostUid!==MY_UID&&!isParticipant)continue;
+            if(t.status==='registration'&&t.scheduledStart&&serverNow()>=Number(t.scheduledStart)&&players.length>=2){
+                await checkTournamentAutoStart(tid,t);
+            }else if(t.status==='active'){
+                if(t.teamMode&&t.teamMatchId)await checkTeamTournamentEnd(tid,t);
+                else if(t.bracket||t.rrMatches)await advanceTournamentIfNeeded(tid,t);
+            }
         }
-    }catch(e){console.warn('[TournamentExpiry] lifecycle scan failed',e);}
+    }catch(e){console.warn('[TournamentLifecycle] background scan failed',e);}
     finally{tournamentLifecycleBusy=false;}
 }
 function startTournamentLifecycleMonitor(){
@@ -9838,29 +9842,47 @@ async function checkTournamentReminder(tid, t){
 }
 
 let tTeamEndLock={};
-async function checkTeamTournamentEnd(tid, t){
+async function checkTeamTournamentEnd(tid,t){
     if(tTeamEndLock[tid])return;
     tTeamEndLock[tid]=true;
     try{
         const arbiter=await tournamentLifecycleArbiter(t);
         if(arbiter!==MY_UID)return;
-        let msnap=await mdb.ref('mp_matches/'+t.teamMatchId).get();
-        let m=msnap.val();
-        if(m && m.state==='ended'){
-            let scoreA=0, scoreB=0;
-            Object.entries(m.players||{}).forEach(([uid,p])=>{ if(p.team==='A')scoreA+=(m.scores[uid]||0); if(p.team==='B')scoreB+=(m.scores[uid]||0); });
-            let tn=t.teamNames||{A:'Team A',B:'Team B'};
-            let winnerTeam = scoreA===scoreB ? null : (scoreA>scoreB?'A':'B');
-            let champName = winnerTeam ? tn[winnerTeam] : 'Draw';
-            await mdb.ref('mp_tournaments/'+tid).update({status:'ended', visibility:'private', code:null, championName:champName, finalScoreA:scoreA, finalScoreB:scoreB, endedAt:firebase.database.ServerValue.TIMESTAMP, nextMatchInfo:null});
-            pushTournamentActivity(tid, winnerTeam ? `🏆 ${champName} wins the tournament! (${scoreA} - ${scoreB})` : `🤝 Tournament ended in a draw (${scoreA} - ${scoreB}).`);
-        }else if(t.roundDeadline && Date.now()>t.roundDeadline){
-            await mdb.ref('mp_tournaments/'+tid).update({status:'ended', visibility:'private', code:null, championUid:null, championName:'No one — the match wasn\u2019t finished within the time limit.', endedAt:firebase.database.ServerValue.TIMESTAMP, nextMatchInfo:null});
-            pushTournamentActivity(tid, `⛔ Time limit reached before the match finished — tournament ended with no champion.`);
-            Object.values(t.players||{}).forEach(player=>{ if(player&&player.uid) sendNotif(player.uid,'system', `"${t.name}" ended with no champion — the match wasn't completed in time.`); });
+        const snap=await mdb.ref('mp_matches/'+t.teamMatchId).get();
+        const match=snap.val(),now=serverNow();
+        const deadline=match&&match.state==='active'&&Number(match.matchStartedAt)
+            ?Number(match.matchStartedAt)+(Number(t.roundGapSeconds)||10800)*1000
+            :Number(t.roundDeadline)||0;
+        const completed=!!(match&&match.state==='ended');
+        const expired=!completed&&deadline>0&&now>deadline;
+        if(!completed&&!expired)return;
+        let scoreA=0,scoreB=0;
+        if(completed){
+            Object.entries(match.players||{}).forEach(([uid,p])=>{
+                if(p.team==='A')scoreA+=Number(match.scores&&match.scores[uid])||0;
+                if(p.team==='B')scoreB+=Number(match.scores&&match.scores[uid])||0;
+            });
         }
-    }catch(e){ console.warn('[Tournament] team-end check failed', e); }
-    finally{ tTeamEndLock[tid]=false; }
+        const names=t.teamNames||{A:'Team A',B:'Team B'};
+        const winnerTeam=completed?(scoreA===scoreB?null:(scoreA>scoreB?'A':'B')):null;
+        const championName=completed?(winnerTeam?names[winnerTeam]:'Draw'):'No champion — the match was not completed within the time limit.';
+        const update={
+            status:'ended',visibility:'private',code:null,championUid:null,championName,
+            finalScoreA:scoreA,finalScoreB:scoreB,
+            endedAt:firebase.database.ServerValue.TIMESTAMP,nextMatchInfo:null
+        };
+        const result=await mdb.ref('mp_tournaments/'+tid).transaction(current=>{
+            if(!current||current.status!=='active')return;
+            return Object.assign({},current,update);
+        },undefined,false);
+        if(!result.committed)return;
+        if(completed)pushTournamentActivity(tid,winnerTeam?`🏆 ${championName} wins the tournament! (${scoreA} - ${scoreB})`:`🤝 Tournament ended in a draw (${scoreA} - ${scoreB}).`);
+        else{
+            pushTournamentActivity(tid,'⛔ Time limit reached before the team match finished — tournament ended with no champion.');
+            Object.values(t.players||{}).forEach(player=>{if(player&&player.uid)sendNotif(player.uid,'system',`"${t.name}" ended with no champion — the match was not completed in time.`);});
+        }
+    }catch(e){console.warn('[Tournament] team-end check failed',e);}
+    finally{tTeamEndLock[tid]=false;}
 }
 async function spectateTournamentMatch(){
     if(!currentTournamentId)return;
