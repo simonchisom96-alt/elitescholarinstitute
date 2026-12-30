@@ -266,6 +266,9 @@ class MainActivity : ComponentActivity() {
                         "window.dispatchEvent(new CustomEvent('esi:files-updated',{detail:{checked:$checked,updated:$changed}}));",
                         null
                     )
+                    // Activate downloaded HTML, scripts and media immediately in the
+                    // current WebView instead of leaving the old page in memory.
+                    if (changed > 0) webView.post { webView.reload() }
                     finishUpdateScan()
                 }
             } catch (_: Exception) {
