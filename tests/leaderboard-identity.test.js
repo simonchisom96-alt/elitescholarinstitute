@@ -19,7 +19,7 @@ test('Anonymous Single Player history is temporary while signed-in history persi
   const solo = read('singleplay.js');
   const account = read('esi-account.js');
   const soloHtml = read('quiz1.html');
-  assert.ok(soloHtml.includes('singleplay.js?v=20261230-direct-solo-score-1'));
+  assert.ok(soloHtml.includes('singleplay.js?v=20261230-direct-solo-score-2'));
   assert.ok(solo.includes("sessionStorage.getItem('esi_guest_visit_active_v1')==='1'"));
   assert.ok(solo.includes('function isESIPermanentAccount()'));
   assert.ok(solo.includes('const historyAvailable=canUseSoloHistory();'));
