@@ -3275,7 +3275,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
         while(result.length<chunkCount && chunkAttempt<3){
             const needed=chunkCount-result.length;
             try{
-                const requestPrompt=chunkAttempt===0?prompt:(prompt+'\\nRETRY '+chunkAttempt+': The previous response supplied fewer than required. Generate exactly '+needed+' additional complete, fresh questions for '+subject+'. Do not repeat any question in this exclusion list: ['+[...avoidHashes].slice(-150).join(', ')+']. Return only a JSON array with the same schema.');
+                const requestPrompt=chunkAttempt===0?prompt:(prompt+'\nRETRY '+chunkAttempt+': The previous response supplied fewer than required. Generate exactly '+needed+' additional complete, fresh questions for '+subject+'. Do not repeat any question in this exclusion list: ['+[...avoidHashes].slice(-150).join(', ')+']. Return only a JSON array with the same schema.');
                 let res = await withSoloTimeout(ESIQuestionGate.chat(requestPrompt, {model: 'gpt-4o-mini'}),60000,'Question-generation request');
                 let txt = typeof res === 'string' ? res : res.message?.content || JSON.stringify(res);
                 txt = txt.replace(/```json|```/g, '').trim();
@@ -3288,7 +3288,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet){
                     if(!q.q || !q.options || q.options.length < 4) return;
                     q.subject = subject;
                     q.topic = chunkTopics[result.length] || chunkTopics[0] || '';
-                    q.options = q.options.map(o => String(o).replace(/^\\s*[A-D]\\s*[\\.\\)\\-]\\s*/i, '').trim()).slice(0, 4);
+                    q.options = q.options.map(o => String(o).replace(/^\s*[A-D]\s*[\.\)\-]\s*/i, '').trim()).slice(0, 4);
                     q.answer = parseInt(q.answer); if(isNaN(q.answer) || q.answer < 0 || q.answer > 3) q.answer = 0;
                     if(q.answer >= q.options.length) q.answer = 0;
                     normalizeExplanationCasing(q);
