@@ -189,10 +189,11 @@ test('The quiz mode chooser contains only the two mode buttons and no FAQ sectio
   assert.ok(!html.includes('FREQUENTLY ASKED QUESTIONS'));
 });
 
-test('Single Player scores use the same-site Cloudflare route with verified central and Solo identities', () => {
+test('Single Player scores use the central ESI identity and trusted server-side Solo writer', () => {
   const account = read('esi-account.js');
   const solo = read('singleplay.js');
   const route = read('functions/api/esi/submit-score.js');
+  const backend = read('functions/index.js');
   assert.match(account, /soloEmail === centralEmail/);
   assert.doesNotMatch(account, /throw Object\.assign\(new Error\('Your ESI account signed in/);
   assert.match(account, /const identityReady = centralPermanentAccount/);
@@ -201,10 +202,13 @@ test('Single Player scores use the same-site Cloudflare route with verified cent
   assert.match(solo, /SOLO_SCORE_OUTBOX_KEY='esi_solo_score_outbox_v1'/);
   assert.match(solo, /async function flushSoloScoreOutbox\(\)/);
   assert.doesNotMatch(solo, /await ref\.set\(me\)/);
-  assert.match(route, /verifyToken\(centralHeader,PROJECTS\.central\)/);
-  assert.match(route, /verifyToken\(soloHeader,PROJECTS\.solo\)/);
-  assert.match(route, /mp_users\/\"\+central\.sub\+\"\/username/);
-  assert.match(route, /processedAttempts/);
+  assert.match(route, /SCORE_FUNCTION_URL/);
+  assert.match(route, /submitSinglePlayerScore/);
+  assert.doesNotMatch(route, /X-ESI-Solo-Authorization|leadersboard-7dacc/);
+  assert.match(backend, /exports\.submitSinglePlayerScore/);
+  assert.match(backend, /getAuth\(\)\.verifyIdToken/);
+  assert.match(backend, /soloLeaderboardAdminAuth\.getUserByEmail\(email\)/);
+  assert.match(backend, /processedAttempts/);
 });
 
 test('Multiplayer username changes immediately update the Single Player display identity', () => {

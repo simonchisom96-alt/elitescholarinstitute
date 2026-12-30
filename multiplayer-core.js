@@ -9010,6 +9010,7 @@ function calcMPRankingScore(e){
 let mpLeaderboardWritePending=false;
 let mpLeaderboardRetryInFlight=false;
 async function updateMPLeaderboard(){
+    // Anonymous sessions are temporary display identities and never enter rankings.
     // The authenticated central ESI UID is authoritative; anonymous and
     // temporary visit profiles can never create permanent ranking rows.
     const signedInUser=mauth&&mauth.currentUser;
