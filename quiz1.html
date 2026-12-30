@@ -642,7 +642,7 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
         <div id="topicPickWrap" class="esi-topic-stack"></div>
 
         <div class="mode-row">
-            <div class="mode-card on" id="m_spak" onclick="setMode('spak')"><div class="dots3" onclick="event.stopPropagation();infoMode('spak')">⋮</div><b>SPARK MODE</b><span>Answer as many questions as possible before your session timer ends.</span></div>
+            <div class="mode-card on" id="m_spak" onclick="setMode('spak')"><div class="dots3" onclick="event.stopPropagation();infoMode('spak')">⋮</div><b>SPAK MODE</b><span>Answer as many questions as possible before your session timer ends.</span></div>
 <div class="mode-card" id="m_speed" onclick="setMode('speed')"><div class="dots3" onclick="event.stopPropagation();infoMode('speed')">⋮</div><b>SPEED MODE</b><span>Each question has its own timer. When it ends, the next question opens.</span></div>
 <div class="mode-card" id="m_cbt" onclick="setMode('cbt')"><div class="dots3" onclick="event.stopPropagation();infoMode('cbt')">⋮</div><b>CBT MODE</b><span>Take a timed exam. Move between questions and submit when ready.</span></div>
 <div class="mode-card" id="m_read" onclick="setMode('read')"><div class="dots3" onclick="event.stopPropagation();infoMode('read')">⋮</div><b>READ MODE</b><span>Answer at your own pace and read the explanations as you go.</span></div>
@@ -664,7 +664,7 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
 <input id="qcount" type="number" placeholder="e.g. 20 questions" value="20" min="1" max="200" oninput="if(parseInt(this.value)>200){this.value=200; if(typeof toast==='function')toast('Maximum limit is 200 questions.');} else if(parseInt(this.value)<1 && this.value!==''){this.value=1;}">
 <div class="input-hint">Choose how many questions you want to answer.</div>
             </div>
-            <div id="spakBox"><label>SPARK session time (seconds)</label><input id="spakSec" type="number" inputmode="numeric" step="1" min="1" max="90" value="40" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>90)this.value=90;"><div class="input-hint">1–90 whole seconds for the entire session</div></div>
+            <div id="spakBox"><label>SPAK session time (seconds)</label><input id="spakSec" type="number" inputmode="numeric" step="1" min="1" max="90" value="40" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>90)this.value=90;"><div class="input-hint">1–90 whole seconds for the entire session</div></div>
 <div id="perBox" style="display:none"><label>SPEED time per question (seconds)</label><input id="per" type="number" inputmode="numeric" step="1" min="1" max="60" value="30" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>60)this.value=60;"><div class="input-hint">1–60 whole seconds for each question</div></div>
 <div id="totBox" style="display:none"><label>CBT total exam time (minutes)</label><input id="tot" type="number" inputmode="numeric" step="1" min="1" max="120" value="15" oninput="this.value=this.value.replace(/[^0-9]/g,'');if(Number(this.value)>120)this.value=120;"><div class="input-hint">1–120 whole minutes for the full exam</div></div>
             <div>
@@ -709,7 +709,7 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
 
     <div class="card" id="historyWrap" style="display:none" hidden aria-hidden="true">
         <h2>📜 History &amp; Performance</h2>
-<details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_spak"><summary>SPARK MODE HISTORY <span id="cnt_spak"></span></summary><div class="graph-wrap"><canvas id="g_spak" height="90"></canvas></div><div id="s_spak"></div><div id="h_spak"></div></details>
+<details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_spak"><summary>SPAK MODE HISTORY <span id="cnt_spak"></span></summary><div class="graph-wrap"><canvas id="g_spak" height="90"></canvas></div><div id="s_spak"></div><div id="h_spak"></div></details>
 <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_speed"><summary>SPEED MODE HISTORY <span id="cnt_speed"></span></summary><div class="graph-wrap"><canvas id="g_speed" height="90"></canvas></div><div id="s_speed"></div><div id="h_speed"></div></details>
 <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_cbt"><summary>CBT MODE HISTORY <span id="cnt_cbt"></span></summary><div class="graph-wrap"><canvas id="g_cbt" height="90"></canvas></div><div id="s_cbt"></div><div id="h_cbt"></div></details>
 <details style="margin-top:6px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px" id="det_read"><summary>READ MODE HISTORY <span id="cnt_read"></span></summary><div class="graph-wrap"><canvas id="g_read" height="90"></canvas></div><div id="s_read"></div><div id="h_read"></div></details>
@@ -859,7 +859,7 @@ body * {
 
 <script src="./esi-question-validator.js?v=20261128-gate-7"></script>
 <script src="./esi-account.js?v=20261229-four-mode-history-1"></script>
-<script src="./singleplay.js?v=20261230-direct-solo-score-1"></script>
+<script src="./singleplay.js?v=20261230-direct-solo-score-2"></script>
 <script>
 (function(){
 function install(){
