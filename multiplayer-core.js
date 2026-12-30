@@ -4892,6 +4892,7 @@ function mpQuestionHashes(questions){
 }
 function mpTargetQuestionCount(match){
     const loaded=mpQuestionList(match&&match.questions).length;
+    if(match&&match.suddenDeathActive)return loaded;
     return Math.max(loaded,mpConfiguredQuestionTarget(match&&match.settings,match&&match.questionTargetCount));
 }
 function mpInitialPoolSettings(settings){
@@ -7064,6 +7065,7 @@ function renderMatchScreen(matchId, m){
     if(!q){ return; }
     if(matchLocalState.lastQIdx!==qIdx){
         matchLocalState.lastQIdx=qIdx;
+        if(m.suddenDeathActive)matchLocalState.sessionDeadlineHandled=false;
         matchLocalState.qRenderStart=Date.now();
         matchLocalState.scoredQ=matchLocalState.scoredQ||{};
         matchLocalState.freezeExtraMs=0;
@@ -7157,8 +7159,10 @@ function renderMatchScreen(matchId, m){
         let swWrap2=$('matchSwitchWrap'); if(swWrap2) swWrap2.style.display='none';
     }
     // ---- progress + timer ----
-    $('mQc').textContent=`${isSpectating?'👁 SPECTATING • ':''}Question ${qIdx+1} / ${m.questionTargetCount||m.settings.qcount||m.questions.length}${q.subject?(' • '+q.subject):''}${(()=>{ const shown=(window.ESITopics && m.settings && m.settings.topics)?ESITopics.displayable(m.settings.topics,5):[]; if(shown.length && q.topic) return ' • '+q.topic; if(shown.length) return ' • '+shown.join(' · '); return ''; })()}`;
-    $('mProg').style.width=Math.round((qIdx/(m.questionTargetCount||m.settings.qcount||m.questions.length||1))*100)+'%';
+    const visibleTarget=mpTargetQuestionCount(m);
+    const modeLabel=m.suddenDeathActive?'Sudden Death':m.settings&&m.settings.mode==='spak'?'SPAK':'Question';
+    $('mQc').textContent=`${isSpectating?'👁 SPECTATING • ':''}${modeLabel} • ${qIdx+1}${m.settings&&m.settings.mode==='spak'&&!m.suddenDeathActive?'':' / '+visibleTarget}${q.subject?(' • '+q.subject):''}${(()=>{ const shown=(window.ESITopics && m.settings && m.settings.topics)?ESITopics.displayable(m.settings.topics,5):[]; if(shown.length && q.topic) return ' • '+q.topic; if(shown.length) return ' • '+shown.join(' · '); return ''; })()}`;
+    $('mProg').style.width=Math.round((qIdx/(visibleTarget||1))*100)+'%';
     // ---- question + options ----
     $('mQt').textContent=q.q;
     let keyEntryForFlag = m.answerKey && m.answerKey[qIdx];
@@ -7297,12 +7301,19 @@ async function forceTimedQuestionAdvance(matchId,qIdx,totalQ){
 async function finishMatchAtSessionDeadline(matchId){
     if(!matchId)return;
     try{
+        const snap=await mdb.ref('mp_matches/'+matchId).get();
+        const match=snap.val();
+        if(!match||match.state!=='active')return;
+        if((match.settings&&match.settings.mode==='cbt')||match.tournamentId){
+            await resolveEndOrSuddenDeath(matchId,Number(match.currentQ)||0,mpQuestionList(match.questions).length);
+            return;
+        }
         const stateRef=mdb.ref('mp_matches/'+matchId+'/state');
         const claim=await stateRef.transaction(value=>value==='active'?'ending':undefined,undefined,false);
         if(!claim.committed)return;
         await new Promise(resolve=>setTimeout(resolve,350));
-        const snap=await mdb.ref('mp_matches/'+matchId).get();
-        const fresh=snap.val();
+        const freshSnap=await mdb.ref('mp_matches/'+matchId).get();
+        const fresh=freshSnap.val();
         if(fresh&&fresh.state==='ending')await endMatch(matchId,fresh);
     }catch(error){console.warn('[Match] session deadline finalization retry:',error);}
 }
@@ -7310,8 +7321,9 @@ function startOrUpdateTimer(matchId,m,qIdx){
     clearInterval(matchLocalState.timerHandle);
     const s=m.settings||{},mode=s.mode;
     if(mode==='free'){$('mTimer').textContent='∞ No Timer';return;}
-    const perQuestion=mode==='speed';
-    const sessionTimer=mode==='spak'||mode==='cbt';
+    const suddenDeathClock=!!(m.suddenDeathActive&&['spak','cbt'].includes(mode));
+    const perQuestion=mode==='speed'||suddenDeathClock;
+    const sessionTimer=!suddenDeathClock&&(mode==='spak'||mode==='cbt');
     const tick=()=>{
         const now=serverNow();
         let remainMs;
@@ -7545,7 +7557,9 @@ async function resolveEndOrSuddenDeath(matchId, fromQIdx, totalQ){
     try{
         let snap=await mdb.ref('mp_matches/'+matchId).get();
         let m=snap.val(); if(!m || m.state==='ended') return;
-        if(!m.teamMode&&!['spak','free'].includes(m.settings&&m.settings.mode)){
+        const mode=m.settings&&m.settings.mode;
+        const mayBreakTie=!m.teamMode&&(!!m.tournamentId||mode==='speed'||mode==='cbt');
+        if(mayBreakTie){
             let uids=Object.keys(m.players||{});
             if(uids.length===2){
                 let s0=m.scores[uids[0]]||0, s1=m.scores[uids[1]]||0;
@@ -7567,6 +7581,7 @@ async function resolveEndOrSuddenDeath(matchId, fromQIdx, totalQ){
                         // so no client ever sees a currentQ pointing at a question that doesn't exist yet.
                         updates[`mp_matches/${matchId}/currentQ`]=newIdx;
                         updates[`mp_matches/${matchId}/qStartedAt`]=firebase.database.ServerValue.TIMESTAMP;
+                        updates[`mp_matches/${matchId}/suddenDeathActive`]=true;
                         await mdb.ref().update(updates);
                         return;
                     }
