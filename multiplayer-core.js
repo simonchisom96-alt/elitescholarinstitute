@@ -7497,7 +7497,8 @@ async function processMatchTick(matchId,m,qIdx){
     if(!alreadyRevealed&&answeredCount>=m.playerCount){
         mdb.ref(`mp_matches/${matchId}/reveal/${qIdx}`).set(true).catch(()=>{});
     }
-    if(keyEntry){
+    const isMatchParticipant=!!(m.players&&m.players[MY_UID]);
+    if(isMatchParticipant&&keyEntry){
         const playerEntries=Object.entries(answeredMap);
         for(const [uid,answer] of playerEntries){
             if(!answer)continue;
@@ -7550,7 +7551,7 @@ async function processMatchTick(matchId,m,qIdx){
             }
         }
     }
-    if(alreadyRevealed||answeredCount>=m.playerCount){
+    if(isMatchParticipant&&(alreadyRevealed||answeredCount>=m.playerCount)){
         matchLocalState.advanceScheduled=matchLocalState.advanceScheduled||{};
         if(!matchLocalState.advanceScheduled[qIdx]){
             matchLocalState.advanceScheduled[qIdx]=true;
