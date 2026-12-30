@@ -1595,11 +1595,11 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="qmDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Mode</label><select id="qmMode"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
+                <div><label>Mode</label><select id="qmMode" onchange="setQMMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="qmCount" type="number" value="10" min="3" max="200"></div>
-                <div><label id="qmTimeLbl">Seconds / Question</label><input id="qmTime" type="number" value="20" min="5" max="120"></div>
+                <div><label id="qmTimeLbl">Session Minutes</label><input id="qmTime" type="number" value="40" min="1" max="90"></div>
             </div>
             <button class="btn btn-blue" style="margin-top:14px" onclick="startQuickMatchSearch()">🔎 Find Opponent</button>
             <div id="qmSearchStatus" style="text-align:center;margin-top:10px;font-size:11px;color:var(--muted)"></div>
@@ -1615,8 +1615,8 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <label>Subject(s)</label>
             <div class="subj-dd" id="crSubjectMini"></div>
             <div class="mode-row" style="margin-top:10px">
-                <div class="mode-card on" id="crm_spak" onclick="setCRMode('spak')"><b>SPAK</b><span>Per-question timer</span></div>
-                <div class="mode-card" id="crm_speed" onclick="setCRMode('speed')"><b>SPEED</b><span>Total timer</span></div>
+                <div class="mode-card on" id="crm_spak" onclick="setCRMode('spak')"><b>SPAK</b><span>Timed session • as many questions as possible</span></div>
+                <div class="mode-card" id="crm_speed" onclick="setCRMode('speed')"><b>SPEED</b><span>Per-question timer</span></div>
                 <div class="mode-card" id="crm_cbt" onclick="setCRMode('cbt')"><b>CBT MODE</b><span>Timed exam</span></div>
                 <div class="mode-card" id="crm_free" onclick="setCRMode('free')"><b>READ MODE</b><span>Untimed • unranked</span></div>
             </div>
@@ -1626,7 +1626,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="crCount" type="number" value="10" min="3" max="200"></div>
-                <div id="crTimeBox"><label id="crTimeLbl">Seconds / Question</label><input id="crTime" type="number" value="20" min="5" max="120"></div>
+                <div id="crTimeBox"><label id="crTimeLbl">Session Minutes</label><input id="crTime" type="number" value="40" min="1" max="90"></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Visibility</label><select id="crVisibility"><option value="public" selected>Public (anyone can join)</option><option value="private">Private (code only)</option></select></div>
@@ -1671,11 +1671,11 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <div class="subj-dd" id="chSubjectMini"></div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="chDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Mode</label><select id="chMode"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
+                <div><label>Mode</label><select id="chMode" onchange="setCHMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="chCount" type="number" value="10" min="3" max="200"></div>
-                <div><label id="chTimeLbl">Seconds / Question</label><input id="chTime" type="number" value="20" min="5" max="120"></div>
+                <div><label id="chTimeLbl">Session Minutes</label><input id="chTime" type="number" value="40" min="1" max="90"></div>
             </div>
             <button class="btn btn-gold" style="margin-top:14px" onclick="sendChallenge()">🚀 Send Challenge</button>
         </div>
@@ -1743,8 +1743,8 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <label>Subject(s)</label>
             <div class="subj-dd" id="ctSubjectMini"></div>
             <div class="mode-row" style="margin-top:8px">
-                <div class="mode-card on" id="ctm_spak" onclick="setCTMode('spak')"><b>SPAK</b><span>Per-question timer</span></div>
-                <div class="mode-card" id="ctm_speed" onclick="setCTMode('speed')"><b>SPEED</b><span>Total timer</span></div>
+                <div class="mode-card on" id="ctm_spak" onclick="setCTMode('spak')"><b>SPAK</b><span>Timed session • as many questions as possible</span></div>
+                <div class="mode-card" id="ctm_speed" onclick="setCTMode('speed')"><b>SPEED</b><span>Per-question timer</span></div>
                 <div class="mode-card" id="ctm_cbt" onclick="setCTMode('cbt')"><b>CBT MODE</b><span>Timed exam</span></div>
                 <div class="mode-card" id="ctm_free" onclick="setCTMode('free')"><b>READ MODE</b><span>Untimed • unranked</span></div>
             </div>
@@ -1758,7 +1758,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div><label>Questions/Match</label><input id="ctCount" type="number" value="8" min="3" max="200"></div>
             </div>
             <div class="row" style="margin-top:8px">
-                <div id="ctTimeBox"><label id="ctTimeLbl">Seconds/Question</label><input id="ctTime" type="number" value="20" min="5" max="120"></div>
+                <div id="ctTimeBox"><label id="ctTimeLbl">Session Minutes</label><input id="ctTime" type="number" value="40" min="1" max="90"></div>
                 <div><label>Max Players</label><select id="ctMax"><option value="4">4</option><option value="8" selected>8</option><option value="16">16</option><option value="32">32</option></select></div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:var(--card2);border:1px solid var(--border);border-radius:9px">
@@ -1851,7 +1851,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             
 <script src="./esi-question-validator.js?v=20261201-math-parallel-audit-2"></script>
 <script src="./esi-account.js?v=20261225-linked-solo-auth-2"></script>
-<script src="multiplayer.js?v=20261222-guest-progress-friends-2"></script>
+<script src="multiplayer.js?v=20261230-four-mode-round-robin-1"></script>
 
 </body>
 </html>
