@@ -20,8 +20,8 @@ android {
         applicationId = "com.elitescholarinstitute.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 362436
-        versionName = "4.36" // no-key debug-signed fallback enabled
+        versionCode = 362437
+        versionName = "4.37" // no-key debug-signed fallback enabled
     }
 
     signingConfigs {
