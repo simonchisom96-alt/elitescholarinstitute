@@ -157,6 +157,9 @@ test('Multiplayer mode settings use session SPAK, per-question SPEED, timed CBT 
   assert.match(core, /totalSeconds:ctMode==='spak'\?timeValue:null/);
   assert.match(core, /Number\(s\.totalSeconds\)\|\|Number\(s\.totalMinutes\)\|\|40/);
   assert.match(core, /label:'Session Seconds'/);
+  assert.match(core, /cbt:\{label:'Exam Minutes',min:1,max:120,value:15\}/);
+  assert.match(core, /const mpModeTimeValues=Object\.create\(null\)/);
+  assert.match(core, /time\.dataset\.mpMode=mode/);
   assert.match(core, /✓ Selected:/);
   assert.match(core, /perQ:crMode==='speed'\?timeValue:null/);
   assert.match(core, /perQ:mode==='speed'\?timeValue:null/);
