@@ -1,10 +1,10 @@
-/* Elite Scholar Institute — application controller 36.2541 */
+/* Elite Scholar Institute — application controller 36.2543 */
 (() => {
   'use strict';
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2542';
+  const BUILD = '36.2543';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
@@ -674,13 +674,14 @@
 
   function createInstallPopupV2() {
     if (esiInstallPopupV2 && esiInstallPopupV2.isConnected) return esiInstallPopupV2;
-    const popup = document.createElement('aside');
+    const popup = document.createElement('dialog');
     popup.id = 'esiInstallPopupV2';
-    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', 'Install or update Elite Scholar Institute');
+    popup.setAttribute('aria-modal', 'true');
     popup.setAttribute('aria-label', 'Install or update Elite Scholar Institute');
     popup.style.cssText = [
-      'position:fixed','top:calc(14px + env(safe-area-inset-top))','left:50%',
-      'width:min(410px,calc(100vw - 28px))','box-sizing:border-box','z-index:2147483647',
+      'position:fixed','top:calc(14px + env(safe-area-inset-top))','left:50%','margin:0',
+      'width:min(410px,calc(100vw - 28px))','max-width:none','max-height:none','box-sizing:border-box','z-index:2147483647',
       'padding:15px','border:1px solid rgba(212,175,55,.85)','border-radius:18px',
       'background:linear-gradient(145deg,#071a38 0%,#04142f 72%,#0b2448 100%)',
       'color:#fff','box-shadow:0 16px 48px rgba(0,0,0,.42)',
@@ -698,7 +699,8 @@
       '</div>'+
       '<button type="button" data-esi-v2-action style="display:block;width:100%;margin-top:13px;padding:12px 14px;border:0;border-radius:11px;background:linear-gradient(90deg,#d4af37,#f5d778);color:#04142f;font-size:13px;font-weight:850;letter-spacing:.25px;cursor:pointer">INSTALL ESI</button>'+
       '<div style="margin-top:8px;color:#94a3b8;text-align:center;font-size:10px">Premium online tutorials for JAMB, WAEC, NECO & Post-UTME</div>';
-    (document.body || document.documentElement).appendChild(popup);
+    if (!document.getElementById('esiInstallPopupV2TopLayerStyle')) { const topStyle=document.createElement('style'); topStyle.id='esiInstallPopupV2TopLayerStyle'; topStyle.textContent='#esiInstallPopupV2::backdrop{background:transparent!important}#esiInstallPopupV2{inset:auto!important}'; (document.head||document.documentElement).appendChild(topStyle); }
+    document.documentElement.appendChild(popup);
     popup.querySelector('[data-esi-v2-close]').addEventListener('click', hideInstallPopupV2);
     popup.querySelector('[data-esi-v2-action]').addEventListener('click', async () => {
       hideInstallPopupV2();
@@ -739,6 +741,7 @@
     }
     const popup = createInstallPopupV2();
     updateInstallPopupV2Text();
+    try { if (!popup.open && typeof popup.showModal === 'function') popup.showModal(); else if (!popup.open) popup.setAttribute('open',''); } catch (_) { popup.setAttribute('open',''); }
     popup.style.setProperty('display','block','important');
     popup.style.setProperty('opacity','1','important');
     popup.style.setProperty('visibility','visible','important');
@@ -762,6 +765,7 @@
       esiInstallPopupV2.style.setProperty('visibility','hidden','important');
       esiInstallPopupV2.style.setProperty('pointer-events','none','important');
       esiInstallPopupV2.style.setProperty('transform','translate(-50%,-16px)','important');
+      try { if (esiInstallPopupV2.open && typeof esiInstallPopupV2.close === 'function') esiInstallPopupV2.close(); else esiInstallPopupV2.removeAttribute('open'); } catch (_) { esiInstallPopupV2.removeAttribute('open'); }
     }
     clearTimeout(esiInstallPopupV2HideTimer);
     clearTimeout(esiInstallPopupV2NextTimer);
@@ -812,11 +816,10 @@
           }
         });
       });
-      // Check again whenever the app returns to the foreground, plus periodically
-      // during long sessions, so an open app does not stay on an old build.
+      // Check immediately on startup, every page return, and whenever the app
+      // becomes visible. No five-minute polling delay is used.
       document.addEventListener('visibilitychange',checkForUpdate);
       window.addEventListener('pageshow',checkForUpdate);
-      window.setInterval(checkForUpdate,5*60*1000);
       return registration;
     }catch(error){
       console.warn('[ESI update] Service worker update check failed:',error);
