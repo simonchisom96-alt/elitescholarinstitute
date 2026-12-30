@@ -1,10 +1,10 @@
-/* Elite Scholar Institute — application controller 36.2540 */
+/* Elite Scholar Institute — application controller 36.2541 */
 (() => {
   'use strict';
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2540';
+  const BUILD = '36.2541';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
@@ -658,8 +658,122 @@
     if(isIOS){toast('Tap Share, then choose Add to Home Screen.','#2563eb');return;}
     toast('Use your browser menu and choose Install app or Add to home screen.','#2563eb');
   }
-  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;if(!isAndroid&&!isIOS)scheduleInstall(20000);});
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;window.__esiInstallAvailable=true;updateInstallPopupV2Text();});
   window.addEventListener('appinstalled',()=>{deferredInstall=null;window.__esiInstallAvailable=false;hideInstall();toast('App installed successfully','#16a34a');});
+
+  // Independent install/update popup V2. This deliberately does not reuse the
+  // legacy esiInstallPopup element, its timers, or its dismissal state.
+  let esiInstallPopupV2 = null;
+  let esiInstallPopupV2ShowTimer = null;
+  let esiInstallPopupV2HideTimer = null;
+  let esiInstallPopupV2NextTimer = null;
+  let esiInstallPopupV2Started = false;
+  const ESI_INSTALL_V2_DELAY_MS = 15000;
+  const ESI_INSTALL_V2_VISIBLE_MS = 10000;
+  const ESI_INSTALL_V2_REPEAT_MS = 240000;
+
+  function createInstallPopupV2() {
+    if (esiInstallPopupV2 && esiInstallPopupV2.isConnected) return esiInstallPopupV2;
+    const popup = document.createElement('aside');
+    popup.id = 'esiInstallPopupV2';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', 'Install or update Elite Scholar Institute');
+    popup.style.cssText = [
+      'position:fixed','top:calc(14px + env(safe-area-inset-top))','left:50%',
+      'width:min(410px,calc(100vw - 28px))','box-sizing:border-box','z-index:2147483647',
+      'padding:15px','border:1px solid rgba(212,175,55,.85)','border-radius:18px',
+      'background:linear-gradient(145deg,#071a38 0%,#04142f 72%,#0b2448 100%)',
+      'color:#fff','box-shadow:0 16px 48px rgba(0,0,0,.42)',
+      'opacity:0','visibility:hidden','pointer-events:none',
+      'transform:translate(-50%,-16px)',
+      'transition:opacity .22s ease,transform .22s ease,visibility .22s ease',
+      'font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'
+    ].join(';');
+    popup.innerHTML =
+      '<button type="button" data-esi-v2-close aria-label="Close popup" style="position:absolute;right:9px;top:9px;width:28px;height:28px;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:18px;line-height:1;cursor:pointer">×</button>'+
+      '<div style="display:flex;align-items:center;gap:11px;padding-right:27px">'+
+        '<img src="/logo.jpg" alt="" style="width:44px;height:44px;flex:0 0 44px;object-fit:cover;border-radius:12px;border:1px solid rgba(212,175,55,.65)">'+
+        '<div style="min-width:0"><strong style="display:block;color:#f5d778;font-size:13px;letter-spacing:.35px">ELITE SCHOLAR INSTITUTE</strong>'+
+        '<span data-esi-v2-message style="display:block;margin-top:4px;color:#e5e7eb;font-size:12px;line-height:1.45"></span></div>'+
+      '</div>'+
+      '<button type="button" data-esi-v2-action style="display:block;width:100%;margin-top:13px;padding:12px 14px;border:0;border-radius:11px;background:linear-gradient(90deg,#d4af37,#f5d778);color:#04142f;font-size:13px;font-weight:850;letter-spacing:.25px;cursor:pointer">INSTALL ESI</button>'+
+      '<div style="margin-top:8px;color:#94a3b8;text-align:center;font-size:10px">Premium online tutorials for JAMB, WAEC, NECO & Post-UTME</div>';
+    (document.body || document.documentElement).appendChild(popup);
+    popup.querySelector('[data-esi-v2-close]').addEventListener('click', hideInstallPopupV2);
+    popup.querySelector('[data-esi-v2-action]').addEventListener('click', async () => {
+      hideInstallPopupV2();
+      await installNow();
+    });
+    esiInstallPopupV2 = popup;
+    updateInstallPopupV2Text();
+    return popup;
+  }
+
+  function updateInstallPopupV2Text() {
+    if (!esiInstallPopupV2) return;
+    const message = esiInstallPopupV2.querySelector('[data-esi-v2-message]');
+    const action = esiInstallPopupV2.querySelector('[data-esi-v2-action]');
+    if (!message || !action) return;
+    if (isNativeAndroid()) {
+      message.textContent = 'Your installed ESI app can check the website for fresh files without reinstalling the APK.';
+      action.textContent = 'CHECK FOR UPDATES';
+    } else if (isInstalled()) {
+      message.textContent = 'ESI is already on this device. Check for the latest version or continue studying.';
+      action.textContent = 'CHECK / OPEN ESI';
+    } else if (isAndroid) {
+      message.textContent = 'Install ESI for quick access to your tutorials, CBT practice and study resources.';
+      action.textContent = 'INSTALL THE ESI APP';
+    } else if (isIOS) {
+      message.textContent = 'Add Elite Scholar Institute to your Home Screen for quick access to your studies.';
+      action.textContent = 'ADD TO HOME SCREEN';
+    } else {
+      message.textContent = 'Install Elite Scholar Institute for quick access to your tutorials and CBT practice.';
+      action.textContent = 'INSTALL ESI';
+    }
+  }
+
+  function showInstallPopupV2() {
+    if (document.visibilityState === 'hidden') {
+      scheduleInstallPopupV2(1000);
+      return;
+    }
+    const popup = createInstallPopupV2();
+    updateInstallPopupV2Text();
+    popup.style.setProperty('display','block','important');
+    popup.style.setProperty('opacity','1','important');
+    popup.style.setProperty('visibility','visible','important');
+    popup.style.setProperty('pointer-events','auto','important');
+    popup.style.setProperty('transform','translate(-50%,0)','important');
+    clearTimeout(esiInstallPopupV2HideTimer);
+    esiInstallPopupV2HideTimer = setTimeout(hideInstallPopupV2, ESI_INSTALL_V2_VISIBLE_MS);
+  }
+
+  function scheduleInstallPopupV2(delay) {
+    clearTimeout(esiInstallPopupV2ShowTimer);
+    esiInstallPopupV2ShowTimer = setTimeout(() => {
+      esiInstallPopupV2ShowTimer = null;
+      showInstallPopupV2();
+    }, Math.max(0, Number(delay) || 0));
+  }
+
+  function hideInstallPopupV2() {
+    if (esiInstallPopupV2) {
+      esiInstallPopupV2.style.setProperty('opacity','0','important');
+      esiInstallPopupV2.style.setProperty('visibility','hidden','important');
+      esiInstallPopupV2.style.setProperty('pointer-events','none','important');
+      esiInstallPopupV2.style.setProperty('transform','translate(-50%,-16px)','important');
+    }
+    clearTimeout(esiInstallPopupV2HideTimer);
+    clearTimeout(esiInstallPopupV2NextTimer);
+    esiInstallPopupV2NextTimer = setTimeout(() => scheduleInstallPopupV2(0), ESI_INSTALL_V2_REPEAT_MS);
+  }
+
+  function startInstallPopupV2() {
+    if (esiInstallPopupV2Started || location.pathname.toLowerCase().endsWith('/reset-password.html')) return;
+    esiInstallPopupV2Started = true;
+    scheduleInstallPopupV2(ESI_INSTALL_V2_DELAY_MS);
+  }
+  window.addEventListener('appinstalled', updateInstallPopupV2Text);
 
   async function registerServiceWorker(){
     // The native Android WebView has its own verified, per-file disk cache.
@@ -1061,8 +1175,7 @@
     try{ensureManifest();}catch(error){console.error('[ESI manifest]',error);}
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
-      createInstallUI();
-      if(!isNativeAndroid()) scheduleInstall(20000);
+      startInstallPopupV2();
       if(isNativeAndroid()&&window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
         window.ESIAndroid.checkForWebsiteUpdates();
       }
@@ -1072,7 +1185,7 @@
   }
   addEventListener('pageshow',()=>{
     repairMobileCompatibilityCSS();
-    if(!isNativeAndroid())scheduleInstall(20000);
+    startInstallPopupV2();
 });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
