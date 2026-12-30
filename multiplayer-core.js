@@ -6216,6 +6216,7 @@ function openQuickMatchModal(){
     $('qmSearchStatus').textContent='';
     openModal('qmModal');
 }
+const mpModeTimeValues=Object.create(null);
 function configureMPModeInputs(mode,countId,timeId,labelId,timeBoxId){
     const count=document.getElementById(countId),time=document.getElementById(timeId);
     const countBox=count&&count.parentElement;
@@ -6225,13 +6226,25 @@ function configureMPModeInputs(mode,countId,timeId,labelId,timeBoxId){
     const config={
         spak:{label:'Session Seconds',min:1,max:90,value:40},
         speed:{label:'Seconds / Question',min:1,max:60,value:30},
-        cbt:{label:'Exam Minutes',min:1,max:120,value:60},
+        cbt:{label:'Exam Minutes',min:1,max:120,value:15},
         free:{label:'No timer',min:1,max:120,value:60}
     }[mode]||{label:'Session Seconds',min:1,max:90,value:40};
+    const values=mpModeTimeValues[timeId]||(mpModeTimeValues[timeId]={spak:40,speed:30,cbt:15,free:60});
+    const previousMode=time.dataset.mpMode;
+    if(previousMode&&previousMode!==mode){
+        const previousValue=Number(time.value);
+        if(Number.isFinite(previousValue))values[previousMode]=previousValue;
+    }
+    if(previousMode!==mode){
+        const nextValue=Number(values[mode]);
+        time.value=String(Number.isFinite(nextValue)?nextValue:config.value);
+    }else{
+        const current=Number(time.value);
+        if(!Number.isFinite(current)||current<config.min||current>config.max)time.value=String(config.value);
+    }
+    time.dataset.mpMode=mode;
     if(labelId&&$(labelId))$(labelId).textContent=config.label;
     time.min=String(config.min);time.max=String(config.max);
-    const current=Number(time.value);
-    if(!Number.isFinite(current)||current<config.min||current>config.max)time.value=String(config.value);
     if(timeBox)timeBox.style.display=mode==='free'?'none':'block';
 }
 function updateMPModeSelectionLabel(id,mode){const label=$(id);if(!label)return;const names={spak:'SPAK',speed:'SPEED',cbt:'CBT MODE',free:'READ MODE'};label.textContent='✓ Selected: '+(names[mode]||String(mode||'').toUpperCase());}
