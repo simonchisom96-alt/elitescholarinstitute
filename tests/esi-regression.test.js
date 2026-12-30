@@ -145,3 +145,21 @@ test('SPAK starts with 15 unique questions and replenishes 15 in the background 
   assert.match(sp, /spakSessionHashes\.add\(h\);\s*Q\.push\(q\);/);
   assert.match(sp, /mode==='spak'\?SPAK_INITIAL_QUESTIONS:\(parseInt\(\$\('qcount'\)\.value\)\|\|0\)/);
 });
+
+
+test('Single Player generation retries incomplete batches without bypassing final verification', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /while\(result\.length<chunkCount && chunkAttempt<3\)/);
+  assert.match(sp, /ESI_QUESTION_SET_INCOMPLETE/);
+  assert.match(sp, /autoRetryAttempt<2/);
+  assert.match(sp, /ESIQuestionGate\.validateBatch\(Q,'Single Player final publication gate'\)/);
+  assert.match(sp, /if\(!publicationAudit\.complete \|\| Q\.length!==totalRequested\)/);
+});
+test('Single Player setup exposes a retry action after verified question generation fails', () => {
+  const html = read('quiz1.html');
+  const sp = read('singleplay.js');
+  assert.match(html, /Theory questions/);
+  assert.match(html, /button\.textContent='Try Again'/);
+  assert.match(sp, /retryButton\.textContent='Try Again'/);
+  assert.match(sp, /Tap Try Again/);
+});
