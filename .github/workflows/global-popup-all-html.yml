@@ -28,7 +28,7 @@ jobs:
           node <<'NODE'
           const fs = require('fs');
           const path = require('path');
-          const version = '20261230-global-popup-v4';
+          const version = '20261230-global-popup-v5';
           const ignored = new Set(['.git', '.github', 'node_modules']);
           const htmlFiles = [];
           function walk(dir) {
@@ -49,15 +49,31 @@ jobs:
               const clean = match[2].split(/[?#]/)[0].replace(/\\/g,'/');
               return clean.split('/').pop().toLowerCase() === 'app.js';
             });
+            let appTag = '';
             if (matches.length) {
               const first = matches[0];
               const updated = first[0].replace(/(\bsrc\s*=\s*)(["'])[^"']*\2/i, '$1"/app.js?v=' + version + '"');
+              appTag = updated;
               html = html.replace(first[0], updated);
               for (const duplicate of matches.slice(1)) html = html.replace(duplicate[0], '');
             } else {
-              const tag = '<script src="/app.js?v=' + version + '"></script>';
-              if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, tag + '\n</body>');
-              else html += '\n' + tag + '\n';
+              appTag = '<script src="/app.js?v=' + version + '" defer></script>';
+              if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, appTag + '\n</body>');
+              else html += '\n' + appTag + '\n';
+            }
+            const popupSrc = '/esi-install-popup.js?v=20261230-isolated-popup-v1';
+            const popupTags = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>\s*<\/script>/gi)];
+            const popupMatches = popupTags.filter(match => match[2].split(/[?#]/)[0].replace(/\\/g,'/').split('/').pop().toLowerCase() === 'esi-install-popup.js');
+            if (!popupMatches.length) {
+              const popupTag = '<script src="' + popupSrc + '" defer></script>';
+              if (appTag && html.includes(appTag)) html = html.replace(appTag, appTag + '\n' + popupTag);
+              else if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, popupTag + '\n</body>');
+              else html += '\n' + popupTag + '\n';
+            } else {
+              const firstPopup = popupMatches[0];
+              const updatedPopup = firstPopup[0].replace(/(\bsrc\s*=\s*)(["'])[^"']*\2/i, '$1"' + popupSrc + '"');
+              html = html.replace(firstPopup[0], updatedPopup);
+              for (const duplicate of popupMatches.slice(1)) html = html.replace(duplicate[0], '');
             }
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
@@ -65,6 +81,13 @@ jobs:
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
           const listedFiles = Array.isArray(manifest.files) ? manifest.files : Object.entries(manifest.files || {}).filter(([key]) => /^\d+$/.test(key)).map(([, value]) => value);
           if (!listedFiles.length) throw new Error('Update manifest files list is missing');
+          if (!listedFiles.includes('esi-install-popup.js')) {
+            if (Array.isArray(manifest.files)) manifest.files.push('esi-install-popup.js');
+            else {
+              const numericKeys = Object.keys(manifest.files || {}).filter(key => /^\d+$/.test(key)).map(Number);
+              manifest.files[String(Math.max(-1, ...numericKeys) + 1)] = 'esi-install-popup.js';
+            }
+          }
           const hashes = {};
           for (const rawPath of listedFiles) {
             const asset = String(rawPath || '').replace(/^\/+/, '');
