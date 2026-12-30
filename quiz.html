@@ -566,6 +566,7 @@ function closeYourCustomModal() {
         .mode-row{display:flex;gap:5px;margin-top:7px}
         .mode-card{flex:1;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px;position:relative;cursor:pointer;transition:all .2s ease}
         .mode-card.on{border-color:var(--accent);box-shadow:0 0 0 1px #ffd70044 inset,0 0 14px #ffd70022}
+        .mode-card.on::after{content:'✓';position:absolute;top:6px;right:7px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#071426;font-size:12px;font-weight:900;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.28)}
         .mode-card b{font-size:10.5px;display:block;color:var(--text);text-transform:capitalize}
         .mode-card span{font-size:8px;color:var(--muted)}
         .input-hint{font-size:8px;color:var(--muted2);margin-top:3px;line-height:1.2}
@@ -1599,7 +1600,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="qmCount" type="number" value="10" min="3" max="200"></div>
-                <div><label id="qmTimeLbl">Session Minutes</label><input id="qmTime" type="number" value="40" min="1" max="90"></div>
+                <div><label id="qmTimeLbl">Session Seconds</label><input id="qmTime" type="number" value="40" min="1" max="90"></div>
             </div>
             <button class="btn btn-blue" style="margin-top:14px" onclick="startQuickMatchSearch()">🔎 Find Opponent</button>
             <div id="qmSearchStatus" style="text-align:center;margin-top:10px;font-size:11px;color:var(--muted)"></div>
@@ -1626,7 +1627,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="crCount" type="number" value="10" min="3" max="200"></div>
-                <div id="crTimeBox"><label id="crTimeLbl">Session Minutes</label><input id="crTime" type="number" value="40" min="1" max="90"></div>
+                <div id="crTimeBox"><label id="crTimeLbl">Session Seconds</label><input id="crTime" type="number" value="40" min="1" max="90"></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Visibility</label><select id="crVisibility"><option value="public" selected>Public (anyone can join)</option><option value="private">Private (code only)</option></select></div>
@@ -1675,7 +1676,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="chCount" type="number" value="10" min="3" max="200"></div>
-                <div><label id="chTimeLbl">Session Minutes</label><input id="chTime" type="number" value="40" min="1" max="90"></div>
+                <div><label id="chTimeLbl">Session Seconds</label><input id="chTime" type="number" value="40" min="1" max="90"></div>
             </div>
             <button class="btn btn-gold" style="margin-top:14px" onclick="sendChallenge()">🚀 Send Challenge</button>
         </div>
@@ -1758,7 +1759,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div><label>Questions/Match</label><input id="ctCount" type="number" value="8" min="3" max="200"></div>
             </div>
             <div class="row" style="margin-top:8px">
-                <div id="ctTimeBox"><label id="ctTimeLbl">Session Minutes</label><input id="ctTime" type="number" value="40" min="1" max="90"></div>
+                <div id="ctTimeBox"><label id="ctTimeLbl">Session Seconds</label><input id="ctTime" type="number" value="40" min="1" max="90"></div>
                 <div><label>Max Players</label><select id="ctMax"><option value="4">4</option><option value="8" selected>8</option><option value="16">16</option><option value="32">32</option></select></div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:var(--card2);border:1px solid var(--border);border-radius:9px">
