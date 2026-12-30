@@ -100,8 +100,7 @@
     "reset-password.html",
     "esi-notification-bell-v2.js",
     "esi-notification-bell-v3.js",
-    "esi-calm-motion.css",
-    "esi-install-popup.js"
+    "esi-calm-motion.css"
   ],
   "fileHashes": {
     "index.html": "2b7bbf4ea0adf7855588d2e9be594c2a090a546f",
@@ -110,7 +109,7 @@
     "esi.jpg": "07530535b1c8f04a8a0da21a2478cace661c6770",
     "manifest.json": "0fe119318386205111db98fb9687a8466bf0fd79",
     "offline.html": "b4592148e264508f666cd128ef3b80c24ec3bfd3",
-    "app.js": "9093c8a30af1a13a7dbe7ed1bd2ea2ea5198995a",
+    "app.js": "301544e3592c72764ba0b30f44bbfb0a1b788f6f",
     "downloader.js": "6df96942797aed484fe075c030f0811fff4deb80",
     "Textbooks.html": "0cd2c30293df9b5dcfb172c0e07b4c07a0327fc0",
     "uniben.html": "719d792a76bcfa45535967e118dc76ca792289e3",
@@ -193,7 +192,7 @@
     "singleplay.js": "e83e4408881d7235f8c0a68dc44d92faca01c06f",
     "esi-question-validator.js": "c4f10f75cbc7b0da8b78f3e58918a43db65c17a8",
     "esi-account.js": "fa96918a58c63232f16c16a4ba36d34f457cc3bb",
-    "sw.js": "f0cbf7af6ae78a21ba51d39c9e3674b840dcb5d7",
+    "sw.js": "b4dfe7ff7275297531112f42b7843068ec373c88",
     "onesignal.js": "ab55ebc1445a292c20fbde0a5c0d615c041c1b26",
     "onesignal/OneSignalSDKWorker.js": "f674ccfd41ba2b0c5a51c621e9b6a691b99279da",
     "esi-ngl-redirect.js": "227216da96f6fac116ebbf442cae52d5ae1e9743",
