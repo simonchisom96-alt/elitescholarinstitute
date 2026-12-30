@@ -305,3 +305,26 @@ test('The score endpoint validates the central ESI token and fixes the legacy br
   assert.match(functions, /caller\.firebase && caller\.firebase\.sign_in_provider === "anonymous"/);
   assert.match(functions, /rowRef\.transaction/);
 });
+
+
+test('Single Player score delivery uses only the central ESI sign-in and trusted server writer', () => {
+  const solo = read('singleplay.js');
+  const route = read('functions/api/esi/submit-score.js');
+  const start = solo.indexOf('async function deliverSoloScore(item){');
+  const end = solo.indexOf('async function flushSoloScoreOutbox()', start);
+  assert.ok(start >= 0 && end > start);
+  const delivery = solo.slice(start, end);
+  assert.doesNotMatch(delivery, /soloUser|X-ESI-Solo-Authorization/);
+  assert.ok(delivery.includes('window.ESIAccount.getAuth()'));
+  assert.match(delivery, /Authorization/);
+  assert.match(route, /submitSinglePlayerScore/);
+  assert.doesNotMatch(route, /X-ESI-Solo-Authorization|leadersboard-7dacc/);
+});
+
+test('Multiplayer leaderboard repairs a missing signed-in profile row before reading the table', () => {
+  const multiplayer = read('multiplayer-core.js');
+  assert.match(multiplayer, /const signedInUser=mauth&&mauth\.currentUser/);
+  assert.match(multiplayer, /profileSnap=await mdb\.ref\('mp_users\/'\+uid\)\.get\(\)/);
+  assert.match(multiplayer, /await updateMPLeaderboard\(\)\.catch/);
+  assert.match(multiplayer, /await openLB\(\)/);
+});

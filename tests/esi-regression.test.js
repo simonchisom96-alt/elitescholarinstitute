@@ -363,3 +363,22 @@ test('SPAK starts with a smaller verified pool, shows alternating progress, and 
   assert.match(sp, /if\(mode===\'spak\'\)setTimeout\(\(\)=>\{if\(!IS_ENDING\)replenishSpakQueue\(\);\},0\)/);
   assert.match(sp, /const SPAK_BATCH_SIZES=\[20,15,10,10\]/);
 });
+
+
+test('SPARK mode keeps its generation message stable before the final loading stage', () => {
+  const solo = read('singleplay.js');
+  const html = read('quiz1.html');
+  assert.match(html, /SPARK MODE/);
+  assert.ok(solo.includes("m==='spak'?'SPARK'"));
+  assert.match(solo, /Generating questions, please wait\.\.\./);
+  assert.match(solo, /Loading, please wait\.\.\./);
+  assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
+});
+
+test('Install popup is re-armed when the page returns from the background', () => {
+  const app = read('app.js');
+  assert.match(app, /pageshow[\s\S]*?clearTimeout\(installTimer\)[\s\S]*?scheduleInstall\(12000\)/);
+  assert.match(app, /function createInstallUI\(\)/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /appinstalled/);
+});

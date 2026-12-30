@@ -3016,7 +3016,7 @@ function setSubMode(sm){
 }
 function infoMode(m){
  const d={spak:'Answer as many questions as possible. Your session ends when the timer runs out.',speed:'Each question has its own timer. When time runs out, the next question opens.',cbt:'Take a timed exam. Move between questions and submit when you are ready.',read:'Answer at your own pace and read the explanations as you go.'};
- $('infoT').textContent=m.toUpperCase()+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
+ $('infoT').textContent=(m==='spak'?'SPARK':m.toUpperCase())+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
 }
 // ===== SUBJECT DRAWER =====
 function openDrawer(){renderDrawerItems('');$('drawer').style.display='flex'}
@@ -3313,7 +3313,7 @@ async function fetchViaPuter(subject, subMode, diff, count, excludeHashSet, requ
         const chunkStylePlan=remainingStylePlan.splice(0,chunkCount);
         let pendingStylePlan=chunkStylePlan.slice();
         let randomSeed = Math.floor(Math.random()*1000000);
-        $('stat').textContent = mode==='spak'?'Generating...':`[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
+        $('stat').textContent = mode==='spak'?'Generating questions, please wait...':`[Processing batch... ${subject} batch ${ci+1}/${chunks.length} — gathered ${result.length}/${count}]`;
 
         // Randomly assign ONE topic per question index off the rotation queue,
         // instead of handing Puter the entire topic bank to wander through.
@@ -3479,13 +3479,9 @@ async function gen(autoRetryAttempt=0){
     $('go').textContent='Generating Questions, please wait...';
     let spakStatusCycle=null;
     if(mode==='spak'){
-        let showLoading=false;
-        $('stat').textContent='Generating...';
-        spakStatusCycle=setInterval(()=>{
-            if(IS_ENDING)return;
-            showLoading=!showLoading;
-            $('stat').textContent=showLoading?'Loading, please wait...':'Generating...';
-        },1100);
+        // Keep one calm status while the initial verified question pool is built.
+        // The status changes to "Loading, please wait..." only at the final load stage.
+        $('stat').textContent='Generating questions, please wait...';
     }
 
     // Subject quotas were allocated before cache lookup so cache and fresh paths share one style contract.
@@ -3501,7 +3497,7 @@ async function gen(autoRetryAttempt=0){
             perSubjectQuestions[subject] = [];
             if(quota <= 0) continue;
             if(mode==='spak'){
-                $('stat').textContent='Generating...';
+                $('stat').textContent='Generating questions, please wait...';
                 const localTakenHashes=new Set([...seenHashes,...sessionTakenHashes]);
                 const stylePlan=sessionExpectedStylePlan.slice(subs.slice(0,si).reduce((sum,_,idx)=>sum+quotas[idx],0),subs.slice(0,si+1).reduce((sum,_,idx)=>sum+quotas[idx],0));
                 const fresh=await fetchViaPuter(subject,subMode,diff,quota,localTakenHashes,stylePlan);
@@ -3512,7 +3508,7 @@ async function gen(autoRetryAttempt=0){
             }
 
             // ---- STEP 1: FIREBASE FIRST — check the shared question bank ----
-            $('stat').textContent = mode==='spak'?'Generating...':`[Loading Operations... checking ${subject} question bank]`;
+            $('stat').textContent = mode==='spak'?'Generating questions, please wait...':`[Loading Operations... checking ${subject} question bank]`;
             let bank = mode==='spak' ? await qbGetBankSample(subject, subMode, diff, 30) : await qbGetBank(subject, subMode, diff);
             let bankList = Object.values(bank || {});
             // Shuffle the candidate pool so repeated sessions don't always surface the
@@ -3539,7 +3535,7 @@ async function gen(autoRetryAttempt=0){
             const missingStylePlan=bankPick.remainingPlan;
             const shortfall=missingStylePlan.length;
             if(shortfall>0){
-                $('stat').textContent=`[Processing batch... generating ${shortfall} new ${subject} questions]`;
+                $('stat').textContent='Generating questions, please wait...';
                 const freshlyGenerated=await fetchViaPuter(subject,subMode,diff,shortfall,localTakenHashes,missingStylePlan);
                 perSubjectQuestions[subject]=perSubjectQuestions[subject].concat(freshlyGenerated);
                 freshlyGenerated.forEach(q=>{if(q&&q.q){localTakenHashes.add(hashQ(q.q));generatedQuestionHashes.add(hashQ(q.q));}});
@@ -4330,16 +4326,12 @@ async function deliverSoloScore(item){
         ? window.ESIAccount.getAuth() : null;
     const user=accountAuth&&accountAuth.currentUser;
     if(!user||user.isAnonymous)throw new Error('A permanent ESI account is required.');
-    const soloUser=auth&&auth.currentUser;
-    if(!soloUser||soloUser.isAnonymous||
-       String(soloUser.email||'').trim().toLowerCase()!==String(user.email||'').trim().toLowerCase()){
-        throw new Error('Your secure Single Player account is still connecting. Your score is safely queued.');
-    }
+    // The verified central ESI account is the only client identity required.
+    // The trusted server resolves the matching legacy Single Player UID by email.
     const token=await user.getIdToken();
-    const soloToken=await soloUser.getIdToken();
     const response=await fetch('/api/esi/submit-score',{
         method:'POST',
-        headers:{'Authorization':'Bearer '+token,'X-ESI-Solo-Authorization':'Bearer '+soloToken,'Content-Type':'application/json'},
+        headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
         body:JSON.stringify(item)
     });
     const data=await response.json().catch(()=>({}));

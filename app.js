@@ -4,7 +4,7 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2530';
+  const BUILD = '36.2537';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
@@ -1070,6 +1070,15 @@
     try{scheduleInitialLoaderFallback();}catch(error){console.error('[ESI loader]',error);}
     try{await registerServiceWorker();}catch(error){console.error('[ESI service worker]',error);}
   }
-  addEventListener('pageshow',()=>{repairMobileCompatibilityCSS();if(installShowCount<3)scheduleInstall(12000);});
+  addEventListener('pageshow',()=>{
+    repairMobileCompatibilityCSS();
+    // Re-arm the original install popup after a page is restored from the
+    // background/BFCache; an old four-minute retry must not hide it on return.
+    if(installShowCount<3&&(!installBox||installBox.style.visibility!=='visible')){
+        clearTimeout(installTimer);
+        installTimer=null;
+        scheduleInstall(12000);
+    }
+});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();

@@ -8616,6 +8616,8 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
     if(!leaderboardSaved){
         console.warn('[MP-LB] match profile was saved, but leaderboard row needs retry.');
         window.dispatchEvent(new CustomEvent('esi:multiplayer-leaderboard-pending'));
+    }else if(document.getElementById('lbModal')?.classList.contains('active')){
+        await openLB();
     }
 }
 
@@ -9009,22 +9011,46 @@ function calcMPRankingScore(e){
 let mpLeaderboardWritePending=false;
 let mpLeaderboardRetryInFlight=false;
 async function updateMPLeaderboard(){
-    // Anonymous sessions are temporary display identities and never enter rankings.
-    if(!ME||ME.isAnonymous||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous||mauth.currentUser.uid!==MY_UID||!String(ME.username||'').trim())return false;
-    let month=curMonthMP();let key=MP_LB_PREFIX+month;
+    // The authenticated central ESI UID is authoritative; anonymous and
+    // temporary visit profiles can never create permanent ranking rows.
+    const signedInUser=mauth&&mauth.currentUser;
+    if(!signedInUser||signedInUser.isAnonymous||!signedInUser.uid)return false;
+    const uid=signedInUser.uid;
+    if(MY_UID&&MY_UID!==uid)return false;
+    MY_UID=uid;
+
+    // Recover a missing/stale local profile from the central account record
+    // before deciding that this signed-in player has no leaderboard identity.
+    if(!ME||ME.uid!==uid||ME.isAnonymous||ME.isTemporary||!String(ME.username||'').trim()){
+        try{
+            const profileSnap=await mdb.ref('mp_users/'+uid).get();
+            const profile=profileSnap.val();
+            if(!profile||profile.isTemporary)return false;
+            ME={...profile,uid,isAnonymous:false};
+        }catch(error){
+            mpLeaderboardWritePending=true;
+            console.warn('[MP-LB] profile recovery before leaderboard write failed:',error&&error.message);
+            return false;
+        }
+    }
+    const name=String(ME.username||'').trim();
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(name))return false;
+
+    const month=curMonthMP();let key=MP_LB_PREFIX+month;
     let entry={
-        uid:MY_UID, name:ME.username, elo:ME.elo, wins:ME.wins||0, losses:ME.losses||0,
+        uid, name, elo:Number(ME.elo)||0, wins:ME.wins||0, losses:ME.losses||0,
         draws:ME.draws||0, totalMatches:ME.totalMatches||0, avatarEmoji:ME.avatarEmoji||'🎓',
         avgTeamContrib: ME.teamContribCount ? Math.round(ME.teamContribSum/ME.teamContribCount) : null,
         equippedNameColor: ME.equippedNameColor||null
     };
     entry.rankScore=calcMPRankingScore(entry);
     try{
-        await mdb.ref(key+'/'+MY_UID).set(entry);
+        await mdb.ref(key+'/'+uid).set(entry);
         mpLeaderboardWritePending=false;
         return true;
-    }catch(_error){
+    }catch(error){
         mpLeaderboardWritePending=true;
+        console.warn('[MP-LB] signed-in leaderboard write failed:',error&&error.message);
         return false;
     }
 }
@@ -9104,6 +9130,10 @@ function startMultiplayerLeaderboardAutoSlide(){
 
 async function openLB(){
     openModal('lbModal');
+    // Reconcile the signed-in player's own row before reading the live table.
+    if(mauth.currentUser&&!mauth.currentUser.isAnonymous){
+        await updateMPLeaderboard().catch(error=>console.warn('[MP-LB] open refresh deferred:',error&&error.message));
+    }
     $('lbPodium').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px">Calculating rankings...</div>';
     $('lbBody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:12px;color:var(--muted)">Loading...</td></tr>';
     let statusEl=$('lbSyncStatus');
