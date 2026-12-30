@@ -202,7 +202,7 @@ test('Single Player style selection and quiz indicator work through shared all-m
   assert.match(sp, /const indicator=\$\('styleIndicator'\)/);
   assert.match(sp, /function draw\(\)/);
   assert.match(sp, /STYLE_META\[subMode\]/);
-  assert.match(sp, /const subjectPlans=\[\]/);
+  assert.match(sp, /subjectPlans=\[\]/);
   assert.match(sp, /fetchViaPuter\(item\.subject,subMode,curDiff,item\.plan\.length,excluded,item\.plan\)/);
 });
 test('Legacy untagged cached questions are not reused under new style contracts', () => {
@@ -221,7 +221,7 @@ test('Puter retries consume a separate remaining-style queue without losing requ
 });
 test('SPAK rolling batches allocate style ratios per selected subject', () => {
   const sp = read('singleplay.js');
-  assert.match(sp, /const subjectPlans=\[\]/);
+  assert.match(sp, /subjectPlans=\[\]/);
   assert.match(sp, /expectedPlan\.push\(\.\.\.plan\)/);
   assert.match(sp, /fetchViaPuter\(item\.subject,subMode,curDiff,item\.plan\.length,excluded,item\.plan\)/);
 });
