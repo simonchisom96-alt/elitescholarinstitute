@@ -136,11 +136,12 @@
       'For Mathematics, independently recompute the exact result and substitute candidate roots or solutions back into the original expression; reject any key whose option does not exactly match the verified result.',
       'Evaluate all four options individually; exactly one must match the independently derived answer.',
       'For conceptual questions verify the underlying subject fact and one unambiguous answer.',
+      'Independently classify each question as calculation, reasoning, standard or theory. Verify esiKind and esiDepth accurately describe the actual stem; reject a mislabeled item. Calculation requires a numerical result computed from supplied values. Reasoning requires inference or multi-step application, not simple recall. Keep critical-thinking and very-challenging items genuinely demanding but concise.',
       'Reject incomplete, ambiguous, unsupported, factually questionable, duplicate, inconsistent or unverifiable items.',
       'Return ONLY JSON: {"results":[{"i":0,"pass":true,"reason":"brief reason"}]}.',
       'Include exactly one result for every index. Missing, malformed or uncertain verdicts are failures.',
       'Context: '+clean(context),
-      'Items: '+JSON.stringify(items.map((q,i)=>({i,subject:q.subject||'',topic:q.topic||'',q:q.q,options:q.options,answer:q.answer,explanation:q.explanation})))
+      'Items: '+JSON.stringify(items.map((q,i)=>({i,subject:q.subject||'',topic:q.topic||'',esiKind:q.esiKind||'',esiDepth:q.esiDepth||'',q:q.q,options:q.options,answer:q.answer,explanation:q.explanation})))
     ].join('\n');
     const parsed=await ai(prompt,'object');
     if(!parsed||!Array.isArray(parsed.results))throw new Error('Independent question review was incomplete.');
@@ -168,9 +169,9 @@
       'Independently solve the question first. Ensure exactly one of four options matches the correct result.',
       'If the original stem is ambiguous or lacks data, replace it with a complete self-contained question.',
       'For calculations, verify formula, arithmetic, units and precision. Make the explanation prove the exact selected option.',
-      'Preserve subject and topic where possible. Do not reuse the original flawed key if it is wrong.',
+      'Preserve subject, topic, esiKind and esiDepth. If style metadata is missing or incorrect, repair the item to match its assigned style. Do not reuse the original flawed key if it is wrong.',
       'Return ONLY a JSON array with exactly one complete object per input item.',
-      'Schema: {"subject":"...","topic":"...","q":"...","options":["...","...","...","..."],"answer":0,"explanation":"..."}',
+      'Schema: {"subject":"...","topic":"...","esiKind":"calculation|reasoning|standard|theory","esiDepth":"standard|critical|above_average|very_challenging","q":"...","options":["...","...","...","..."],"answer":0,"explanation":"..."}',
       'The answer is a zero-based integer 0-3. No markdown or extra text.',
       'Context: '+clean(context),
       'Failed items: '+JSON.stringify(rejected.map((x,i)=>({i,reason:x.reason,question:x.question})))

@@ -170,3 +170,40 @@ test('question verification retries temporary reviewer output failures while pre
   assert.match(gate, /validateBatch\(items,context\)/);
   assert.match(gate, /return \{valid,rejected,complete:valid\.length===input\.length\}/);
 });
+
+
+test('Single Player style labels are explicit, ordered and strongly selectable', () => {
+  const html = read('quiz1.html');
+  assert.match(html, /data-style="standard"[^>]*>STANDARD/);
+  assert.match(html, /data-style="conceptual"[^>]*>CRITICAL THINKING/);
+  assert.match(html, /data-style="numeric"[^>]*>CALCULATION/);
+  assert.match(html, /data-style="exhaustive"[^>]*>VERY CHALLENGING/);
+  assert.match(html, /\.submode-chip\.active:before/);
+  assert.match(html, /id="styleIndicator"/);
+});
+test('Single Player question style ratios are explicitly allocated and metadata-enforced', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /Math\.round\(n\*\.40\)/);
+  assert.match(sp, /Math\.round\(n\*\.45\)/);
+  assert.match(sp, /Math\.round\(n\*\.80\)/);
+  assert.match(sp, /Math\.round\(n\*\.70\)/);
+  assert.match(sp, /Math\.round\(n\*\.50\)/);
+  assert.match(sp, /questionStylePlanMatches\(Q,sessionExpectedStylePlan\)/);
+  assert.match(sp, /questionStylePlanMatches\(valid,batchOriginalStylePlan\)/);
+  assert.match(sp, /q\.esiKind/);
+  assert.match(sp, /q\.esiDepth/);
+});
+test('Single Player style selection and quiz indicator work through shared all-mode draw path', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /c\.dataset\.style===sm/);
+  assert.match(sp, /const indicator=\$\('styleIndicator'\)/);
+  assert.match(sp, /function draw\(\)/);
+  assert.match(sp, /STYLE_META\[subMode\]/);
+  assert.match(sp, /buildQuestionStylePlan\(subMode,SPAK_BATCH_SIZE\)/);
+  assert.match(sp, /fetchViaPuter\(subject,subMode,curDiff,shortfall,excluded,batchStylePlan\)/);
+});
+test('Legacy untagged cached questions are not reused under new style contracts', () => {
+  const sp = read('singleplay.js');
+  assert.match(sp, /elite_q_cache_style_v2_/);
+  assert.match(sp, /questionStylePlanMatches\(cachedEligible,sessionExpectedStylePlan\)/);
+});

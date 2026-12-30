@@ -241,8 +241,15 @@
         @keyframes pulse{from{opacity:0.5}to{opacity:1}}
 
         .submode-container{display:flex;gap:4px;margin-top:6px;overflow-x:auto;padding-bottom:2px}
-        .submode-chip{padding:4px 8px;font-size:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;white-space:nowrap}
-        .submode-chip.active{background:rgba(255,215,0,0.1);border-color:var(--accent);color:var(--text)}
+        .submode-chip{flex:1 1 44%;min-height:42px;padding:8px 10px;font-size:10px;font-weight:900;letter-spacing:.35px;background:var(--bg);border:2px solid var(--border);border-radius:9px;color:var(--muted);cursor:pointer;white-space:normal;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+        .submode-chip.active{background:linear-gradient(135deg,#ffe28a,#ffc928)!important;border:2px solid #fff!important;color:#07152b!important;box-shadow:0 0 0 3px rgba(255,200,40,.28),0 5px 15px rgba(255,190,20,.24)!important;transform:translateY(-1px)}
+        .submode-chip.active:before{content:'✓ SELECTED';display:block;font-size:8px;letter-spacing:.8px;margin-bottom:3px;color:#07152b}
+        .submode-chip:focus-visible{outline:3px solid var(--success);outline-offset:3px}
+        .submode-container{display:flex;flex-wrap:wrap;gap:8px;overflow:visible}
+        #styleIndicator{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 10px;padding:11px 13px;border:2px solid #d5a92a;border-radius:12px;background:linear-gradient(110deg,#102b4b,#183b60);color:#fff;box-shadow:0 5px 16px rgba(2,10,30,.18)}
+        #styleIndicator .style-main{font-size:12px;font-weight:950;letter-spacing:.8px;color:#ffe28a}
+        #styleIndicator .style-ratio{font-size:10px;font-weight:800;line-height:1.45;color:#fff}
+        #styleIndicator .style-kind{font-size:9px;font-weight:900;letter-spacing:.5px;padding:5px 8px;border-radius:7px;background:#ffe28a;color:#10233e}
 .trophy-badge{
   position:absolute; top:2px; right:2px;
   width:9px; height:9px; border-radius:50%;
@@ -644,10 +651,10 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
         <div style="margin-top:8px">
             <label>Choose question style</label>
             <div class="submode-container" id="submodeWrapper">
-                <div class="submode-chip active" onclick="setSubMode('standard')">Standard practice</div>
-                <div class="submode-chip" onclick="setSubMode('conceptual')">Understanding &amp; Reasoning</div>
-                <div class="submode-chip" onclick="setSubMode('numeric')">Calculation questions</div>
-                <div class="submode-chip" onclick="setSubMode('exhaustive')">Very challenging</div>
+                <button type="button" class="submode-chip active" data-style="standard" aria-pressed="true" onclick="setSubMode('standard')">STANDARD</button>
+                <button type="button" class="submode-chip" data-style="conceptual" aria-pressed="false" onclick="setSubMode('conceptual')">CRITICAL THINKING</button>
+                <button type="button" class="submode-chip" data-style="numeric" aria-pressed="false" onclick="setSubMode('numeric')">CALCULATION</button>
+                <button type="button" class="submode-chip" data-style="exhaustive" aria-pressed="false" onclick="setSubMode('exhaustive')">VERY CHALLENGING</button>
             </div>
         </div>
 
@@ -690,6 +697,7 @@ html[data-theme="light"] #setup .mode-card.on span{color:#174ea6!important}
             <div class="metric-box"><val id="m_speed_v">0.0s</val><lbl>Velocity/Q</lbl></div>
             <div class="metric-box"><val id="m_conf">0.0</val><lbl>Confidence Index</lbl></div>
         </div>
+        <div id="styleIndicator" role="status" aria-live="polite"><span class="style-main">STANDARD</span><span class="style-ratio">40% CALCULATION · 60% STANDARD PRACTICE</span><span class="style-kind">STANDARD QUESTION</span></div>
         <div id="pal" style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;max-height:64px;overflow-y:auto;padding-right:2px"></div>
         <div id="qt" style="font-weight:700;font-size:13px;margin:6px 0;line-height:1.5;color:var(--text);border-left:3px solid var(--accent);padding-left:8px"></div>
         <div id="op"></div>
