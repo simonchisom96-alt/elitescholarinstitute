@@ -4,7 +4,7 @@
   if (window.__esiControllerBootstrapped) return;
   window.__esiControllerBootstrapped = true;
 
-  const BUILD = '36.2538';
+  const BUILD = '36.2539';
   // Website-first bell fallback: render a real link immediately, without waiting
   // for Firebase, the service worker, or the standalone V3 script to finish.
   (function mountWebsiteBellFallback(){
