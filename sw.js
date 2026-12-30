@@ -1,5 +1,5 @@
 /* Elite Scholar Institute service worker — offline shell + runtime cache */
-const CACHE_VERSION = 'esi-cache-36.2545-appjs-install-popup';
+const CACHE_VERSION = 'esi-cache-36.2546-standalone-popup';
 const APP_SHELL = [
   '/', '/index.html', '/app-update-manifest.json', '/logo.jpg', '/advert.png', '/esi.jpg',
   '/manifest.json', '/offline.html', '/reset-password.html', '/app.js', '/onesignal.js', '/onesignal/OneSignalSDKWorker.js', '/esi-notification-bell-v2.js', '/esi-notification-bell-v3.js', '/esi-ngl-redirect.js', '/downloader.js',
@@ -66,6 +66,13 @@ self.addEventListener('fetch', event => {
         let html;
         try { html = await response.clone().text(); } catch (_) { return response; }
         if (!/<html[\s>]/i.test(html)) return response;
+        // Standalone install/update popup also runs on network and cached HTML pages.
+        const popupTag = '<script src="/esi-install-popup.js?v=20261230-global-popup-v9-standalone" defer></script>';
+        if (!html.includes('esi-install-popup.js')) {
+          const popupAt = html.toLowerCase().lastIndexOf('</body>');
+          if (popupAt >= 0) html = html.slice(0, popupAt) + popupTag + html.slice(popupAt);
+          else html += popupTag;
+        }
         // Independent notification control: never relies on app.js bell code.
         const pagePath = new URL(request.url).pathname.toLowerCase();
         if (pagePath !== '/notification.html') {
