@@ -195,8 +195,8 @@ jobs:
           grep -q 'allowFileAccess = true' "$TARGET"
           grep -q 'setDownloadListener' "$TARGET"
           grep -q 'downloadUrl' "$TARGET"
-          grep -q 'versionCode = 362436' android/app/build.gradle.kts
-          grep -q 'versionName = "4.36"' android/app/build.gradle.kts
+          grep -q 'versionCode = 362437' android/app/build.gradle.kts
+          grep -q 'versionName = "4.37"' android/app/build.gradle.kts
           echo "Android source passed the targeted pre-build checks."
 
       - name: Set up JDK 17
@@ -230,8 +230,8 @@ jobs:
           echo "$BADGING"
           EXPECTED_CODE=$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' android/app/build.gradle.kts | head -1)
           EXPECTED_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
-          test "$EXPECTED_CODE" = "362436"
-          test "$EXPECTED_NAME" = "4.36"
+          test "$EXPECTED_CODE" = "362437"
+          test "$EXPECTED_NAME" = "4.37"
           echo "$BADGING" | grep -E "package: name='com.elitescholarinstitute.app'.*versionCode='$EXPECTED_CODE'.*versionName='$EXPECTED_NAME'"
           echo "APK SHA-256: $(sha256sum release/ESI.apk | cut -d' ' -f1)"
           echo "APK bytes: $(wc -c < release/ESI.apk)"
