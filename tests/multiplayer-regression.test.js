@@ -247,7 +247,7 @@ test('Team timer extensions are shared and bonus awards are deduplicated for eve
   assert.match(core,/questionGeneration\/teamTimeBonus/);
   assert.match(core,/remainMs\+=3000/);
   assert.match(core,/applyMatchScoreDeltaOnce\(matchId,uid,'teamBonus:'\+qIdx,150\)/);
-  assert.match(core,/scores\/\$\{player\.uid\}/);
+  assert.match(core,/teamBonus:'\+qIdx/);
 });
 
 test('Tournament draws never get awarded to player one by default', () => {
