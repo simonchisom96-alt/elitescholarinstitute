@@ -6,7 +6,7 @@
 (function(){
   const core = document.createElement('script');
   // Versioned URL forces clients with a stale cached loader/service-worker response to fetch the latest Arena startup fixes.
-  core.src = './multiplayer-core.js?v=20261230-four-mode-round-robin-1';
+  core.src = './multiplayer-core.js?v=20261230-spak-seconds-selected-2';
   core.onload = function(){
     window.isUnlocked = function(){ return true; };
 
