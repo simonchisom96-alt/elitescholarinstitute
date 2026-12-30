@@ -1062,7 +1062,7 @@
     try{repairMobileCompatibilityCSS();}catch(error){console.error('[ESI mobile compatibility]',error);}
     try{
       createInstallUI();
-      scheduleInstall(12000);
+      if(!isNativeAndroid()) scheduleInstall(20000);
       if(isNativeAndroid()&&window.ESIAndroid&&typeof window.ESIAndroid.checkForWebsiteUpdates==='function') {
         window.ESIAndroid.checkForWebsiteUpdates();
       }
