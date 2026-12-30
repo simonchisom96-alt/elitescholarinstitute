@@ -675,6 +675,38 @@
     return String(snap.val() || '').trim();
   }
 
+
+  // Ensure every permanent ESI account has a zero-score Single Player leaderboard
+  // identity immediately. Existing statistics are always preserved.
+  async function ensureLeaderboardRegistration() {
+    const centralAuth = getCentralAuth();
+    if (!centralAuth) return false;
+    const centralUser = await waitForAuthReady(centralAuth);
+    if (!centralUser || centralUser.isAnonymous || !await pageUsesCentralIdentity(centralUser)) return false;
+    const nameSnap = await centralAuth.app.database().ref('mp_users/' + centralUser.uid + '/username').get();
+    const name = String(nameSnap.val() || '').trim();
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) return false;
+    const soloAuth = getSoloAuth();
+    const soloUser = soloAuth ? await waitForAuthReady(soloAuth) : null;
+    if (!soloUser || soloUser.isAnonymous || String(soloUser.email || '').trim().toLowerCase() !== String(centralUser.email || '').trim().toLowerCase()) return false;
+    const soloDb = soloAuth.app.database();
+    const lower = name.toLowerCase();
+    const reservation = await soloDb.ref('leaderboard_names/' + lower).transaction(current => {
+      const owner = current && typeof current === 'object' ? current.uid : current;
+      if (owner && owner !== soloUser.uid) return;
+      return { uid: soloUser.uid, name };
+    }, undefined, false);
+    if (!reservation.committed) throw new Error('That username is already reserved in Single Player.');
+    const month = new Date().toISOString().slice(0, 7);
+    const rowRef = soloDb.ref('leaderboard/' + month + '/' + soloUser.uid);
+    const row = await rowRef.transaction(current => ({
+      name, quizCount: 0, totalScore: 0, totalSpeed: 0, totalOps: 0,
+      avgScore: 0, avgSpeed: 0, rankScore: 0, lastSeen: Date.now(),
+      ...(current && typeof current === 'object' ? current : {}), name
+    }), undefined, false);
+    return !!row.committed;
+  }
+
   async function setPermanentUsername(value) {
     const cleaned = String(value || '').trim();
     if (!/^[A-Za-z0-9_]{3,20}$/.test(cleaned)) throw new Error('Use 3–20 letters, numbers or underscores for your permanent username.');
@@ -811,6 +843,7 @@
         localStorage.setItem('esi_shared_username_v1',
           JSON.stringify({ uid: centralUid, username: cleaned, updatedAt: Date.now() }));
       } catch (_) {}
+      await ensureLeaderboardRegistration().catch(error => console.warn('[ESI Account] initial Single Player leaderboard registration deferred:', error && error.message));
       window.dispatchEvent(new CustomEvent('esi:permanent-username-changed', {
         detail: { uid: centralUid, soloUid, username: cleaned, previousUsername: previousCentralName }
       }));
@@ -2583,7 +2616,7 @@
     return true;
   }
 
-  window.ESIAccount = { init, signIn, signOut, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getGuestUsername: guestDisplayName, getPermanentUsername, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
+  window.ESIAccount = { init, signIn, signOut, continueAsGuest, whenIdentityReady: () => identityReadyPromise, getAuth: () => readyAuth, getGuestUsername: guestDisplayName, getPermanentUsername, ensureLeaderboardRegistration, setPermanentUsername, syncSinglePlayerData: syncSinglePlayerNow, getAnsweredQuestionIds, recordAnsweredQuestionIds, getAnsweredQuestionStorageKey, clearFlaggedQuestionHistory, clearSinglePlayerHistory, persistSinglePlayerHistory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();

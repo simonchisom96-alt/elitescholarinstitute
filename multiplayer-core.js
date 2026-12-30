@@ -3492,7 +3492,33 @@ function startTournamentLifecycleMonitor(){
     if(!tournamentLifecycleInterval)tournamentLifecycleInterval=setInterval(scanTournamentLifecycle,60000);
 }
 
+let mpPermanentIdentitySync=null;
+async function ensurePermanentMPLeaderboardIdentity(){
+    if(!ME||ME.isAnonymous||!MY_UID||!mauth.currentUser||mauth.currentUser.isAnonymous)return false;
+    if(mpPermanentIdentitySync)return mpPermanentIdentitySync;
+    mpPermanentIdentitySync=(async()=>{
+        const masterName=window.ESIAccount&&typeof window.ESIAccount.getPermanentUsername==='function'
+            ? String(await window.ESIAccount.getPermanentUsername()||'').trim() : '';
+        if(!/^[A-Za-z0-9_]{3,20}$/.test(masterName))return false;
+        if(String(ME.username||'').toLowerCase()!==masterName.toLowerCase()){
+            ME={...ME,uid:MY_UID,username:masterName,usernameLower:masterName.toLowerCase()};
+            await mdb.ref('mp_users/'+MY_UID).update({username:masterName,usernameLower:masterName.toLowerCase(),uid:MY_UID});
+            cacheMPProfile();renderHubProfileHeader();renderProfileScreen();
+        }
+        return await updateMPLeaderboard();
+    })().catch(error=>{console.warn('[MP-LB] initial account registration deferred:',error&&error.message);return false;})
+      .finally(()=>{mpPermanentIdentitySync=null;});
+    return mpPermanentIdentitySync;
+}
+window.addEventListener('esi:permanent-username-changed',event=>{
+    const detail=event&&event.detail||{};
+    if(!ME||ME.isAnonymous||!MY_UID||!detail.username)return;
+    ME={...ME,username:String(detail.username).trim(),usernameLower:String(detail.username).trim().toLowerCase()};
+    cacheMPProfile();renderHubProfileHeader();renderProfileScreen();
+    mdb.ref('mp_users/'+MY_UID).update({username:ME.username,usernameLower:ME.usernameLower}).then(()=>updateMPLeaderboard()).catch(error=>console.warn('[MP-LB] renamed identity sync deferred:',error&&error.message));
+});
 function onProfileReady(){
+    if(ME&&!ME.isAnonymous)ensurePermanentMPLeaderboardIdentity();
     startTournamentLifecycleMonitor();
     renderHubProfileHeader();
     renderProfileScreen();
@@ -4343,8 +4369,8 @@ function openChallengeModal(uid,name){
     openModal('challengeModal');
 }
 $('chMode') && $('chMode').addEventListener && document.addEventListener('DOMContentLoaded',()=>{
-    $('chMode').addEventListener('change', ()=>{ $('chTimeLbl').textContent = $('chMode').value==='speed' ? 'Total Minutes' : 'Seconds / Question'; });
-    $('qmMode').addEventListener('change', ()=>{ $('qmTimeLbl').textContent = $('qmMode').value==='speed' ? 'Total Minutes' : 'Seconds / Question'; });
+    $('chMode').addEventListener('change', ()=>{ $('chTimeLbl').textContent = $('chMode').value==='spak' ? 'Seconds / Question' : $('chMode').value==='cbt' ? 'Exam Minutes' : $('chMode').value==='free' ? 'No timer' : 'Total Minutes'; });
+    $('qmMode').addEventListener('change', ()=>{ $('qmTimeLbl').textContent = $('qmMode').value==='spak' ? 'Seconds / Question' : $('qmMode').value==='cbt' ? 'Exam Minutes' : $('qmMode').value==='free' ? 'No timer' : 'Total Minutes'; });
 });
 
 let outgoingChallengeListenerAttached=false;
@@ -4422,7 +4448,7 @@ async function sendChallenge(){
         subjects:[...selSubjects.ch], topics:packTopicsForKey('ch'), difficulty:$('chDiff').value, subMode:'standard',
         mode:$('chMode').value, qcount:parseInt($('chCount').value)||10,
         perQ: $('chMode').value==='spak' ? (parseInt($('chTime').value)||20) : null,
-        totalMinutes: $('chMode').value==='speed' ? (parseInt($('chTime').value)||10) : null,
+        totalMinutes: ['speed','cbt'].includes($('chMode').value) ? (parseInt($('chTime').value)||($('chMode').value==='cbt'?60:10)) : null,
         teamMode:false
     };
     let cRef=mdb.ref('mp_challenges').push();
@@ -4921,9 +4947,9 @@ function openCreateRoomModal(context){
 }
 function setCRMode(mode){
     crMode=mode;
-    ['spak','speed','free'].forEach(m=>$('crm_'+m).classList.toggle('on', m===mode));
+    ['spak','speed','cbt','free'].forEach(m=>{const el=$('crm_'+m);if(el)el.classList.toggle('on',m===mode);});
     $('crTimeBox').style.display = mode==='free' ? 'none' : 'block';
-    $('crTimeLbl').textContent = mode==='speed' ? 'Total Minutes' : 'Seconds / Question';
+    $('crTimeLbl').textContent = mode==='spak' ? 'Seconds / Question' : mode==='cbt' ? 'Exam Minutes' : mode==='free' ? 'No timer' : 'Total Minutes';
     $('crRaceBox').style.display = mode==='spak' ? 'flex' : 'none';
 }
 function genRoomCode(){return 'ESI-'+Math.floor(1000+Math.random()*9000);}
@@ -4997,7 +5023,7 @@ async function createRoom(){
         subjects:[...selSubjects.cr], topics:packTopicsForKey('cr'), difficulty:$('crDiff').value, subMode:$('crSubMode').value,
         mode:crMode, qcount:parseInt($('crCount').value)||10,
         perQ: crMode==='spak' ? (parseInt($('crTime').value)||20) : null,
-        totalMinutes: crMode==='speed' ? (parseInt($('crTime').value)||10) : null,
+        totalMinutes: ['speed','cbt'].includes(crMode) ? (parseInt($('crTime').value)||(crMode==='cbt'?60:10)) : null,
         raceMode: crMode==='spak' ? !!$('crRaceMode').checked : false,
         teamMode, powerups, showExplanations
     };
@@ -5441,15 +5467,17 @@ function getESIInviteDetails(record, kind){
         : '';
     const time=mode==='speed'
         ? ((Number(settings.totalMinutes)||0)>0 ? (Number(settings.totalMinutes)+' min total') : 'Total timer')
-        : mode==='spak'
-            ? (perQ>0 ? (perQ+' sec/question'+(estimatedTotal?' (~'+estimatedTotal+' total)':'')) : 'Per-question timer')
-            : (mode==='free' ? 'Casual / untimed' : '');
+        : mode==='cbt'
+            ? ((Number(settings.totalMinutes)||60)+' min exam')
+            : mode==='spak'
+                ? (perQ>0 ? (perQ+' sec/question'+(estimatedTotal?' (~'+estimatedTotal+' total)':'')) : 'Per-question timer')
+                : (mode==='free' ? 'Untimed' : '');
     const scheduledStart=Number(record && record.scheduledStart)||0;
     return {
         subjects:subjects.slice(0,12).join(', '),
         qcount:qcount>0?String(qcount):'',
         difficulty:difficulty.slice(0,40),
-        mode:mode==='spak'?'SPAK':mode==='speed'?'SPEED':mode==='free'?'READ MODE':'',
+        mode:mode==='spak'?'SPAK':mode==='speed'?'SPEED':mode==='cbt'?'CBT MODE':mode==='free'?'READ MODE':'',
         time,
         title:String(record && (record.name||record.title)||'').trim().slice(0,100),
         starts:scheduledStart ? new Date(scheduledStart).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : ''
@@ -6173,7 +6201,7 @@ async function runQuickMatchSearch(){
     const timeValue=parseInt($('qmTime').value,10);
     if(!selSubjects.qm.size){toast('Choose at least one subject for Quick Match.');$('qmSearchStatus').textContent='Select one or more subjects to continue.';return;}
     if(!Number.isFinite(questionCount)||questionCount<3||questionCount>200){toast('Choose between 3 and 200 questions.');return;}
-    if(!Number.isFinite(timeValue)||timeValue<5||timeValue>120){toast('Enter a timer between 5 and 120.');return;}
+    if($('qmMode').value!=='free'&&(!Number.isFinite(timeValue)||timeValue<($('qmMode').value==='cbt'?1:5)||timeValue>($('qmMode').value==='cbt'?200:120))){toast($('qmMode').value==='cbt'?'Enter an exam duration between 1 and 200 minutes.':'Enter a timer between 5 and 120.');return;}
     // Start the visible search state synchronously on the tap. Network cleanup,
     // identity history and the room guard run concurrently instead of serially.
     const startSequence=++qmStartSequence;
@@ -6238,7 +6266,7 @@ async function runQuickMatchSearch(){
         subjects:[...selSubjects.qm],topics:packTopicsForKey('qm'),difficulty:$('qmDiff').value,subMode:'standard',
         mode:$('qmMode').value,qcount:parseInt($('qmCount').value)||10,
         perQ:$('qmMode').value==='spak'?(parseInt($('qmTime').value)||20):null,
-        totalMinutes:$('qmMode').value==='speed'?(parseInt($('qmTime').value)||10):null,
+        totalMinutes:['speed','cbt'].includes($('qmMode').value)?(parseInt($('qmTime').value)||($('qmMode').value==='cbt'?60:10)):null,
         teamMode:false
     };
     qmSearching=true;
@@ -9024,9 +9052,9 @@ function openCreateTournamentModal(){ buildSubjectMini('ctSubjectMini','ct'); se
 let ctMode='spak';
 function setCTMode(mode){
     ctMode=mode;
-    ['spak','speed'].forEach(m=>{let el=$('ctm_'+m); if(el) el.classList.toggle('on', m===mode);});
-    $('ctTimeBox').style.display='block';
-    $('ctTimeLbl').textContent = mode==='speed' ? 'Total Minutes' : 'Seconds/Question';
+    ['spak','speed','cbt','free'].forEach(m=>{let el=$('ctm_'+m); if(el) el.classList.toggle('on', m===mode);});
+    $('ctTimeBox').style.display=mode==='free'?'none':'block';
+    $('ctTimeLbl').textContent = mode==='spak' ? 'Seconds/Question' : mode==='cbt' ? 'Exam Minutes' : mode==='free' ? 'No timer' : 'Total Minutes';
     $('ctRaceBox').style.display = mode==='spak' ? 'flex' : 'none';
 }
 
@@ -9080,7 +9108,7 @@ async function createTournament(){
         subjects:[...selSubjects.ct],topics:packTopicsForKey('ct'),difficulty:$('ctDiff').value,subMode:'standard',
         mode:ctMode,qcount:questionCount,
         perQ:ctMode==='spak'?timeValue:null,
-        totalMinutes:ctMode==='speed'?timeValue:null,
+        totalMinutes:['speed','cbt'].includes(ctMode)?timeValue:null,
         raceMode:ctMode==='spak'?!!$('ctRaceMode').checked:false,
         teamMode
     };

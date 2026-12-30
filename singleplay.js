@@ -4074,6 +4074,9 @@ async function restoreLeaderboardIdentity(user){
     attachSharedUsernameWatch(user);
     if(sharedName){
         if(!await reserveNameForThisUid(sharedName))return false;
+        if(window.ESIAccount&&typeof window.ESIAccount.ensureLeaderboardRegistration==='function'){
+            await window.ESIAccount.ensureLeaderboardRegistration().catch(error=>console.warn('[Leaderboard] initial row registration deferred:',error&&error.message));
+        }
         if(current&&current.uid===user.uid&&current.name.toLowerCase()!==sharedName.toLowerCase()){
             await releaseNameForThisUid(current.name);
         }
