@@ -24,7 +24,11 @@ jobs:
         run: |
           node --check esi-account.js
           node --check singleplay.js
+          node --check esi-question-validator.js
           node --check functions/index.js
           node --check tests/leaderboard-identity.test.js
+          node --check tests/esi-regression.test.js
       - name: Run ESI identity regression tests
         run: node --test tests/leaderboard-identity.test.js
+      - name: Run Single Player regression tests
+        run: node --test tests/esi-regression.test.js
