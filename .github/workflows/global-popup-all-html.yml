@@ -29,7 +29,7 @@ jobs:
           const fs = require('fs');
           const path = require('path');
           const version = '20261230-global-popup-v9-standalone';
-          const ignored = new Set(['.git', '.github', 'node_modules']);
+          const ignored = new Set(['.git', '.github', 'node_modules', 'android', 'build', 'dist', 'coverage']);
           const htmlFiles = [];
           function walk(dir) {
             for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
