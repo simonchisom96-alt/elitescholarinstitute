@@ -3009,7 +3009,7 @@ function setSubMode(sm){
         c.classList.remove('active');
         let txt=c.textContent.toLowerCase();
         if(sm==='standard'&&txt.includes('standard'))c.classList.add('active');
-        if(sm==='conceptual'&&txt.includes('conceptual'))c.classList.add('active');
+        if(sm==='conceptual'&&c.getAttribute('onclick')?.includes("setSubMode('conceptual')"))c.classList.add('active');
         if(sm==='numeric'&&txt.includes('calculation'))c.classList.add('active');
         if(sm==='exhaustive'&&txt.includes('challenging'))c.classList.add('active');
     });
