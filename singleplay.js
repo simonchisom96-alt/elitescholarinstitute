@@ -3017,7 +3017,7 @@ function setSubMode(sm){
 }
 function infoMode(m){
  const d={spak:'Answer as many questions as possible. Your session ends when the timer runs out.',speed:'Each question has its own timer. When time runs out, the next question opens.',cbt:'Take a timed exam. Move between questions and submit when you are ready.',read:'Answer at your own pace and read the explanations as you go.'};
- $('infoT').textContent=(m==='spak'?'SPARK':m.toUpperCase())+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
+ $('infoT').textContent=(m==='spak'?'SPAK':m.toUpperCase())+' MODE';$('infoB').textContent=d[m]||'';$('info').style.display='grid';
 }
 // ===== SUBJECT DRAWER =====
 function openDrawer(){renderDrawerItems('');$('drawer').style.display='flex'}
