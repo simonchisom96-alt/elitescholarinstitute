@@ -137,7 +137,7 @@ test('round-robin tournament standings use match points and score difference, an
   const core = read('multiplayer-core.js');
   assert.match(core, /function calculateRoundRobinStandings\(matches\)/);
   assert.match(core, /a\.points\+\+;b\.points\+\+/);
-  assert.match(core, /a\.diff=b\.scored-b\.conceded/);
+  assert.match(core, /row\.diff=row\.scored-row\.conceded/);
   assert.match(core, /sameRoundRobinStanding\(row,top\)/);
   assert.match(core, /tiedChampionUids:tiedLeaders\.length>1/);
   assert.match(core, /p1score,p2score/);
