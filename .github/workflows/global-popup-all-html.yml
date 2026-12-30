@@ -1,4 +1,4 @@
-name: Apply ESI global install popup to every HTML page
+name: Remove retired ESI install popup from every HTML page
 
 on:
   push:
@@ -21,14 +21,13 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Add the shared controller to every HTML page
+      - name: Remove the retired install popup script from every HTML page
         shell: bash
         run: |
           set -euo pipefail
           node <<'NODE'
           const fs = require('fs');
           const path = require('path');
-          const version = '20261230-global-popup-v9-standalone';
           const ignored = new Set(['.git', '.github', 'node_modules', 'android', 'build', 'dist', 'coverage']);
           const htmlFiles = [];
           function walk(dir) {
@@ -43,32 +42,10 @@ jobs:
           let changed = 0;
           for (const file of htmlFiles) {
             const original = fs.readFileSync(file, 'utf8');
-            let html = original;
-            const tags = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>\s*<\/script>/gi)];
-            const matches = tags.filter(match => {
-              const clean = match[2].split(/[?#]/)[0].replace(/\\/g,'/');
-              return clean.split('/').pop().toLowerCase() === 'app.js';
-            });
-            let appTag = '';
-            if (matches.length) {
-              const first = matches[0];
-              const updated = first[0].replace(/(\bsrc\s*=\s*)(["'])[^"']*\2/i, '$1"/app.js?v=' + version + '"');
-              appTag = updated;
-              html = html.replace(first[0], updated);
-              for (const duplicate of matches.slice(1)) html = html.replace(duplicate[0], '');
-            } else {
-              appTag = '<script src="/app.js?v=' + version + '" defer></script>';
-              if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, appTag + '\n</body>');
-              else html += '\n' + appTag + '\n';
-            }
-            // Remove stale copies and inject exactly one standalone popup on every HTML page.
-            html = html.replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*esi-install-popup\.js(?:[?#][^"']*)?\1[^>]*>\s*<\/script>/gi, '');
-            const popupTag = '<script src="/esi-install-popup.js?v=' + version + '" defer></script>';
-            if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, popupTag + '\n</body>');
-            else html += '\n' + popupTag + '\n';
+            const html = original.replace(/<script\\b[^>]*\\bsrc\\s*=\\s*(["'])[^"']*esi-install-popup\\.js(?:[?#][^"']*)?\\1[^>]*>\\s*<\\/script>/gi, '');
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
-          console.log('Scanned ' + htmlFiles.length + ' HTML files; updated ' + changed + '.');
+          console.log('Scanned ' + htmlFiles.length + ' HTML files; removed popup script from ' + changed + '.');
           if (!htmlFiles.length) throw new Error('No HTML files found');
           NODE
       - name: Commit and push global page coverage
@@ -79,10 +56,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- '*.html'
           if git diff --cached --quiet; then
-            echo "All HTML pages already load the shared controller."
+            echo "No retired install popup scripts remain in HTML pages."
             exit 0
           fi
-          git commit -m "[global-popup-pages] Load ESI controller on every HTML page"
+          git commit -m "[global-popup-pages] Remove retired install popup from all pages"
           for attempt in 1 2 3 4 5; do
             git fetch origin main
             git rebase origin/main
