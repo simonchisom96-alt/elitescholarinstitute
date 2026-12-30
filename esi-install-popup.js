@@ -5,7 +5,7 @@
   window.__esiInstallPopupStandalone = true;
 
   const DELAY_MS = 15000;
-  const VISIBLE_MS = 10000;
+  const VISIBLE_MS = 15000;
   const REPEAT_MS = 240000;
   let host = null;
   let hideTimer = 0;
