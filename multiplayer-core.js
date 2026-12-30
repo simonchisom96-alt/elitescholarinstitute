@@ -9943,6 +9943,27 @@ async function createTournamentMatch(tid,tagExtra,p1,p2,settings,gapSeconds,stab
     return {matchId,roomId};
 }
 
+function buildRoundRobinSchedule(players){
+    const ring=(players||[]).filter(p=>p&&p.uid).map(p=>({uid:p.uid,name:p.name||'Scholar'}));
+    if(ring.length<2)return [];
+    if(ring.length%2)ring.push(null);
+    const rounds=[];
+    for(let round=0;round<ring.length-1;round++){
+        const fixtures=[];
+        for(let i=0;i<ring.length/2;i++){
+            let p1=ring[i],p2=ring[ring.length-1-i];
+            if(round%2)[p1,p2]=[p2,p1];
+            fixtures.push({
+                p1uid:p1?p1.uid:null,p1name:p1?p1.name:'BYE',
+                p2uid:p2?p2.uid:null,p2name:p2?p2.name:'BYE'
+            });
+        }
+        rounds.push(fixtures);
+        const last=ring.pop();
+        ring.splice(1,0,last);
+    }
+    return rounds;
+}
 async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlreadyClaimed){
     const targetTournamentId=tournamentIdOverride||currentTournamentId;
     if(!targetTournamentId)return;
@@ -10001,18 +10022,31 @@ for(let pairIdx=0; pairIdx<size/2; pairIdx++){
             await completeTournamentGeneration(targetTournamentId);
             started=true;
         }else{
-            let rrMatches=[];
-            for(let i=0;i<players.length;i++){
-                for(let j=i+1;j<players.length;j++){
-                    let p1=players[i], p2=players[j];
-                    let {matchId,roomId}=await createTournamentMatch(targetTournamentId, {tPair:rrMatches.length}, p1, p2, t.settings, gapSeconds);
-                    rrMatches.push({p1uid:p1.uid,p1name:p1.name,p2uid:p2.uid,p2name:p2.name,matchId,roomId,status:'active',winnerUid:null});
-                }
+            let rrSchedule=Array.isArray(t.rrSchedule)&&t.rrSchedule.length?t.rrSchedule:null;
+            if(!rrSchedule){
+                rrSchedule=buildRoundRobinSchedule(players).map((round,roundIndex)=>round.map((pair,matchIndex)=>({
+                    ...pair,roundIndex,matchIndex,
+                    matchId:pair.p1uid&&pair.p2uid?mdb.ref('mp_matches').push().key:null,
+                    roomId:pair.p1uid&&pair.p2uid?mdb.ref('mp_rooms').push().key:null
+                })));
+                await mdb.ref('mp_tournaments/'+targetTournamentId).update({rrSchedule,rrRoundIndex:0,rrMatches:[]});
             }
-            let roundDeadline=Date.now()+gapSeconds*1000;
-            let infoText=`📢 Tournament is up now: ${rrMatches.length} match${rrMatches.length===1?'':'es'} running in parallel — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.`;
-            await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active', rrMatches, roundDeadline, nextMatchInfo:{text:infoText, deadline:roundDeadline, ts:Date.now()}});
-            pushTournamentActivity(targetTournamentId, infoText);
+            const firstRound=rrSchedule[0]||[];
+            const rrMatches=[];
+            for(const pair of firstRound){
+                if(!pair.p1uid||!pair.p2uid){
+                    const byeUid=pair.p1uid||pair.p2uid;
+                    rrMatches.push({...pair,p1uid:byeUid,p2uid:null,status:'bye',winnerUid:null,matchId:null,roomId:null});
+                    continue;
+                }
+                const p1={uid:pair.p1uid,name:pair.p1name},p2={uid:pair.p2uid,name:pair.p2name};
+                const ids=await createTournamentMatch(targetTournamentId,{tRound:0,tIdx:pair.matchIndex},p1,p2,t.settings,gapSeconds,pair);
+                rrMatches.push({...pair,...ids,status:'active',winnerUid:null});
+            }
+            const roundDeadline=serverNow()+gapSeconds*1000;
+            const infoText=`📢 Round 1 of ${rrSchedule.length} is up: ${rrMatches.filter(m=>m.status==='active').length} fixtures running. Each player has only one match this round; finish within ${gl}.`;
+            await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active',rrSchedule,rrRoundIndex:0,rrMatches,roundDeadline,nextMatchInfo:{text:infoText,deadline:roundDeadline,ts:serverNow()}});
+            pushTournamentActivity(targetTournamentId,infoText);
             await completeTournamentGeneration(targetTournamentId);
             started=true;
         }
