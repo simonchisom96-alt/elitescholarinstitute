@@ -7025,9 +7025,12 @@ function scheduleBotAnswer(matchId, m, qIdx){
     let capMs = s.mode==='free' ? 15000 : s.mode==='speed' ? (s.perQ||30)*1000 : s.mode==='spak' ? 30000 : Math.max(8000, ((s.totalMinutes||10)*60000)/(m.questionTargetCount||s.qcount||m.questions.length||10));
     let delay=Math.max(1200, Math.min(capMs-600, Math.round(capMs*(0.25+Math.random()*0.5))));
     setTimeout(async ()=>{
-        if(currentMatchId!==matchId || matchLocalState.botUid!==botUid)return;
+        if(currentMatchId!==matchId||matchLocalState.botUid!==botUid)return;
+        const liveMatchSnap=await mdb.ref('mp_matches/'+matchId).get().catch(()=>null);
+        const liveMatch=liveMatchSnap&&liveMatchSnap.val();
+        if(!liveMatch||liveMatch.state!=='active'||Number(liveMatch.currentQ)!==Number(qIdx))return;
         let liveSnap=await mdb.ref(`mp_matches/${matchId}/answers/${qIdx}/${botUid}`).get().catch(()=>null);
-        if(liveSnap && liveSnap.exists())return;
+        if(liveSnap&&liveSnap.exists())return;
         let correctIdx=(matchLocalState.botAnswerKey||[])[qIdx];
         let optCount=(m.questions[qIdx]&&m.questions[qIdx].options||[]).length||4;
         let willBeCorrect=Math.random()<(matchLocalState.botAccuracy||0.7);
@@ -7517,9 +7520,11 @@ async function processMatchTick(matchId,m,qIdx){
                     }else targetUid=Object.keys(m.players||{}).find(otherUid=>otherUid!==uid)||null;
                 }
                 if(targetUid){
-                    points+=150;
                     const shielded=!!(m.shields&&m.shields[targetUid]&&m.shields[targetUid][qIdx]);
-                    if(!shielded)await applyMatchScoreDeltaOnce(matchId,targetUid,'stolen:'+uid+':'+qIdx,-150);
+                    if(!shielded){
+                        points+=150;
+                        await applyMatchScoreDeltaOnce(matchId,targetUid,'stolen:'+uid+':'+qIdx,-150);
+                    }
                 }
             }
             await applyMatchScoreDeltaOnce(matchId,uid,'answer:'+qIdx,points);
