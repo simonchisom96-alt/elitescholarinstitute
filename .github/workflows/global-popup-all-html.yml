@@ -13,7 +13,6 @@ concurrency:
 
 jobs:
   inject-global-controller:
-    if: \${{ !contains(github.event.head_commit.message, '[global-popup-pages]') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -42,7 +41,7 @@ jobs:
           let changed = 0;
           for (const file of htmlFiles) {
             const original = fs.readFileSync(file, 'utf8');
-            const html = original.replace(/<script\\b[^>]*\\bsrc\\s*=\\s*(["'])[^"']*esi-install-popup\\.js(?:[?#][^"']*)?\\1[^>]*>\\s*<\\/script>/gi, '');
+            const html = original.replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*esi-install-popup\.js(?:[?#][^"']*)?\1[^>]*>\s*<\/script>/gi, '');
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
           console.log('Scanned ' + htmlFiles.length + ' HTML files; removed popup script from ' + changed + '.');
