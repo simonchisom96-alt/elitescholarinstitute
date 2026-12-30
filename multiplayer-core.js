@@ -4695,9 +4695,12 @@ async function fetchQuestionsForMatchOnce(settings, onStatus, additionalExcludeH
         perSubjectQuestions[subject]=[];
         if(quota<=0) continue;
         if(onStatus) onStatus(`Checking shared bank for ${subject}…`);
-        let bank=await qbGetBank(subject, subMode, diff, settings.topics);
-        let bankList=Object.values(bank||{});
-        shuffleArr(bankList);
+        let bankList=[];
+        if(!settings.forceFresh){
+            let bank=await qbGetBank(subject, subMode, diff, settings.topics);
+            bankList=Object.values(bank||{});
+            shuffleArr(bankList);
+        }
         let fromBank=[];
         let localTaken=accountAndMatchTaken;
         let allowedTopics=new Set(mpTopicsFor(subject, settings.topics));
@@ -4853,7 +4856,7 @@ function mpTargetQuestionCount(match){
 }
 function mpInitialPoolSettings(settings){
     const target=Math.max(1,Math.min(200,Number(settings&&settings.qcount)||10));
-    return {...settings,qcount:Math.min(MP_INITIAL_QUESTION_POOL,target)};
+    return {...settings,qcount:Math.min(MP_INITIAL_QUESTION_POOL,target),forceFresh:true};
 }
 async function ensureMatchQuestionQueue(matchId,match){
     if(!matchId||!match||match.state!=='active'||isSpectating||!MY_UID||!match.players||!match.players[MY_UID])return;
@@ -4865,6 +4868,7 @@ async function ensureMatchQuestionQueue(matchId,match){
     const generationRef=mdb.ref('mp_matches/'+matchId+'/questionGeneration'),lockRef=generationRef.child('lock'),now=Date.now();
     const claim=await lockRef.transaction(lock=>!lock||!Number(lock.expiresAt)||Number(lock.expiresAt)<now?{uid:MY_UID,expiresAt:now+180000}:undefined,undefined,false).catch(()=>null);
     if(!claim||!claim.committed)return;
+    const lockHeartbeat=setInterval(()=>lockRef.update({uid:MY_UID,expiresAt:Date.now()+180000}).catch(()=>{}),30000);
     try{
         const snap=await mdb.ref('mp_matches/'+matchId).get(),fresh=snap.val();
         if(!fresh||fresh.state!=='active')return;
@@ -4874,16 +4878,15 @@ async function ensureMatchQuestionQueue(matchId,match){
         const batchSize=Math.min(MP_ROLLING_BATCHES[Math.min(sequence,MP_ROLLING_BATCHES.length-1)],freshTarget-existing.length);
         if(batchSize<1)return;
         await generationRef.update({status:'generating',sequence,startedAt:firebase.database.ServerValue.TIMESTAMP});
-        const batch=await fetchQuestionsForMatch({...fresh.settings,qcount:batchSize},()=>{},[...mpQuestionHashes(existing)]);
+        const batch=await fetchQuestionsForMatch({...fresh.settings,qcount:batchSize,forceFresh:true},()=>{},[...mpQuestionHashes(existing)]);
         if(!Array.isArray(batch)||batch.length!==batchSize)throw new Error('Incomplete verified batch.');
-        if(!window.ESIQuestionGate)throw new Error('Question verification unavailable.');
-        const audit=await ESIQuestionGate.validateBatch(batch,'Multiplayer rolling question batch');
-        const approved=Array.isArray(audit&&audit.valid)?audit.valid:[];
-        if(approved.length!==batchSize)throw new Error('Batch verification incomplete.');
+        // fetchQuestionsForMatch already independently validates and replaces rejected
+        // questions before returning; do not run a second, slower AI audit here.
+        const approved=batch.slice();
         const hashes=mpQuestionHashes(existing);
         for(const q of approved){if(!q||!q.q)throw new Error('Invalid question in rolling batch.');const h=hashQ(q.q);if(hashes.has(h))throw new Error('Duplicate question in rolling batch.');hashes.add(h);}
         const held=(await lockRef.get()).val();
-        if(!held||held.uid!==MY_UID)throw new Error('Generation claim expired.');
+        if(!held||held.uid!==MY_UID||Number(held.expiresAt)<=Date.now())throw new Error('Generation claim expired.');
         const base=existing.length;
         for(let i=0;i<approved.length;i++){
             const q=approved[i],idx=base+i;
@@ -4891,12 +4894,14 @@ async function ensureMatchQuestionQueue(matchId,match){
             await mdb.ref('mp_matches/'+matchId+'/questions/'+idx).set({subject:q.subject||'',topic:q.topic||'',q:q.q,options:q.options.slice()});
         }
         if(Array.isArray(LAST_FULL_QUESTIONS))LAST_FULL_QUESTIONS=LAST_FULL_QUESTIONS.concat(approved);
+        if(Array.isArray(matchLocalState.botAnswerKey))matchLocalState.botAnswerKey=matchLocalState.botAnswerKey.concat(approved.map(q=>q.answer));
         await generationRef.update({status:'idle',sequence:sequence+1,lastBatchSize:approved.length,updatedAt:firebase.database.ServerValue.TIMESTAMP});
     }catch(error){
         console.warn('[Match] Background question replenishment will retry:',error&&error.message);
         await generationRef.update({status:'retry',lastError:'Question replenishment will retry.',updatedAt:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{});
         setTimeout(()=>{if(currentMatchId===matchId)mdb.ref('mp_matches/'+matchId).get().then(x=>{if(x.val())ensureMatchQuestionQueue(matchId,x.val());}).catch(()=>{});},2500);
     }finally{
+        clearInterval(lockHeartbeat);
         const lock=await lockRef.get().catch(()=>null);
         if(lock&&lock.val()&&lock.val().uid===MY_UID)await lockRef.remove().catch(()=>{});
     }
