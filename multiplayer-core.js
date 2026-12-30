@@ -8586,7 +8586,7 @@ async function applyMyResultToProfile(matchId, m, iWon, isDraw){
     let coinGain=profileTx.committed?coinGainBase:0;
     eloDelta=profileTx.committed?(transactionMeta.eloDelta||0):0;
     let oldElo=profileTx.committed?(transactionMeta.oldElo||0):(Number(ME.elo)||0);
-    let newElo=Number(ME.elo)||0;
+    newElo=Number(ME.elo)||0;
     let oldTier=tierFor(oldElo);
     let newTier=tierFor(newElo);
     let newlyEarned=profileTx.committed?(transactionMeta.newlyEarned||[]):[];
