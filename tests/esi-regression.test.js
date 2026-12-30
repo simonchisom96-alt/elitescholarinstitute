@@ -248,7 +248,7 @@ test('Single Player replaces rejected or duplicate final-audit questions before 
 });
 
 
-test('Install popup is retained and scheduled 12 seconds after page boot', () => {
+test('Install popup preserves the original 20-second install scheduling', () => {
   const app = read('app.js');
   assert.match(app, /function createInstallUI\(\)/);
   assert.match(app, /function updateInstallText\(\)/);
@@ -291,7 +291,7 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
   assert.match(share, /shareOrDownloadCanvas\(cv/);
 });
 
-test('Install popup appears after 12 seconds for installed and uninstalled visitors', () => {
+test('Install popup appears for eligible visitors and stays hidden in installed/native apps', () => {
   const app = read('app.js');
   assert.match(app, /function showInstall\(\) \{ if \(installShowCount >= 3\) return;/);
   assert.match(app, /function scheduleInstall\(delay=12000\)/);
