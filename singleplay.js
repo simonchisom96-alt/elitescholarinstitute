@@ -4574,8 +4574,8 @@ function loadSoloShareLogoV2(){
 }
 async function buildSoloResultCanvasV2(){
  const d=lastSoloResult;if(!d)throw new Error('No result to share yet.');
- const logo=await loadSoloShareLogoV2(),W=1400,H=1100,cv=document.createElement('canvas');cv.width=W;cv.height=H;
- const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');
+ const logo=await loadSoloShareLogoV2(),W=1400,H=1100,scale=3,cv=document.createElement('canvas');cv.width=W*scale;cv.height=H*scale;
+ const ctx=cv.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(scale,scale);
  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#020818');bg.addColorStop(1,'#050f28');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
  ctx.strokeStyle='#ffd700';ctx.lineWidth=8;ctx.strokeRect(24,24,W-48,H-48);
  const text=(v,x,y,font,color,align='center')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(v),x,y);};
