@@ -61,6 +61,22 @@ jobs:
             }
             if (html !== original) { fs.writeFileSync(file, html); changed++; }
           }
+          const manifestPath = 'app-update-manifest.json';
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          const listedFiles = Array.isArray(manifest.files) ? manifest.files : Object.entries(manifest.files || {}).filter(([key]) => /^\d+$/.test(key)).map(([, value]) => value);
+          if (!listedFiles.length) throw new Error('Update manifest files list is missing');
+          const hashes = {};
+          for (const rawPath of listedFiles) {
+            const asset = String(rawPath || '').replace(/^\/+/, '');
+            if (!asset || asset === manifestPath || asset.includes('..') || asset.includes('?') || asset.includes('#')) continue;
+            if (!fs.existsSync(asset) || !fs.statSync(asset).isFile()) throw new Error('Manifest references a missing file: ' + asset);
+            const bytes = fs.readFileSync(asset);
+            const header = Buffer.from('blob ' + bytes.length + '\0', 'utf8');
+            hashes[asset] = require('crypto').createHash('sha1').update(header).update(bytes).digest('hex');
+          }
+          manifest.fileHashes = hashes;
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+          console.log('Refreshed ' + Object.keys(hashes).length + ' Android update hashes.');
           console.log('Scanned ' + htmlFiles.length + ' HTML files; updated ' + changed + '.');
           if (!htmlFiles.length) throw new Error('No HTML files found');
           NODE
@@ -70,7 +86,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- '*.html'
+          git add -A -- '*.html' app-update-manifest.json
           if git diff --cached --quiet; then
             echo "All HTML pages already load the shared controller."
             exit 0
