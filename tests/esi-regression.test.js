@@ -290,13 +290,15 @@ test('Multiplayer image and PDF exports use the same result canvas builders', ()
   assert.match(share, /shareOrDownloadCanvas\(cv/);
 });
 
-test('Install popup appears only for eligible uninstalled web visitors', () => {
+test('Install popup repeats for browser visitors whether ESI is installed or not', () => {
   const app = read('app.js');
-  assert.match(app, /function showInstall\(\) \{ if \(isNativeAndroid\(\) \? !nativeUpdateToken : \(isInstalled\(\) \|\| installShowCount >= 3\)\) return;/);
-  assert.match(app, /function scheduleInstall\(delay=20000\)\{ if\(isNativeAndroid\(\) \|\| isInstalled\(\)/);
+  assert.match(app, /function showInstall\(\) \{ if \(isNativeAndroid\(\) \&\& !nativeUpdateToken\) return;/);
+  assert.match(app, /function scheduleInstall\(delay=20000\)\{ if\(isNativeAndroid\(\) \|\| installTimer\)return;/);
+  assert.match(app, /hideTimer=setTimeout\(\(\)=>hideInstall\(false\),15000\)/);
+  assert.match(app, /if\(!isNativeAndroid\(\)\)scheduleInstall\(240000\)/);
   assert.match(app, /createInstallUI\(\);\s*if\(!isNativeAndroid\(\)\) scheduleInstall\(20000\)/);
   assert.match(app, /if\(isInstalled\(\)\)\{[\s\S]*?registration\.update\(\)/);
-  assert.match(app, /if\(!isNativeAndroid\(\)\&\&!isInstalled\(\)\&\&installShowCount<3\)scheduleInstall\(20000\)/);
+  assert.doesNotMatch(app, /isInstalled\(\) \|\| installShowCount >= 3/);
 });
 
 test('Shared 3D stylesheet is loaded across pages and provides dimensional surfaces', () => {
@@ -376,17 +378,17 @@ test('SPAK mode keeps its generation message stable before the final loading sta
   assert.doesNotMatch(solo, /spakStatusCycle=setInterval/);
 });
 
-test('Install popup retains its original pageshow scheduling guard', () => {
+test('Install popup keeps its initial delay when the browser page returns', () => {
   const app = read('app.js');
-  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\&\&!isInstalled\(\)\&\&installShowCount<3\)scheduleInstall\(20000\)/);
+  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\)scheduleInstall\(20000\)/);
   assert.match(app, /function createInstallUI\(\)/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
 });
 
-test('Install popup re-arms on page return only for eligible uninstalled web visitors', () => {
+test('Install popup re-arms on page return for installed and uninstalled browser sessions', () => {
   const app = read('app.js');
-  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\&\&!isInstalled\(\)\&\&installShowCount<3\)scheduleInstall\(20000\)/);
+  assert.match(app, /pageshow[\s\S]*?if\(!isNativeAndroid\(\)\)scheduleInstall\(20000\)/);
   assert.match(app, /function createInstallUI\(\)/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /appinstalled/);
