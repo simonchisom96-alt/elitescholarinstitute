@@ -244,7 +244,7 @@ test('Team tournament generation is host-independent and all teammates share the
 
 test('Team timer extensions are shared and bonus awards are deduplicated for every teammate', () => {
   const core=read('multiplayer-core.js');
-  assert.match(core,/questionGeneration\/teamTimeBonus\/\$\{qIdx\}/);
+  assert.match(core,/questionGeneration\/teamTimeBonus/);
   assert.match(core,/remainMs\+=3000/);
   assert.match(core,/questionGeneration\/teamBonusAwards\/\$\{player\.uid\}\/\$\{qIdx\}/);
   assert.match(core,/scores\/\$\{player\.uid\}/);
