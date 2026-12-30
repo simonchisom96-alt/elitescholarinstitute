@@ -82,7 +82,6 @@ jobs:
           manifest.json
           offline.html
           app.js
-          esi-install-popup.js
           downloader.js
           Textbooks.html
           uniben.html
