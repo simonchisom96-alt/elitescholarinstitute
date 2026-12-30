@@ -1596,7 +1596,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="qmDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Mode</label><select id="qmMode" onchange="setQMMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
+                <div><label>Mode</label><select id="qmMode" onchange="setQMMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select><div id="qmModeSelected" class="input-hint" aria-live="polite">✓ Selected: SPAK</div></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="qmCount" type="number" value="10" min="3" max="200"></div>
@@ -1621,6 +1621,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div class="mode-card" id="crm_cbt" onclick="setCRMode('cbt')"><b>CBT MODE</b><span>Timed exam</span></div>
                 <div class="mode-card" id="crm_free" onclick="setCRMode('free')"><b>READ MODE</b><span>Untimed • unranked</span></div>
             </div>
+            <div id="crModeSelected" class="input-hint" aria-live="polite">✓ Selected: SPAK</div>
             <div id="crRaceBox" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:var(--card2);border:1px solid var(--border);border-radius:9px">
                 <input type="checkbox" id="crRaceMode" style="width:16px;height:16px">
                 <label for="crRaceMode" style="margin:0;text-transform:none;font-size:10.5px;color:var(--text);cursor:pointer">⚡ Race variant — First to answer correctly wins the round and it moves on immediately (instead of waiting for everyone)</label>
@@ -1672,7 +1673,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
             <div class="subj-dd" id="chSubjectMini"></div>
             <div class="row" style="margin-top:8px">
                 <div><label>Difficulty</label><select id="chDiff"><option>Easy</option><option>Medium</option><option selected>Hard</option><option>Olympian</option></select></div>
-                <div><label>Mode</label><select id="chMode" onchange="setCHMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select></div>
+                <div><label>Mode</label><select id="chMode" onchange="setCHMode(this.value)"><option value="spak" selected>SPAK</option><option value="speed">SPEED</option><option value="cbt">CBT MODE</option><option value="free">READ MODE</option></select><div id="chModeSelected" class="input-hint" aria-live="polite">✓ Selected: SPAK</div></div>
             </div>
             <div class="row" style="margin-top:8px">
                 <div><label>Questions</label><input id="chCount" type="number" value="10" min="3" max="200"></div>
@@ -1749,6 +1750,7 @@ html[data-theme="light"] #gateScreen .mode-btn .txt small{color:#5f6368!importan
                 <div class="mode-card" id="ctm_cbt" onclick="setCTMode('cbt')"><b>CBT MODE</b><span>Timed exam</span></div>
                 <div class="mode-card" id="ctm_free" onclick="setCTMode('free')"><b>READ MODE</b><span>Untimed • unranked</span></div>
             </div>
+            <div id="ctModeSelected" class="input-hint" aria-live="polite">✓ Selected: SPAK</div>
             <div id="ctRaceBox" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:var(--card2);border:1px solid var(--border);border-radius:9px">
                 <input type="checkbox" id="ctRaceMode" style="width:16px;height:16px">
                 <label for="ctRaceMode" style="margin:0;text-transform:none;font-size:10.5px;color:var(--text);cursor:pointer">⚡ Race variant — first to answer correctly wins the round and it moves on immediately (instead of waiting for everyone)
