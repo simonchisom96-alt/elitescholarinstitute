@@ -9295,12 +9295,12 @@ async function createTournament(){
     const teamSize=teamMode?(parseInt($('ctTeamSize').value,10)||3):1;
     const visibility=$('ctVisibility').value;
     const startAtRaw=$('ctStartAt').value;
-    const scheduledStart=startAtRaw?new Date(startAtRaw).getTime():Date.now()+15*60000;
+    const scheduledStart=startAtRaw?new Date(startAtRaw).getTime():serverNow()+15*60000;
     const questionCount=ctMode==='spak'?1000:parseInt($('ctCount').value,10);
     const timeValue=parseInt($('ctTime').value,10);
     const gapInput=parseInt($('ctGapMinutes').value,10);
     if(!selSubjects.ct.size){toast('Select at least one subject before creating the tournament.');return;}
-    if(!Number.isFinite(scheduledStart)||scheduledStart<Date.now()+60000){toast('Choose a valid start time at least one minute from now.');return;}
+    if(!Number.isFinite(scheduledStart)||scheduledStart<serverNow()+60000){toast('Choose a valid start time at least one minute from now.');return;}
     if(ctMode!=='spak'&&(!Number.isFinite(questionCount)||questionCount<3||questionCount>200)){toast('Questions per match must be between 3 and 200.');return;}
     const timeLimits={spak:[1,90],speed:[1,60],cbt:[1,120]};
     if(timeLimits[ctMode]&&(!Number.isFinite(timeValue)||timeValue<timeLimits[ctMode][0]||timeValue>timeLimits[ctMode][1])){toast(ctMode==='spak'?'Choose a SPAK session between 1 and 90 minutes.':ctMode==='speed'?'Choose a SPEED timer between 1 and 60 seconds per question.':'Choose a CBT exam duration between 1 and 120 minutes.');return;}
@@ -9322,7 +9322,7 @@ async function createTournament(){
     players[MY_UID]={name:ME.username,uid:MY_UID,avatarEmoji:ME.avatarEmoji||'🎓',team:teamMode?'A':null,elo:ME.elo||0};
     const tData={
         name,hostUid:MY_UID,hostName:ME.username,format,settings,maxPlayers,teamMode,teamSize,
-        visibility,code,scheduledStart,lastReminderAt:Date.now(),roundGapSeconds,
+        visibility,code,scheduledStart,lastReminderAt:serverNow(),roundGapSeconds,
         status:'registration',graceUsed:false,graceAppliedAt:null,finalGraceStartedAt:null,finalDeleteAt:null,
         players,bracket:null,rrMatches:null,nextMatchInfo:null,
         createdAt:firebase.database.ServerValue.TIMESTAMP
@@ -9845,7 +9845,7 @@ async function hostChangeTournamentTime(){
     let raw=$('tNewStartAt').value;
     if(!raw){toast('Pick a new date/time first.');return;}
     let newTime=new Date(raw).getTime();
-    if(newTime<Date.now()+60000){toast('Pick a time at least a minute from now.');return;}
+    if(newTime<serverNow()+60000){toast('Pick a time at least a minute from now.');return;}
     let snap=await mdb.ref('mp_tournaments/'+currentTournamentId).get();
     let t=snap.val();if(!t||t.hostUid!==MY_UID)return;
     if(t.status!=='registration'){toast('Can\u2019t change the time once the tournament has started.');return;}
