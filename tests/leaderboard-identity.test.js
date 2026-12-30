@@ -245,8 +245,13 @@ test('Single Player result image is crisp PNG and excludes topic and question br
   assert.match(image, /scale=3/);
   assert.match(solo, /canvas\.toBlob\(resolve,'image\/png'\)/);
   assert.match(solo, /image\/png/);
-  assert.match(image, /Next-step study plan/);
-  assert.match(image, /Trebuchet MS/);
+  assert.match(image, /ELITE SCHOLAR INSTITUTE/);
+  assert.match(image, /SINGLE PLAYER/);
+  assert.match(image, /CORRECT/);
+  assert.match(image, /ACCURACY/);
+  assert.match(image, /AVG TIME/);
+  assert.match(image, /SOLO_SHARE_DIFF/);
+  assert.match(image, /SOLO_SHARE_MODE/);
 });
 
 test('Single Player legacy credentials fall back to a verified central-account custom-token bridge', () => {
