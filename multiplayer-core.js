@@ -5440,7 +5440,7 @@ function getESIInviteDetails(record, kind){
         ? [Math.floor(estimatedSeconds/60)>0?Math.floor(estimatedSeconds/60)+' min':'',estimatedSeconds%60>0?(estimatedSeconds%60)+' sec':''].filter(Boolean).join(' ')
         : '';
     const time=mode==='speed'
-        ? ((Number(settings.totalMinutes)||0)>0 ? (Number(settings.totalMinutes)+' min total') : 'Sprint timer')
+        ? ((Number(settings.totalMinutes)||0)>0 ? (Number(settings.totalMinutes)+' min total') : 'Total timer')
         : mode==='spak'
             ? (perQ>0 ? (perQ+' sec/question'+(estimatedTotal?' (~'+estimatedTotal+' total)':'')) : 'Per-question timer')
             : (mode==='free' ? 'Casual / untimed' : '');
@@ -5449,7 +5449,7 @@ function getESIInviteDetails(record, kind){
         subjects:subjects.slice(0,12).join(', '),
         qcount:qcount>0?String(qcount):'',
         difficulty:difficulty.slice(0,40),
-        mode:mode==='spak'?'Spak':mode==='speed'?'Sprint':mode==='free'?'Casual':'',
+        mode:mode==='spak'?'SPAK':mode==='speed'?'SPEED':mode==='free'?'READ MODE':'',
         time,
         title:String(record && (record.name||record.title)||'').trim().slice(0,100),
         starts:scheduledStart ? new Date(scheduledStart).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : ''
@@ -8574,7 +8574,7 @@ async function requestBotRematch(){
 // ---- Recent matches (hub) ----
 // ============================================================================================
 // ===== HISTORY & PERFORMANCE — same engine/graph/redo/clear pattern as Single Player,
-// grouped by mode (Spak / Sprint / Read) exactly like Single Player's History card. ==========
+// grouped by mode (SPAK / SPEED / READ MODE) exactly like Single Player's History card. ==========
 // ============================================================================================
 let mpHistoryCache=null;
 async function openHistoryScreen(){
