@@ -28,7 +28,7 @@ jobs:
           node <<'NODE'
           const fs = require('fs');
           const path = require('path');
-          const version = '20261230-global-popup-v3';
+          const version = '20261230-global-popup-v4';
           const ignored = new Set(['.git', '.github', 'node_modules']);
           const htmlFiles = [];
           function walk(dir) {
