@@ -10027,8 +10027,8 @@ async function startTournament(isAutoTrigger,tournamentIdOverride,generationAlre
             if(teamA.length<1||teamB.length<1)throw new Error('Both teams need at least one player.');
             const tn=t.teamNames||{A:'Team A',B:'Team B'};
             const matchId=await beginMatchForRoom(null,t.settings,[...teamA.map(p=>({uid:p.uid,name:p.name,team:'A'})),...teamB.map(p=>({uid:p.uid,name:p.name,team:'B'}))],tn,undefined,true,t.hostUid,undefined,targetTournamentId);
-            const roundDeadline=Date.now()+gapSeconds*1000;
-            const infoText='📢 '+tn.A+' vs '+tn.B+' is live — everyone must be ready and the host must start the match within '+gl+'.';
+            const roundDeadline=serverNow()+gapSeconds*1000;
+            const infoText='📢 '+tn.A+' vs '+tn.B+' is live — everyone must tap Ready. The match starts automatically when the full team is ready; complete it within '+gl+'.';
             await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active',teamMatchId:matchId,roundDeadline,nextMatchInfo:{text:infoText,deadline:roundDeadline,ts:Date.now()}});
             pushTournamentActivity(targetTournamentId,'🏁 Team tournament started: '+tn.A+' ('+teamA.length+') vs '+tn.B+' ('+teamB.length+').');
             pushTournamentActivity(targetTournamentId,infoText);
@@ -10048,7 +10048,7 @@ for(let pairIdx=0; pairIdx<size/2; pairIdx++){
         round0.push({p1uid:p1.uid,p1name:p1.name,p2uid:p2.uid,p2name:p2.name,matchId,roomId,status:'active',winnerUid:null});
     }
 }
-            let roundDeadline=Date.now()+gapSeconds*1000;
+            let roundDeadline=serverNow()+gapSeconds*1000;
             let pairText=round0.filter(m=>m.status==='active').map(m=>`${m.p1name} vs ${m.p2name}`).join(', ');
             let infoText=`📢 Round 1 is up now: ${pairText} — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.`;
             await mdb.ref('mp_tournaments/'+targetTournamentId).update({status:'active', bracket:[round0], roundDeadline, nextMatchInfo:{text:infoText, deadline:roundDeadline, ts:Date.now()}});
@@ -10235,7 +10235,7 @@ async function advanceTournamentIfNeeded(tid, t){
             let round=t.bracket[lastIdx];
             let changed=false;
             let gapSeconds=t.roundGapSeconds||10800;
-            let deadlinePassed=t.roundDeadline && Date.now()>t.roundDeadline;
+            let deadlinePassed=t.roundDeadline && serverNow()>t.roundDeadline;
             for(let i=0;i<round.length;i++){
                 let m=round[i];
                 if(m.status==='active' && m.matchId){
@@ -10243,11 +10243,12 @@ async function advanceTournamentIfNeeded(tid, t){
                     if(ms.exists() && ms.val()==='ended'){
                         let ws=await mdb.ref('mp_matches/'+m.matchId+'/winner').get();
                         let winnerUid=ws.exists()?ws.val():null;
-                        if(winnerUid==='draw'||!winnerUid) winnerUid=m.p1uid; // sudden death should prevent draws for 1v1
+                        if(winnerUid==='draw'||!winnerUid)winnerUid=null;
                         let scoresSnap=await mdb.ref('mp_matches/'+m.matchId+'/scores').get();
                         let sc=scoresSnap.val()||{};
-                        await mdb.ref(`mp_tournaments/${tid}/bracket/${lastIdx}/${i}`).update({status:'done', winnerUid, p1score:sc[m.p1uid]||0, p2score:sc[m.p2uid]||0});
-                        round[i]={...m,status:'done',winnerUid,p1score:sc[m.p1uid]||0,p2score:sc[m.p2uid]||0};
+                        const matchStatus=winnerUid?'done':'draw';
+                        await mdb.ref(`mp_tournaments/${tid}/bracket/${lastIdx}/${i}`).update({status:matchStatus,winnerUid,p1score:sc[m.p1uid]||0,p2score:sc[m.p2uid]||0});
+                        round[i]={...m,status:matchStatus,winnerUid,p1score:sc[m.p1uid]||0,p2score:sc[m.p2uid]||0};
                         changed=true;
                     }else if(deadlinePassed){
                         await mdb.ref(`mp_tournaments/${tid}/bracket/${lastIdx}/${i}`).update({status:'disqualified', winnerUid:null});
@@ -10259,7 +10260,7 @@ async function advanceTournamentIfNeeded(tid, t){
                     }
                 }
             }
-            let allDone=round.every(m=>m.status==='done'||m.status==='bye'||m.status==='disqualified');
+            let allDone=round.every(m=>['done','draw','bye','disqualified'].includes(m.status));
             if(allDone){
                 let winners=round.filter(m=>m.winnerUid).map(m=>({uid:m.winnerUid, name:m.winnerUid===m.p1uid?m.p1name:m.p2name}));
                 if(winners.length===0){
@@ -10289,7 +10290,7 @@ async function advanceTournamentIfNeeded(tid, t){
                                 nextRound.push({p1uid:bye?bye.uid:null,p1name:bye?bye.name:'BYE',p2uid:null,p2name:'BYE',matchId:null,roomId:null,status:'bye',winnerUid:bye?bye.uid:null});
                             }
                         }
-                        let newDeadline=Date.now()+gapSeconds*1000;
+                        let newDeadline=serverNow()+gapSeconds*1000;
                         let gl=gapLabel(gapSeconds);
                         let pairText=nextRound.filter(m=>m.status==='active').map(m=>`${m.p1name} vs ${m.p2name}`).join(', ');
                         let infoText=pairText ? `📢 Next round is up now: ${pairText} — ⏱ both players in each pair must be ready and finish within ${gl} or that pair is disqualified.` : `📢 Next round: byes only, advancing automatically.`;
