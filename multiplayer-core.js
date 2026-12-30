@@ -9918,7 +9918,14 @@ function gapLabel(gapSeconds){
     return h>=1 ? (Number.isInteger(h)?h+'h':h.toFixed(1)+'h') : Math.round(gapSeconds/60)+'m';
 }
 async function createTournamentMatch(tid,tagExtra,p1,p2,settings,gapSeconds,stableIds){
-    if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership was lost; another participant may take over safely.');
+    const tournamentSnap=await mdb.ref('mp_tournaments/'+tid).get();
+    const tournament=tournamentSnap.val();
+    if(!tournament)throw new Error('Tournament no longer exists.');
+    if(tournament.status==='registration'){
+        if(!await renewTournamentGeneration(tid))throw new Error('Tournament generation ownership was lost; another participant may take over safely.');
+    }else if(tournament.status==='active'){
+        if(await tournamentLifecycleArbiter(tournament)!==MY_UID)throw new Error('Only the tournament lifecycle arbiter may create the next round.');
+    }else throw new Error('Tournament is no longer active.');
     const roomId=stableIds&&stableIds.roomId||mdb.ref('mp_rooms').push().key;
     const matchId=stableIds&&stableIds.matchId||mdb.ref('mp_matches').push().key;
     const roomRef=mdb.ref('mp_rooms/'+roomId),matchRef=mdb.ref('mp_matches/'+matchId);
@@ -10086,9 +10093,9 @@ function calculateRoundRobinStandings(matches){
         if(!match)return;
         const a=ensure(match.p1uid,match.p1name),b=ensure(match.p2uid,match.p2name);
         if(!a||!b)return;
+        if(!['done','draw'].includes(match.status))return;
         const as=Math.max(0,Number(match.p1score)||0),bs=Math.max(0,Number(match.p2score)||0);
         a.scored+=as;a.conceded+=bs;b.scored+=bs;b.conceded+=as;
-        if(!['done','draw','disqualified'].includes(match.status))return;
         a.played++;b.played++;
         if(match.status==='draw'){a.points++;b.points++;a.draws++;b.draws++;}
         else if(match.status==='done'&&match.winnerUid===match.p1uid){a.points+=3;a.wins++;b.losses++;}
@@ -10100,6 +10107,95 @@ function calculateRoundRobinStandings(matches){
 }
 function sameRoundRobinStanding(a,b){
     return !!a&&!!b&&a.points===b.points&&a.diff===b.diff&&a.scored===b.scored&&a.wins===b.wins;
+}
+async function advanceRoundRobinTournament(tid,t){
+    const matches=(t.rrMatches||[]).slice();
+    const schedule=Array.isArray(t.rrSchedule)?t.rrSchedule:[];
+    const roundIndex=Math.max(0,Number(t.rrRoundIndex)||0);
+    const currentRound=matches.filter(match=>Number(match.roundIndex||0)===roundIndex);
+    if(!currentRound.length)return;
+    const deadlinePassed=!!(t.roundDeadline&&serverNow()>Number(t.roundDeadline));
+    for(let i=0;i<matches.length;i++){
+        const match=matches[i];
+        if(Number(match.roundIndex||0)!==roundIndex||match.status!=='active'||!match.matchId)continue;
+        const stateSnap=await mdb.ref('mp_matches/'+match.matchId+'/state').get();
+        if(stateSnap.exists()&&stateSnap.val()==='ended'){
+            const [winnerSnap,scoreSnap]=await Promise.all([
+                mdb.ref('mp_matches/'+match.matchId+'/winner').get(),
+                mdb.ref('mp_matches/'+match.matchId+'/scores').get()
+            ]);
+            const winnerUid=winnerSnap.exists()?winnerSnap.val():'draw';
+            const scores=scoreSnap.val()||{};
+            const completed={
+                status:winnerUid==='draw'?'draw':'done',
+                winnerUid:winnerUid==='draw'?null:winnerUid,
+                p1score:Math.max(0,Number(scores[match.p1uid])||0),
+                p2score:Math.max(0,Number(scores[match.p2uid])||0)
+            };
+            await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update(completed);
+            matches[i]={...match,...completed};
+        }else if(deadlinePassed){
+            const disqualified={status:'disqualified',winnerUid:null,p1score:0,p2score:0};
+            await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update(disqualified);
+            matches[i]={...match,...disqualified};
+            pushTournamentActivity(tid,`⛔ ${match.p1name} and ${match.p2name} did not finish Round ${roundIndex+1} in time — neither receives points.`);
+            sendNotif(match.p1uid,'system',`You were disqualified from a pairing in "${t.name}" — the match was not completed in time.`);
+            sendNotif(match.p2uid,'system',`You were disqualified from a pairing in "${t.name}" — the match was not completed in time.`);
+        }
+    }
+    const finishedRound=matches.filter(match=>Number(match.roundIndex||0)===roundIndex);
+    if(!finishedRound.every(match=>['done','draw','disqualified','bye'].includes(match.status)))return;
+    const nextIndex=roundIndex+1;
+    if(schedule.length&&nextIndex<schedule.length){
+        const nextRound=schedule[nextIndex]||[];
+        const nextMatches=[];
+        for(const pair of nextRound){
+            if(!pair.p1uid||!pair.p2uid){
+                const byeUid=pair.p1uid||pair.p2uid;
+                nextMatches.push({...pair,p1uid:byeUid,p2uid:null,status:'bye',winnerUid:null,matchId:null,roomId:null});
+                continue;
+            }
+            const p1={uid:pair.p1uid,name:pair.p1name},p2={uid:pair.p2uid,name:pair.p2name};
+            const ids=await createTournamentMatch(tid,{tRound:nextIndex,tIdx:pair.matchIndex},p1,p2,t.settings,t.roundGapSeconds||10800,pair);
+            nextMatches.push({...pair,...ids,status:'active',winnerUid:null});
+        }
+        const deadline=serverNow()+(Number(t.roundGapSeconds)||10800)*1000;
+        const info=`📢 Round ${nextIndex+1} of ${schedule.length} is up: ${nextMatches.filter(match=>match.status==='active').length} fixtures running. Every player has one match this round.`;
+        await mdb.ref('mp_tournaments/'+tid).update({
+            rrMatches:matches.concat(nextMatches),rrRoundIndex:nextIndex,
+            roundDeadline:deadline,nextMatchInfo:{text:info,deadline,ts:serverNow()}
+        });
+        pushTournamentActivity(tid,info);
+        return;
+    }
+    const standings=calculateRoundRobinStandings(matches);
+    const completedMatches=matches.filter(match=>['done','draw'].includes(match.status));
+    const top=standings[0]||null;
+    const tiedLeaders=top?standings.filter(row=>sameRoundRobinStanding(row,top)):[];
+    const champUid=completedMatches.length&&tiedLeaders.length===1?top.uid:null;
+    const champName=!completedMatches.length?'No champion — no matches were completed.':
+        tiedLeaders.length===1?top.name:'Joint champions: '+tiedLeaders.map(row=>row.name).join(', ');
+    const finalUpdate={
+        status:'ended',visibility:'private',code:null,
+        championUid:champUid,championName:champName,
+        tiedChampionUids:completedMatches.length&&tiedLeaders.length>1?tiedLeaders.map(row=>row.uid):null,
+        endedAt:firebase.database.ServerValue.TIMESTAMP,nextMatchInfo:null
+    };
+    const finalized=await mdb.ref('mp_tournaments/'+tid).transaction(current=>{
+        if(!current||current.status!=='active')return;
+        return Object.assign({},current,finalUpdate);
+    },undefined,false);
+    if(finalized.committed&&completedMatches.length){
+        const winners=champUid?[top]:tiedLeaders;
+        for(const winner of winners){
+            if(winner.uid===MY_UID){
+                const ach=Object.assign({},ME.achievements||{},{tournament_champ:true});
+                await mdb.ref('mp_users/'+MY_UID+'/achievements').set(ach);
+                ME.achievements=ach;renderProfileScreen();
+                toast('🏆 You are a Round Robin Tournament Champion!');
+            }
+        }
+    }
 }
 async function advanceTournamentIfNeeded(tid, t){
     if(t.status!=='active' || tournamentAdvanceLock[tid])return;
@@ -10176,49 +10272,8 @@ async function advanceTournamentIfNeeded(tid, t){
                     }
                 }
             }
-        }else if(t.format==='round_robin' && t.rrMatches){
-            let arr=t.rrMatches.slice();
-            let changed=false;
-            let rrDeadlinePassed=t.roundDeadline && Date.now()>t.roundDeadline;
-            for(let i=0;i<arr.length;i++){
-                let m=arr[i];
-                if(m.status==='active' && m.matchId){
-                    let ms=await mdb.ref('mp_matches/'+m.matchId+'/state').get();
-                    if(ms.exists() && ms.val()==='ended'){
-                        let ws=await mdb.ref('mp_matches/'+m.matchId+'/winner').get();
-                        let winnerUid=ws.exists()?ws.val():'draw';
-                        const scoreSnap=await mdb.ref('mp_matches/'+m.matchId+'/scores').get();
-                        const scoreData=scoreSnap.val()||{};
-                        const p1score=Math.max(0,Number(scoreData[m.p1uid])||0),p2score=Math.max(0,Number(scoreData[m.p2uid])||0);
-                        const completed={status:winnerUid==='draw'?'draw':'done',winnerUid:winnerUid==='draw'?null:winnerUid,p1score,p2score};
-                        await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update(completed);
-                        arr[i]={...m,...completed};
-                        changed=true;
-                    }else if(rrDeadlinePassed){
-                        await mdb.ref(`mp_tournaments/${tid}/rrMatches/${i}`).update({status:'disqualified', winnerUid:null});
-                        arr[i]={...m,status:'disqualified',winnerUid:null};
-                        pushTournamentActivity(tid, `⛔ ${m.p1name} and ${m.p2name} didn't finish within the time limit — both disqualified from that pairing (0 points each).`);
-                        sendNotif(m.p1uid,'system', `You were disqualified from a pairing in "${t.name}" — the match wasn't completed in time.`);
-                        sendNotif(m.p2uid,'system', `You were disqualified from a pairing in "${t.name}" — the match wasn't completed in time.`);
-                        changed=true;
-                    }
-                }
-            }
-            let allDone=arr.every(m=>m.status==='done'||m.status==='draw'||m.status==='disqualified');
-            if(allDone){
-                const standings=calculateRoundRobinStandings(arr);
-                const top=standings[0]||null;
-                const tiedLeaders=top?standings.filter(row=>sameRoundRobinStanding(row,top)):[];
-                const champUid=tiedLeaders.length===1?top.uid:null;
-                const champName=tiedLeaders.length===1?top.name:'Joint champions: '+tiedLeaders.map(row=>row.name).join(', ');
-                await mdb.ref('mp_tournaments/'+tid).update({status:'ended', visibility:'private', code:null, championUid:champUid, championName:champName, tiedChampionUids:tiedLeaders.length>1?tiedLeaders.map(row=>row.uid):null, endedAt:firebase.database.ServerValue.TIMESTAMP});
-                if(champUid===MY_UID){
-                    let ach=Object.assign({}, ME.achievements||{}, {tournament_champ:true});
-                    await mdb.ref('mp_users/'+MY_UID+'/achievements').set(ach);
-                    ME.achievements=ach;renderProfileScreen();
-                    toast('🏆 You are the Tournament Champion!');
-                }
-            }
+        }else if(t.format==='round_robin'&&t.rrMatches){
+            await advanceRoundRobinTournament(tid,t);
         }
     }catch(e){ console.warn('[Tournament] advance failed', e); }
     tournamentAdvanceLock[tid]=false;
