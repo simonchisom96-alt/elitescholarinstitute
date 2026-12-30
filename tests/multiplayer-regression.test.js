@@ -35,14 +35,16 @@ test('2v2 team tournaments require four entrants, balance sides, and use team sc
   assert.match(core, /let a=players\.filter\(p=>p\.team==='A'\)\.reduce/);
   assert.match(core, /let b=players\.filter\(p=>p\.team==='B'\)\.reduce/);
   assert.match(core, /async function checkTeamTournamentEnd/);
-  assert.match(core, /if\(t\.status==='active' && t\.teamMode && t\.teamMatchId\) checkTeamTournamentEnd\(tid, t\)/);
+  assert.match(core, /if\(t\.teamMode&&t\.teamMatchId\)await checkTeamTournamentEnd\(tid,t\)/);
 });
 
-test('team waiting room requires all players ready and host-controlled start', () => {
+test('team waiting room requires all players ready; regular rooms stay host-controlled and tournament matches auto-start', () => {
   const core = read('multiplayer-core.js');
   const html = read('quiz.html');
   assert.match(core, /if\(!uids\.every\(u=>ready\[u\]\)\)/);
   assert.match(core, /async function hostStartTeamWaitingMatch/);
+  assert.match(core, /m\.hostUid===MY_UID\|\|!!\(m\.tournamentId&&m\.players&&m\.players\[MY_UID\]\)/);
+  assert.match(core, /tournamentMatch&&allReady&&!isSpectating\)hostStartTeamWaitingMatch/);
   assert.match(core, /value==='waiting'\?'generating':undefined/);
   assert.match(html, /onclick="hostStartTeamWaitingMatch\(currentMatchId, lastMatchSnapshot\)"/);
 });
@@ -140,5 +142,125 @@ test('round-robin tournament standings use match points and score difference, an
   assert.match(core, /row\.diff=row\.scored-row\.conceded/);
   assert.match(core, /sameRoundRobinStanding\(row,top\)/);
   assert.match(core, /tiedChampionUids:tiedLeaders\.length>1/);
-  assert.match(core, /p1score,p2score/);
+  assert.match(core, /p1score:Math\.max\(0,Number\(scores\[match\.p1uid\]\)\|\|0\)/);
+  assert.match(core, /p2score:Math\.max\(0,Number\(scores\[match\.p2uid\]\)\|\|0\)/);
+});
+
+
+test('Multiplayer mode settings use session SPAK, per-question SPEED, timed CBT and untimed READ', () => {
+  const core = read('multiplayer-core.js');
+  const html = read('quiz.html');
+  assert.match(core, /perQ:mode==='speed'\?timeValue:null/);
+  assert.match(core, /totalMinutes:\['spak','cbt'\]\.includes\(mode\)\?timeValue:null/);
+  assert.match(core, /perQ:crMode==='speed'\?timeValue:null/);
+  assert.match(core, /perQ:mode==='speed'\?timeValue:null/);
+  assert.match(core, /const perQuestion=mode==='speed'\|\|suddenDeathClock/);
+  assert.match(core, /const sessionTimer=!suddenDeathClock&&\(mode==='spak'\|\|mode==='cbt'\)/);
+  assert.match(core, /String\(settings&&settings\.mode\|\|'\'\)==='spak'\?1000:200/);
+  assert.match(html, /Session Minutes/);
+  assert.match(html, /Timed session • as many questions as possible/);
+  assert.match(html, /onchange="setQMMode\(this\.value\)"/);
+  assert.match(html, /onchange="setCHMode\(this\.value\)"/);
+});
+
+test('Round-robin scheduling gives each player one fixture per round and distributes odd-field byes evenly', () => {
+  const core = read('multiplayer-core.js');
+  const start = core.indexOf('function buildRoundRobinSchedule(');
+  const end = core.indexOf('\nasync function startTournament(', start);
+  assert.ok(start >= 0 && end > start);
+  const build = new Function(core.slice(start, end) + '; return buildRoundRobinSchedule;')();
+  const five = Array.from({length:5}, (_,i)=>({uid:'p'+i,name:'P'+i}));
+  const rounds = build(five);
+  assert.equal(rounds.length,5);
+  const byes = Object.fromEntries(five.map(p=>[p.uid,0]));
+  for (const round of rounds) {
+    const seen = new Set();
+    for (const fixture of round) {
+      const ids=[fixture.p1uid,fixture.p2uid].filter(Boolean);
+      for (const uid of ids) {
+        assert.equal(seen.has(uid),false,'player scheduled more than once in a round');
+        seen.add(uid);
+      }
+      if(ids.length===1)byes[ids[0]]++;
+    }
+    assert.equal(seen.size,4);
+  }
+  assert.deepEqual(Object.values(byes),[1,1,1,1,1]);
+  const six = build(Array.from({length:6},(_,i)=>({uid:'e'+i,name:'E'+i})));
+  assert.equal(six.length,5);
+  for(const round of six){
+    const ids=round.flatMap(f=>[f.p1uid,f.p2uid].filter(Boolean));
+    assert.equal(new Set(ids).size,6);
+  }
+});
+
+test('Round-robin standings ignore partial scores from disqualified matches', () => {
+  const core=read('multiplayer-core.js');
+  const start=core.indexOf('function calculateRoundRobinStandings(');
+  const end=core.indexOf('\nfunction sameRoundRobinStanding(',start);
+  assert.ok(start>=0&&end>start);
+  const calculate=new Function(core.slice(start,end)+'; return calculateRoundRobinStandings;')();
+  const rows=calculate([
+    {p1uid:'a',p1name:'A',p2uid:'b',p2name:'B',status:'disqualified',p1score:900,p2score:50},
+    {p1uid:'a',p1name:'A',p2uid:'c',p2name:'C',status:'done',winnerUid:'a',p1score:500,p2score:200}
+  ]);
+  const a=rows.find(row=>row.uid==='a'),b=rows.find(row=>row.uid==='b');
+  assert.equal(a.points,3);
+  assert.equal(a.scored,500);
+  assert.equal(a.conceded,200);
+  assert.equal(b.points,0);
+  assert.equal(b.scored,0);
+});
+
+test('Round-robin progression creates only the next round and uses stable fixture IDs', () => {
+  const core=read('multiplayer-core.js');
+  assert.match(core,/rrSchedule=buildRoundRobinSchedule\(players\)/);
+  assert.match(core,/rrRoundIndex:0,rrMatches:\[\]/);
+  assert.match(core,/rrMatches:matches\.concat\(nextMatches\),rrRoundIndex:nextIndex/);
+  assert.match(core,/matchId:pair\.p1uid&&pair\.p2uid\?mdb\.ref\('mp_matches'\)\.push\(\)\.key:null/);
+  assert.match(core,/const matchId=stableIds&&stableIds\.matchId\|\|mdb\.ref\('mp_matches'\)\.push\(\)\.key/);
+});
+
+test('Active tournaments progress in the background and team events finalize atomically', () => {
+  const core=read('multiplayer-core.js');
+  const start=core.indexOf('async function scanTournamentLifecycle()');
+  const end=core.indexOf('\nfunction startTournamentLifecycleMonitor()',start);
+  const scan=core.slice(start,end);
+  assert.match(scan,/t\.status==='active'/);
+  assert.match(scan,/advanceTournamentIfNeeded\(tid,t\)/);
+  assert.match(scan,/checkTeamTournamentEnd\(tid,t\)/);
+  assert.match(core,/match\.state==='active'&&Number\(match\.matchStartedAt\)/);
+  assert.match(core,/transaction\(current=>\{\s*if\(!current\|\|current\.status!=='active'\)return/);
+});
+
+test('Team tournament generation is host-independent and all teammates share the same match question set', () => {
+  const core=read('multiplayer-core.js');
+  assert.match(core,/tournamentId:tournamentId\|\|null/);
+  assert.match(core,/const mayStart=m\.hostUid===MY_UID\|\|!!\(m\.tournamentId&&m\.players&&m\.players\[MY_UID\]\)/);
+  assert.match(core,/tournamentMatch&&allReady&&!isSpectating\)hostStartTeamWaitingMatch/);
+  assert.match(core,/const claim=await stateRef\.transaction\(value=>value==='waiting'\?'generating':undefined/);
+  assert.match(core,/questions:questionsPublic, answerKey/);
+});
+
+test('Team timer extensions are shared and bonus awards are deduplicated for every teammate', () => {
+  const core=read('multiplayer-core.js');
+  assert.match(core,/questionGeneration\/teamTimeBonus\/\$\{qIdx\}/);
+  assert.match(core,/remainMs\+=3000/);
+  assert.match(core,/questionGeneration\/teamBonusAwards\/\$\{player\.uid\}\/\$\{qIdx\}/);
+  assert.match(core,/scores\/\$\{player\.uid\}/);
+});
+
+test('Tournament draws never get awarded to player one by default', () => {
+  const core=read('multiplayer-core.js');
+  assert.doesNotMatch(core,/winnerUid=m\.p1uid/);
+  assert.match(core,/const matchStatus=winnerUid\?'done':'draw'/);
+  assert.match(core,/mayBreakTie=!m\.teamMode&&\(!!m\.tournamentId\|\|mode==='speed'\|\|mode==='cbt'\)/);
+  assert.match(core,/suddenDeathActive\]\]=true/);
+});
+
+test('Single-elimination next-round plans survive interrupted match creation', () => {
+  const core=read('multiplayer-core.js');
+  assert.match(core,/pendingBracketRound/);
+  assert.match(core,/pendingBracketRoundIndex:lastIdx\+1/);
+  assert.match(core,/bracket:\[\.\.\.freshBracket,nextRound\],pendingBracketRound:null/);
 });
